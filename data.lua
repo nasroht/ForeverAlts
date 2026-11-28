@@ -1282,6 +1282,63 @@ end
 -- ----------------------------------------------------------------------------
 local lastCollectTime = 0
 local collectPending = false
+local MAX_TRACE_ENTRIES = 40
+local MAX_COLLECTION_ERRORS = 20
+local TRACE_DISPLAY_LIMIT = 12
+ForeverAlts.SNAPSHOT_BUILD = "2"
+
+local function IsValidPlayerLevel(level)
+    return type(level) == "number" and level > 0 and level < 1000 and level % 1 == 0
+end
+
+-- Some clients can report the previous level around a level-up or logout.
+-- Keep the highest level confirmed by an API read or PLAYER_LEVEL_UP this session.
+function ForeverAlts:ObservePlayerLevel(level)
+    if self.observedPlayerKey ~= self.curPlayerKey then
+        self.observedPlayerKey = self.curPlayerKey
+        self.observedPlayerLevel = nil
+    end
+    if IsValidPlayerLevel(level) then
+        self.observedPlayerLevel = math.max(level, self.observedPlayerLevel or level)
+    end
+    return self.observedPlayerLevel
+end
+
+function ForeverAlts:RecordCharacterTrace(reason, rawLevel, rawXP, rawMaxXP, char, eventValue)
+    local key = self.curPlayerKey
+    if not key or not ForeverAltsDB then return end
+    ForeverAltsDB.characterTrace = ForeverAltsDB.characterTrace or {}
+    local trace = ForeverAltsDB.characterTrace[key] or {}
+    ForeverAltsDB.characterTrace[key] = trace
+    trace[#trace + 1] = {
+        timestamp = time(), reason = reason or "snapshot", eventValue = eventValue,
+        rawLevel = rawLevel, rawXP = rawXP, rawMaxXP = rawMaxXP,
+        level = char and char.level, xp = char and char.xp, maxXP = char and char.maxXP,
+        observedLevel = self.observedPlayerLevel, build = self.SNAPSHOT_BUILD,
+    }
+    if reason == "event:PLAYER_LEVEL_UP" then trace.lastLevelUp = trace[#trace] end
+    while #trace > MAX_TRACE_ENTRIES do table.remove(trace, 1) end
+end
+
+local tracedCharacterEvents = {
+    PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LEAVING_WORLD = true,
+    PLAYER_LEVEL_UP = true, PLAYER_LOGOUT = true, PLAYER_CAMPING = true,
+    PLAYER_QUITING = true, LOGOUT_CANCEL = true,
+}
+
+local function ReadProgressAPI(api)
+    if not api then return nil end
+    local ok, value = pcall(api, "player")
+    if ok then return value end
+    return nil
+end
+
+function ForeverAlts:TraceCharacterEvent(event, arg1)
+    if not tracedCharacterEvents[event] then return end
+    local char = ForeverAltsDB and ForeverAltsDB.characters and ForeverAltsDB.characters[self.curPlayerKey]
+    self:RecordCharacterTrace("event:" .. event, ReadProgressAPI(UnitLevel),
+        ReadProgressAPI(UnitXP), ReadProgressAPI(UnitXPMax), char, arg1)
+end
 
 function ForeverAlts:RecordCollectionError(charKey, collector, err)
     local errors = ForeverAltsDB.collectionErrors
@@ -1292,7 +1349,7 @@ function ForeverAlts:RecordCollectionError(charKey, collector, err)
     errors[#errors + 1] = {
         character = charKey, collector = collector, message = tostring(err), timestamp = time(),
     }
-    while #errors > 20 do table.remove(errors, 1) end
+    while #errors > MAX_COLLECTION_ERRORS do table.remove(errors, 1) end
     if not self.collectionErrorReported then
         self.collectionErrorReported = true
         self:Print("|cffff3333A character data collector failed. Progress was recorded; previous data for that collector was kept. Type /fa diagnostics for details.|r")
@@ -1306,9 +1363,9 @@ local function CollectCharacterField(self, charKey, collector, previous)
     return type(previous) == "table" and previous or {}
 end
 
-function ForeverAlts:PrintCollectionDiagnostics()
+function ForeverAlts:PrintCollectionDiagnostics(query)
     self:InitDB()
-    self:Print("--- Recorded character snapshots (timestamps are server time) ---")
+    self:Print("--- Recorded character snapshots (diagnostics build " .. self.SNAPSHOT_BUILD .. "; timestamps are server time) ---")
     for key, char in pairs(ForeverAltsDB.characters) do
         self:Print(string.format("%s: level=%s XP=%s updated=%s logout=%s clean=%s",
             key, tostring(char.level), tostring(char.xp), tostring(char.lastUpdate),
@@ -1320,9 +1377,32 @@ function ForeverAlts:PrintCollectionDiagnostics()
         self:Print(string.format("%s %s %s: %s", tostring(entry.timestamp),
             tostring(entry.character), tostring(entry.collector), tostring(entry.message)))
     end
+    local traceKey = self.curPlayerKey
+    if query and query ~= "" then
+        local _, key = self:FindCharacter(query)
+        traceKey = key or query
+    end
+    local trace = ForeverAltsDB.characterTrace and ForeverAltsDB.characterTrace[traceKey]
+    if not trace or #trace == 0 then
+        self:Print("No event trace recorded for " .. tostring(traceKey) .. ".")
+        return
+    end
+    self:Print("--- Recent event/snapshot trace: " .. tostring(traceKey) .. " ---")
+    if trace.lastLevelUp then
+        local entry = trace.lastLevelUp
+        self:Print(string.format("Last level-up: time=%s event level=%s raw UnitLevel=%s",
+            tostring(entry.timestamp), tostring(entry.eventValue), tostring(entry.rawLevel)))
+    end
+    for i = math.max(1, #trace - TRACE_DISPLAY_LIMIT + 1), #trace do
+        local entry = trace[i]
+        self:Print(string.format("%s %s arg=%s raw=%s/%s/%s saved=%s/%s/%s observed=%s",
+            tostring(entry.timestamp), tostring(entry.reason), tostring(entry.eventValue),
+            tostring(entry.rawLevel), tostring(entry.rawXP), tostring(entry.rawMaxXP),
+            tostring(entry.level), tostring(entry.xp), tostring(entry.maxXP), tostring(entry.observedLevel)))
+    end
 end
 
-function ForeverAlts:CollectCurrentCharacter(isLogout, force)
+function ForeverAlts:CollectCurrentCharacter(isLogout, force, reason)
     self:InitDB()
 
     local nowTime = (GetTime and GetTime()) or time()
@@ -1333,7 +1413,7 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
             if safeAfter then
                 safeAfter(1.0, function()
                     collectPending = false
-                    ForeverAlts:CollectCurrentCharacter(false, true)
+                    ForeverAlts:CollectCurrentCharacter(false, true, "deferred")
                     if ForeverAlts.RequestRender then
                         ForeverAlts:RequestRender()
                     end
@@ -1373,26 +1453,29 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
 
     local existing = ForeverAltsDB.characters and (ForeverAltsDB.characters[charKey] or ForeverAltsDB.characters[fullName])
 
-    local level = UnitLevel and UnitLevel("player")
+    local rawLevel = UnitLevel and UnitLevel("player")
+    local level = self:ObservePlayerLevel(rawLevel)
     local curXP = (UnitXP and UnitXP("player")) or 0
     local maxXP = (UnitXPMax and UnitXPMax("player")) or 0
+    local rawXP, rawMaxXP = curXP, maxXP
     local restedXP = (GetXPExhaustion and GetXPExhaustion()) or 0
     local liveResting = (IsResting and IsResting() and true or false)
     local money = (GetMoney and GetMoney()) or 0
 
-    -- A missing player unit during teardown must not replace a valid XP snapshot.
-    if type(level) ~= "number" or level < 1 or level ~= level then
-        level = (existing and existing.level) or 1
+    -- Preserve the XP tuple if the player unit is unavailable. Positive stale
+    -- levels during teardown are handled by ObservePlayerLevel above.
+    if not IsValidPlayerLevel(rawLevel) then
+        level = level or (existing and existing.level) or 1
         curXP = (existing and existing.xp) or 0
         maxXP = (existing and existing.maxXP) or 0
     end
 
-    -- Prevent early login uninitialized 0s from wiping out valid saved data
+    -- An unavailable XP maximum distinguishes teardown/login zeroes from a
+    -- legitimate zero XP value immediately after gaining a level.
     if maxXP <= 0 and existing and existing.maxXP and existing.maxXP > 0 then
         maxXP = existing.maxXP
     end
-    local isLevelUp = existing and existing.level and level > existing.level
-    if not isLevelUp and curXP <= 0 and existing and existing.xp and existing.xp > 0 then
+    if rawMaxXP <= 0 and curXP <= 0 and existing and existing.xp and existing.xp > 0 then
         curXP = existing.xp
     end
     if money <= 0 and existing and existing.money and existing.money > 0 then
@@ -1499,10 +1582,11 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
     ForeverAltsDB.characters[charKey] = charData
     cachedCurrentChar = charData
     self.cachedCurrentChar = charData
+    self:RecordCharacterTrace(reason or (isLogout and "logout" or "snapshot"), rawLevel, rawXP, rawMaxXP, charData)
 
     -- Commit progress first. An auxiliary collector must never block level/XP saves.
     -- Logout uses the latest auxiliary snapshot; world APIs may already be torn down.
-    if not isLogout then
+    if not isLogout and reason ~= "PLAYER_LEAVING_WORLD" then
         local professions = CollectCharacterField(self, charKey, "CollectProfessions", charData.professions)
         local previous = charData.professions
         if type(previous) == "table" then

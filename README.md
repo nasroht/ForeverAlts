@@ -151,7 +151,7 @@ You can type commands into the in-game chat (`/fa` or `/foreveralts`) or directl
 | `/fa reset` | Reset main window position to screen center |
 | `/fa perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
 | `/fa save` | Immediately refresh the current character snapshot (written to disk by the client at logout or reload) |
-| `/fa diagnostics` | Print recorded levels, XP, snapshot timestamps, and the last 20 collection failures |
+| `/fa diagnostics [character]` | Print snapshots, recent collection failures, and raw API/event traces for a character |
 | `/fa selftest` | Run complete unit test assertions suite |
 | `/fa help` | Open the in-game Quick Guide manual |
 
@@ -205,12 +205,25 @@ countdown, and a cancelled countdown followed by more play and another logout.
 Repeat with the dashboard open as a comparison.
 
 `/fa diagnostics` reads stored snapshots without refreshing them and lists up to
-20 recent auxiliary collection failures. Those failures are saved across sessions.
+20 recent auxiliary collection failures. Diagnostics build 2 also keeps the last
+40 event/snapshot entries per character, including raw API values, recorded values,
+and the last level-up event. Use `/fa diagnostics CharacterName` from another
+character to inspect the logged-out character's trace. These records are saved
+across sessions. Each progress
+triple in a trace line is `level/XP/maxXP`.
 `/fa save` forces an immediate snapshot for a separate manual test; it does not
 force a disk write. If a problem persists despite a correct snapshot before
 logout, compare the on-disk SavedVariables record after logout with the record
 reported on the next character. Headless regression tests cannot verify the
 client's disk writes or the custom client's event timing.
+
+An in-game build 2 trace confirmed a teardown regression: a character leveled from
+1 to 2, live APIs settled at `2/13/900`, then both `PLAYER_LEAVING_WORLD` and
+`PLAYER_LOGOUT` reported `1/0/0`. The retained snapshot remained `2/13/900` and was
+visible after switching to another character. A positive level from `UnitLevel`
+is therefore insufficient validation during logout. The regression suite includes
+this captured sequence; session level observations and cached XP/maxXP preserve
+the valid progress through teardown.
 
 ---
 

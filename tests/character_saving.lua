@@ -2,10 +2,10 @@
 -- Each fixture loads the real data/core modules into an isolated WoW environment.
 local passed, failed = 0, 0
 
-local function Fixture()
+local function Fixture(level, xp, maxXP)
     local env = setmetatable({}, { __index = _G })
     env._G = env
-    env.clock, env.level, env.xp, env.maxXP, env.money = 100, 28, 1234, 30000, 12345
+    env.clock, env.level, env.xp, env.maxXP, env.money = 100, level or 28, xp or 1234, maxXP or 30000, 12345
     env.frames, env.timers = {}, {}
     env.time = function() return 100000 + env.clock end
     env.date = os.date
@@ -174,6 +174,86 @@ Test("collection failure history is bounded", function()
     f.addon.CollectInventory = function() error("injected inventory failure") end
     for _ = 1, 25 do f.addon:CollectCurrentCharacter(false, true) end
     assert(#f.ForeverAltsDB.collectionErrors == 20)
+end)
+
+Test("level-up event is retained when UnitLevel still returns the previous level", function()
+    local f = Fixture()
+    f.event("PLAYER_LEVEL_UP", 29)
+    f.xp, f.maxXP, f.clock = 70, 32000, 110
+    f.event("PLAYER_XP_UPDATE", "player")
+    f.event("PLAYER_LOGOUT")
+    assert(f.char().level == 29 and f.char().xp == 70, "event level must survive stale UnitLevel at logout")
+end)
+
+Test("logout cannot downgrade a level already observed during the session", function()
+    local f = Fixture()
+    f.level, f.xp = 29, 70
+    f.addon:CollectCurrentCharacter(false, true)
+    f.level = 28
+    f.event("PLAYER_LOGOUT")
+    assert(f.char().level == 29 and f.char().xp == 70)
+end)
+
+Test("zero XP after a level-up replaces the previous level's XP", function()
+    local f = Fixture()
+    f.event("PLAYER_LEVEL_UP", 29)
+    f.level, f.xp, f.maxXP, f.clock = 29, 0, 32000, 110
+    f.event("PLAYER_XP_UPDATE", "player")
+    assert(f.char().level == 29 and f.char().xp == 0)
+end)
+
+Test("trace records the raw and stored levels during final logout", function()
+    local f = Fixture()
+    f.event("PLAYER_LEVEL_UP", 29)
+    f.event("PLAYER_LOGOUT")
+    local trace = f.ForeverAltsDB.characterTrace["Test Bear"]
+    local final = trace[#trace]
+    assert(final.reason == "PLAYER_LOGOUT" and final.rawLevel == 28 and final.level == 29)
+end)
+
+Test("trace stays bounded while retaining the last level-up evidence", function()
+    local f = Fixture()
+    f.event("PLAYER_LEVEL_UP", 29)
+    for _ = 1, 50 do f.addon:CollectCurrentCharacter(false, true) end
+    local trace = f.ForeverAltsDB.characterTrace["Test Bear"]
+    assert(#trace == 40 and trace.lastLevelUp.eventValue == 29 and trace.lastLevelUp.rawLevel == 28)
+end)
+
+Test("observed levels are isolated by character identity", function()
+    local f = Fixture()
+    f.event("PLAYER_LEVEL_UP", 29)
+    f.addon.curPlayerPrimary, f.addon.curPlayerFullName, f.addon.curPlayerKey = "Other", "Other Bear", "Other Bear"
+    f.level, f.xp, f.maxXP = 6, 100, 3600
+    local char = f.addon:CollectCurrentCharacter(false, true)
+    assert(char.level == 6 and char.name == "Other Bear")
+end)
+
+Test("PLAYER_LEAVING_WORLD snapshots progress before unit teardown", function()
+    local f = Fixture()
+    f.level, f.xp = 29, 70
+    f.event("PLAYER_LEAVING_WORLD")
+    f.level, f.xp, f.maxXP = nil, 0, 0
+    f.event("PLAYER_LOGOUT")
+    assert(f.char().level == 29 and f.char().xp == 70 and f.char().cleanLogout)
+end)
+
+Test("captured level 1-to-2 logout trace preserves progress when APIs revert to 1/0/0", function()
+    -- Observed in WoW Forever: level-up arg=2 while UnitLevel=1; one second
+    -- later APIs report 2/13/900, but leaving-world and logout report 1/0/0.
+    local f = Fixture(1, 361, 400)
+    f.event("PLAYER_LEVEL_UP", 2)
+    f.level, f.xp, f.maxXP, f.clock = 2, 13, 900, 101
+    f.event("PLAYER_XP_UPDATE", "player")
+    f.event("PLAYER_CAMPING")
+    f.clock, f.level, f.xp, f.maxXP = 122, 1, 0, 0
+    f.event("PLAYER_LEAVING_WORLD")
+    f.event("PLAYER_LOGOUT")
+    local char = f.char()
+    assert(char.level == 2 and char.xp == 13 and char.maxXP == 900 and char.cleanLogout)
+    local trace = f.ForeverAltsDB.characterTrace["Test Bear"]
+    local final = trace[#trace]
+    assert(final.reason == "PLAYER_LOGOUT" and final.rawLevel == 1 and final.rawXP == 0 and final.rawMaxXP == 0)
+    assert(final.level == 2 and final.xp == 13 and final.maxXP == 900)
 end)
 
 print(string.format("Character saving regressions: %d passed, %d failed", passed, failed))
