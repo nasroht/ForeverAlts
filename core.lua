@@ -687,11 +687,14 @@ local function SlashHandler(msg)
         ForeverAlts:Toggle(true)
 
     elseif cmd == "track" or cmd == "save" or cmd == "scan" then
-        local char = ForeverAlts:CollectCurrentCharacter()
+        local char = ForeverAlts:CollectCurrentCharacter(false, true)
         if char then
             local summary = ForeverAlts:GetAccountSummary()
             ForeverAlts:Print(string.format("Recorded %s. Total characters tracked: %d.", char.name, summary.totalAlts))
         end
+
+    elseif cmd == "diagnostics" then
+        ForeverAlts:PrintCollectionDiagnostics()
 
     elseif cmd == "hide" then
         ForeverAlts:Toggle(false)

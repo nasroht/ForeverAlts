@@ -1283,6 +1283,45 @@ end
 local lastCollectTime = 0
 local collectPending = false
 
+function ForeverAlts:RecordCollectionError(charKey, collector, err)
+    local errors = ForeverAltsDB.collectionErrors
+    if type(errors) ~= "table" then
+        errors = {}
+        ForeverAltsDB.collectionErrors = errors
+    end
+    errors[#errors + 1] = {
+        character = charKey, collector = collector, message = tostring(err), timestamp = time(),
+    }
+    while #errors > 20 do table.remove(errors, 1) end
+    if not self.collectionErrorReported then
+        self.collectionErrorReported = true
+        self:Print("|cffff3333A character data collector failed. Progress was recorded; previous data for that collector was kept. Type /fa diagnostics for details.|r")
+    end
+end
+
+local function CollectCharacterField(self, charKey, collector, previous)
+    local ok, value = pcall(self[collector], self, previous)
+    if ok and type(value) == "table" then return value end
+    self:RecordCollectionError(charKey, collector, ok and "Collector did not return a table" or value)
+    return type(previous) == "table" and previous or {}
+end
+
+function ForeverAlts:PrintCollectionDiagnostics()
+    self:InitDB()
+    self:Print("--- Recorded character snapshots (timestamps are server time) ---")
+    for key, char in pairs(ForeverAltsDB.characters) do
+        self:Print(string.format("%s: level=%s XP=%s updated=%s logout=%s clean=%s",
+            key, tostring(char.level), tostring(char.xp), tostring(char.lastUpdate),
+            tostring(char.logoutTime), tostring(char.cleanLogout)))
+    end
+    local errors = ForeverAltsDB.collectionErrors or {}
+    if #errors == 0 then self:Print("No collection failures recorded.") end
+    for _, entry in ipairs(errors) do
+        self:Print(string.format("%s %s %s: %s", tostring(entry.timestamp),
+            tostring(entry.character), tostring(entry.collector), tostring(entry.message)))
+    end
+end
+
 function ForeverAlts:CollectCurrentCharacter(isLogout, force)
     self:InitDB()
 
@@ -1334,12 +1373,19 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
 
     local existing = ForeverAltsDB.characters and (ForeverAltsDB.characters[charKey] or ForeverAltsDB.characters[fullName])
 
-    local level = (UnitLevel and UnitLevel("player")) or 1
+    local level = UnitLevel and UnitLevel("player")
     local curXP = (UnitXP and UnitXP("player")) or 0
     local maxXP = (UnitXPMax and UnitXPMax("player")) or 0
     local restedXP = (GetXPExhaustion and GetXPExhaustion()) or 0
     local liveResting = (IsResting and IsResting() and true or false)
     local money = (GetMoney and GetMoney()) or 0
+
+    -- A missing player unit during teardown must not replace a valid XP snapshot.
+    if type(level) ~= "number" or level < 1 or level ~= level then
+        level = (existing and existing.level) or 1
+        curXP = (existing and existing.xp) or 0
+        maxXP = (existing and existing.maxXP) or 0
+    end
 
     -- Prevent early login uninitialized 0s from wiping out valid saved data
     if maxXP <= 0 and existing and existing.maxXP and existing.maxXP > 0 then
@@ -1395,20 +1441,6 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
     end
     local cleanLogout = (isLogout == true)
 
-    local professions = self:CollectProfessions()
-    local hasNewPrimary = (professions and professions.primary and #professions.primary > 0)
-    local hasNewSecondary = (professions and professions.secondary and #professions.secondary > 0)
-
-    -- Prevent logout or uninitialized skill lines from wiping out valid saved professions
-    if existing and existing.professions then
-        if not hasNewPrimary and existing.professions.primary and #existing.professions.primary > 0 then
-            professions.primary = existing.professions.primary
-        end
-        if not hasNewSecondary and existing.professions.secondary and #existing.professions.secondary > 0 then
-            professions.secondary = existing.professions.secondary
-        end
-    end
-
     local now = time()
 
     local charData = {
@@ -1433,14 +1465,14 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
         money = money,
         location = location,
         bindLocation = (bindLocation ~= "" and bindLocation) or "Unknown",
-        professions = professions,
-        tradeCooldowns = self:CollectTradeCooldowns(existing and existing.tradeCooldowns),
-        knownRecipes = self:CollectKnownRecipes(existing and existing.knownRecipes),
-        lockouts = self:CollectLockouts(existing and existing.lockouts),
+        professions = (existing and existing.professions) or { primary = {}, secondary = {} },
+        tradeCooldowns = (existing and existing.tradeCooldowns) or {},
+        knownRecipes = (existing and existing.knownRecipes) or {},
+        lockouts = (existing and existing.lockouts) or {},
         mailCount = liveMailCount or (existing and existing.mailCount),
         minMailDays = liveMinMailDays or (existing and existing.minMailDays),
         mailCheckedTime = liveMailCheckedTime or (existing and existing.mailCheckedTime),
-        watchlistCounts = self:CollectWatchlistCounts(existing and existing.watchlistCounts),
+        watchlistCounts = (existing and existing.watchlistCounts) or {},
         xpHour = (existing and existing.xpHour) or (cachedCurrentChar and cachedCurrentChar.xpHour),
         note = (existing and existing.note) or (cachedCurrentChar and cachedCurrentChar.note),
         tier = (existing and existing.tier) or (cachedCurrentChar and cachedCurrentChar.tier) or "UNASSIGNED",
@@ -1451,9 +1483,9 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
         target_level = (existing and existing.target_level) or (cachedCurrentChar and cachedCurrentChar.target_level),
         wellRestedRank = (existing and existing.wellRestedRank) or (cachedCurrentChar and cachedCurrentChar.wellRestedRank),
         legacyPoints = (existing and existing.legacyPoints) or (cachedCurrentChar and cachedCurrentChar.legacyPoints),
-        inventory = self:CollectInventory(existing and existing.inventory),
-        dungeonQuests = self:CollectDungeonQuests(existing and existing.dungeonQuests),
-        activeQuests = self:CollectActiveDungeonQuests(),
+        inventory = (existing and existing.inventory) or {},
+        dungeonQuests = (existing and existing.dungeonQuests) or {},
+        activeQuests = (existing and existing.activeQuests) or {},
         bankScanned = (existing and existing.bankScanned) or false,
         bankLastScan = existing and existing.bankLastScan,
         chatSettings = (existing and existing.chatSettings) or (cachedCurrentChar and cachedCurrentChar.chatSettings),
@@ -1467,6 +1499,29 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force)
     ForeverAltsDB.characters[charKey] = charData
     cachedCurrentChar = charData
     self.cachedCurrentChar = charData
+
+    -- Commit progress first. An auxiliary collector must never block level/XP saves.
+    -- Logout uses the latest auxiliary snapshot; world APIs may already be torn down.
+    if not isLogout then
+        local professions = CollectCharacterField(self, charKey, "CollectProfessions", charData.professions)
+        local previous = charData.professions
+        if type(previous) == "table" then
+            for _, category in ipairs({ "primary", "secondary" }) do
+                if (type(professions[category]) ~= "table" or #professions[category] == 0)
+                    and type(previous[category]) == "table" and #previous[category] > 0 then
+                    professions[category] = previous[category]
+                end
+            end
+        end
+        charData.professions = professions
+        charData.tradeCooldowns = CollectCharacterField(self, charKey, "CollectTradeCooldowns", charData.tradeCooldowns)
+        charData.knownRecipes = CollectCharacterField(self, charKey, "CollectKnownRecipes", charData.knownRecipes)
+        charData.lockouts = CollectCharacterField(self, charKey, "CollectLockouts", charData.lockouts)
+        charData.watchlistCounts = CollectCharacterField(self, charKey, "CollectWatchlistCounts", charData.watchlistCounts)
+        charData.inventory = CollectCharacterField(self, charKey, "CollectInventory", charData.inventory)
+        charData.dungeonQuests = CollectCharacterField(self, charKey, "CollectDungeonQuests", charData.dungeonQuests)
+        charData.activeQuests = CollectCharacterField(self, charKey, "CollectActiveDungeonQuests", charData.activeQuests)
+    end
     if self.InvalidateRestedCache then
         self:InvalidateRestedCache()
     end
