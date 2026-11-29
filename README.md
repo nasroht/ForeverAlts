@@ -150,6 +150,8 @@ You can type commands into the in-game chat (`/fa` or `/foreveralts`) or directl
 | `/fa export` | Open copyable CSV roster export modal |
 | `/fa reset` | Reset main window position to screen center |
 | `/fa perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
+| `/fa save` | Force refresh of the current character's recorded information |
+| `/fa diagnostics [character]` | Show recorded character progress and troubleshooting details |
 | `/fa selftest` | Run complete unit test assertions suite |
 | `/fa help` | Open the in-game Quick Guide manual |
 

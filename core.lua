@@ -150,6 +150,7 @@ local safeEvents = {
     "ADDON_LOADED",
     "PLAYER_LOGIN",
     "PLAYER_ENTERING_WORLD",
+    "PLAYER_LEAVING_WORLD",
     "PLAYER_LOGOUT",
     "PLAYER_CAMPING",
     "PLAYER_QUITING",
@@ -248,6 +249,7 @@ function ForeverAlts:ScheduleQuestLogUpdate()
 end
 
 eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
+    ForeverAlts:TraceCharacterEvent(event, arg1)
     if event == "ADDON_LOADED" then
         local loaded = (arg1 or ""):lower()
         if not arg1 or loaded == (addonName or ""):lower() or loaded == "foreveralts" or loaded == "clialts" then
@@ -305,7 +307,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if ForeverAlts.InitBagSortButton then ForeverAlts:InitBagSortButton() end
 
         -- Immediate snapshot
-        local char = ForeverAlts:CollectCurrentCharacter(false, true)
+        local char = ForeverAlts:CollectCurrentCharacter(false, true, event)
         if char and not self.hasAnnounced then
             self.hasAnnounced = true
             local coloredName = ForeverAlts:ColorizePlayerName(char.name, char.classFile)
@@ -359,7 +361,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if IsResting and IsResting() then
             ForeverAlts.isPlayerResting = true
         end
-        ForeverAlts:CollectCurrentCharacter(true)
+        ForeverAlts:CollectCurrentCharacter(true, nil, event)
         if ForeverAlts.CaptureChatSettings then ForeverAlts:CaptureChatSettings() end
         ForeverAlts:RecordGoldSnapshot()
 
@@ -368,7 +370,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if IsResting and IsResting() then
             ForeverAlts.isPlayerResting = true
         end
-        ForeverAlts:CollectCurrentCharacter(true)
+        ForeverAlts:CollectCurrentCharacter(true, nil, event)
 
     elseif event == "LOGOUT_CANCEL" then
         -- Logout cancelled
@@ -376,7 +378,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             ForeverAlts.sessionXP.finalized = nil
         end
         ForeverAlts.isPlayerResting = (IsResting and IsResting() and true or false)
-        ForeverAlts:CollectCurrentCharacter(false, true)
+        ForeverAlts:CollectCurrentCharacter(false, true, event)
 
     elseif event == "PLAYER_UPDATE_RESTING" then
         ForeverAlts.isPlayerResting = (IsResting and IsResting() and true or false)
@@ -384,11 +386,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts:RequestRender()
 
     elseif event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" or event == "PLAYER_LEVEL_UP" then
+        if event == "PLAYER_LEVEL_UP" then
+            ForeverAlts:ObservePlayerLevel(tonumber(arg1))
+        end
         if event == "UPDATE_EXHAUSTION" then
             ForeverAlts.exhaustionReceived = true
         end
+        ForeverAlts:CollectCurrentCharacter(false, event == "PLAYER_LEVEL_UP", event)
         ForeverAlts:UpdateSessionXP()
-        ForeverAlts:CollectCurrentCharacter()
         ForeverAlts:RequestRender()
 
     elseif event == "PLAYER_MONEY" then
@@ -687,11 +692,14 @@ local function SlashHandler(msg)
         ForeverAlts:Toggle(true)
 
     elseif cmd == "track" or cmd == "save" or cmd == "scan" then
-        local char = ForeverAlts:CollectCurrentCharacter()
+        local char = ForeverAlts:CollectCurrentCharacter(false, true)
         if char then
             local summary = ForeverAlts:GetAccountSummary()
             ForeverAlts:Print(string.format("Recorded %s. Total characters tracked: %d.", char.name, summary.totalAlts))
         end
+
+    elseif cmd == "diagnostics" then
+        ForeverAlts:PrintCollectionDiagnostics(arg)
 
     elseif cmd == "hide" then
         ForeverAlts:Toggle(false)
