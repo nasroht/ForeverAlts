@@ -150,8 +150,8 @@ You can type commands into the in-game chat (`/fa` or `/foreveralts`) or directl
 | `/fa export` | Open copyable CSV roster export modal |
 | `/fa reset` | Reset main window position to screen center |
 | `/fa perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
-| `/fa save` | Immediately refresh the current character snapshot (written to disk by the client at logout or reload) |
-| `/fa diagnostics [character]` | Print snapshots, recent collection failures, and raw API/event traces for a character |
+| `/fa save` | Force refresh of the current character's recorded information |
+| `/fa diagnostics [character]` | Show recorded character progress and troubleshooting details |
 | `/fa selftest` | Run complete unit test assertions suite |
 | `/fa help` | Open the in-game Quick Guide manual |
 
@@ -185,45 +185,6 @@ Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme
 3. Ensure the folder is named `ForeverAlts` and contains `ForeverAlts.toc`, `data.lua`, `theme.lua`, `minimap.lua`, `ui.lua`, and `core.lua`.
 4. Launch World of Warcraft, enable **ForeverAlts** in your AddOns menu, and log into any character.
 5. Type `/fa` or click the minimap button to launch your dashboard!
-
----
-
-## Testing Character Saves
-
-Run both suites from the repository root:
-
-```text
-lua5.1 tests/stub.lua
-lua5.1 tests/character_saving.lua
-```
-
-For in-game verification, gain XP or a level with the dashboard closed, log out,
-switch to another character, and run `/fa diagnostics`. Check the previous
-character's level, XP, and update/logout timestamps against what you recorded
-before logout. Repeat with an instant logout in a rest area, a wilderness logout
-countdown, and a cancelled countdown followed by more play and another logout.
-Repeat with the dashboard open as a comparison.
-
-`/fa diagnostics` reads stored snapshots without refreshing them and lists up to
-20 recent auxiliary collection failures. Diagnostics build 2 also keeps the last
-40 event/snapshot entries per character, including raw API values, recorded values,
-and the last level-up event. Use `/fa diagnostics CharacterName` from another
-character to inspect the logged-out character's trace. These records are saved
-across sessions. Each progress
-triple in a trace line is `level/XP/maxXP`.
-`/fa save` forces an immediate snapshot for a separate manual test; it does not
-force a disk write. If a problem persists despite a correct snapshot before
-logout, compare the on-disk SavedVariables record after logout with the record
-reported on the next character. Headless regression tests cannot verify the
-client's disk writes or the custom client's event timing.
-
-An in-game build 2 trace confirmed a teardown regression: a character leveled from
-1 to 2, live APIs settled at `2/13/900`, then both `PLAYER_LEAVING_WORLD` and
-`PLAYER_LOGOUT` reported `1/0/0`. The retained snapshot remained `2/13/900` and was
-visible after switching to another character. A positive level from `UnitLevel`
-is therefore insufficient validation during logout. The regression suite includes
-this captured sequence; session level observations and cached XP/maxXP preserve
-the valid progress through teardown.
 
 ---
 

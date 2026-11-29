@@ -6,6 +6,7 @@ local function Fixture(level, xp, maxXP)
     local env = setmetatable({}, { __index = _G })
     env._G = env
     env.clock, env.level, env.xp, env.maxXP, env.money = 100, level or 28, xp or 1234, maxXP or 30000, 12345
+    env.rested = 500
     env.frames, env.timers = {}, {}
     env.time = function() return 100000 + env.clock end
     env.date = os.date
@@ -15,7 +16,7 @@ local function Fixture(level, xp, maxXP)
     env.UnitLevel = function() return env.level end
     env.UnitXP = function() return env.xp end
     env.UnitXPMax = function() return env.maxXP end
-    env.GetXPExhaustion = function() return 500 end
+    env.GetXPExhaustion = function() return env.rested end
     env.GetMoney = function() return env.money end
     env.IsResting = function() return false end
     env.GetZoneText = function() return "Duskwood" end
@@ -228,13 +229,28 @@ Test("observed levels are isolated by character identity", function()
     assert(char.level == 6 and char.name == "Other Bear")
 end)
 
-Test("PLAYER_LEAVING_WORLD snapshots progress before unit teardown", function()
+Test("PLAYER_LEAVING_WORLD records diagnostics without collecting unavailable data", function()
     local f = Fixture()
-    f.level, f.xp = 29, 70
+    local snapshot = f.char()
+    f.addon.CollectCurrentCharacter = function() error("world-leaving event must not collect") end
+    f.UnitClass = function() return nil end
+    f.UnitRace = function() return nil end
+    f.UnitFactionGroup = function() return nil end
+    f.level, f.xp, f.maxXP = 1, 0, 0
     f.event("PLAYER_LEAVING_WORLD")
-    f.level, f.xp, f.maxXP = nil, 0, 0
-    f.event("PLAYER_LOGOUT")
-    assert(f.char().level == 29 and f.char().xp == 70 and f.char().cleanLogout)
+    assert(f.char() == snapshot and snapshot.classFile == "DRUID" and snapshot.faction == "Alliance")
+    local trace = f.ForeverAltsDB.characterTrace["Test Bear"]
+    assert(trace[#trace].reason == "event:PLAYER_LEAVING_WORLD")
+end)
+
+Test("UNIT_LEVEL does not introduce an additional collection or analytics path", function()
+    local f = Fixture()
+    f.addon:InitSessionXP()
+    local snapshot = f.char()
+    f.level, f.xp, f.maxXP, f.rested = 1, 0, 0, nil
+    f.event("UNIT_LEVEL", "player")
+    assert(f.char() == snapshot)
+    assert(f.addon.sessionXP.level == 28 and f.addon.sessionXP.restedBurned == 0)
 end)
 
 Test("captured level 1-to-2 logout trace preserves progress when APIs revert to 1/0/0", function()
@@ -254,6 +270,36 @@ Test("captured level 1-to-2 logout trace preserves progress when APIs revert to 
     local final = trace[#trace]
     assert(final.reason == "PLAYER_LOGOUT" and final.rawLevel == 1 and final.rawXP == 0 and final.rawMaxXP == 0)
     assert(final.level == 2 and final.xp == 13 and final.maxXP == 900)
+end)
+
+for _, unavailable in ipairs({ "nil", "zero" }) do
+    Test("intermediate teardown collection preserves rested XP when exhaustion returns " .. unavailable, function()
+        local f = Fixture()
+        f.addon.exhaustionReceived = true
+        f.event("PLAYER_CAMPING")
+        f.level, f.xp, f.maxXP = 1, 0, 0
+        f.rested = unavailable == "zero" and 0 or nil
+        f.event("PLAYER_LEAVING_WORLD")
+        f.addon:CollectCurrentCharacter(false, true, "deferred")
+        assert(f.char().restedXP == 500, "intermediate collection must preserve rested XP")
+        f.event("PLAYER_LOGOUT")
+        assert(f.char().restedXP == 500 and f.char().cleanLogout)
+        local trace = f.ForeverAltsDB.characterTrace["Test Bear"]
+        assert(trace[#trace].restedXP == 500)
+        if unavailable == "zero" then assert(trace[#trace].rawRestedXP == 0) end
+    end)
+end
+
+Test("a genuine exhausted pool clears saved rested XP during live gameplay", function()
+    local f = Fixture()
+    f.addon.exhaustionReceived = true
+    f.rested = nil
+    f.addon:CollectCurrentCharacter(false, true)
+    assert(f.char().restedXP == 0)
+    f.xp, f.maxXP = 0, 0
+    f.event("PLAYER_LEAVING_WORLD")
+    f.event("PLAYER_LOGOUT")
+    assert(f.char().restedXP == 0, "logout must not resurrect a depleted pool")
 end)
 
 print(string.format("Character saving regressions: %d passed, %d failed", passed, failed))

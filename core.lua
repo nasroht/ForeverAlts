@@ -159,7 +159,6 @@ local safeEvents = {
     "UPDATE_EXHAUSTION",
     "PLAYER_MONEY",
     "PLAYER_LEVEL_UP",
-    "UNIT_LEVEL",
     "PLAYER_UPDATE_RESTING",
     "ZONE_CHANGED_NEW_AREA",
     "ZONE_CHANGED",
@@ -373,10 +372,6 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         end
         ForeverAlts:CollectCurrentCharacter(true, nil, event)
 
-    elseif event == "PLAYER_LEAVING_WORLD" then
-        -- Flush basic progress; client teardown reads may already be stale.
-        ForeverAlts:CollectCurrentCharacter(false, true, event)
-
     elseif event == "LOGOUT_CANCEL" then
         -- Logout cancelled
         if ForeverAlts.sessionXP then
@@ -390,8 +385,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts:CollectCurrentCharacter(false)
         ForeverAlts:RequestRender()
 
-    elseif event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" or event == "PLAYER_LEVEL_UP"
-        or (event == "UNIT_LEVEL" and arg1 == "player") then
+    elseif event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" or event == "PLAYER_LEVEL_UP" then
         if event == "PLAYER_LEVEL_UP" then
             ForeverAlts:ObservePlayerLevel(tonumber(arg1))
         end
