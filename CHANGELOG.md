@@ -5,6 +5,20 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Preserve rested XP in intermediate snapshots when the raw XP maximum is unavailable, even after the saved maximum has been restored. Include raw and saved rested XP in diagnostics.
+- Preserve character level and XP when logout teardown returns a stale positive level and unavailable XP values. Retain the highest confirmed level per character session, use the `PLAYER_LEVEL_UP` payload, and accept legitimate zero XP after leveling.
+- Store basic progress before auxiliary collectors run so unrelated collection errors cannot block progress snapshots. Preserve cached auxiliary data at logout and after collector exceptions.
+
+### Added
+- `/fa diagnostics [character]` reports saved snapshots, recent collection errors, and bounded per-character API/event traces for investigating save failures.
+- Character-saving regression coverage, including the captured level 1-to-2 teardown sequence and forced manual snapshots via `/fa save`.
+
+### Changed
+- Keep `PLAYER_LEAVING_WORLD` diagnostics-only and omit the additional `UNIT_LEVEL` handler. Diagnostics build 4 retains the logout fix without adding collection or analytics calls on those events.
+
 ## [1.4.0] - 2026-11-24
 
 ### Added

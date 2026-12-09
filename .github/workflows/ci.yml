@@ -37,6 +37,9 @@ jobs:
       - name: Run Self-Test under plain Lua 5.1
         run: lua5.1 tests/stub.lua
 
+      - name: Run character saving regressions
+        run: lua5.1 tests/character_saving.lua
+
   release:
     name: Package Addon
     runs-on: ubuntu-latest
