@@ -2420,7 +2420,8 @@ function ForeverAlts:CreateModernMainFrame()
     local selChar = ForeverAlts:GetSelectedOrCurChar()
     local initPerkRank = ForeverAlts:GetWellRestedRank(selChar)
     local initCharLp = ForeverAlts:CalculateCharacterLP(selChar)
-    local btnPerk = CreateRetroButton(topBar, string.format("[ WELL RESTED: R%d · %.1f LP ]", initPerkRank, initCharLp), 170, 22, function(self)
+    local initCharLpStr = ForeverAlts.FormatLP and ForeverAlts:FormatLP(initCharLp) or tostring(initCharLp)
+    local btnPerk = CreateRetroButton(topBar, string.format("[ WELL RESTED: R%d · %s LP ]", initPerkRank, initCharLpStr), 170, 22, function(self)
         local curChar = ForeverAlts:GetSelectedOrCurChar()
         ForeverAlts:CycleWellRestedPerk(curChar)
         if MouseIsOver and MouseIsOver(self) and self:GetScript("OnEnter") then
@@ -2443,11 +2444,11 @@ function ForeverAlts:CreateModernMainFrame()
         GameTooltip:AddLine(string.format("Rest Speed Bonus: |cff00ff66+%d%%|r (accumulates %d%% faster)", r * 4, r * 4), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(string.format("Rested XP Cap: |cff00ff66%d%%|r (standard 150%% + %d%%)", 150 + (r * 6), r * 6), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%.1f LP|r", charLP), 1, 1, 1)
+        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%s LP|r", ForeverAlts:FormatLP(charLP)), 1, 1, 1)
         if #lpReasons > 0 then
             GameTooltip:AddLine(string.format("  Milestones: |cffffffff%s|r", table.concat(lpReasons, ", ")), 0.7, 0.7, 0.7)
         end
-        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%.1f LP|r (Target: %s)", lpData.effectiveLP, lpData.tierName), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
         GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
@@ -2944,11 +2945,11 @@ function ForeverAlts:CreateModernMainFrame()
         GameTooltip:AddLine(string.format("Rest Speed Bonus: |cff00ff66+%d%%|r (accumulates %d%% faster)", r * 4, r * 4), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(string.format("Rested XP Cap: |cff00ff66%d%%|r (standard 150%% + %d%%)", 150 + (r * 6), r * 6), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%.1f LP|r", charLP), 1, 1, 1)
+        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%s LP|r", ForeverAlts:FormatLP(charLP)), 1, 1, 1)
         if #lpReasons > 0 then
             GameTooltip:AddLine(string.format("  Milestones: |cffffffff%s|r", table.concat(lpReasons, ", ")), 0.7, 0.7, 0.7)
         end
-        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%.1f LP|r (Target: %s)", lpData.effectiveLP, lpData.tierName), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
         GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
@@ -3683,11 +3684,11 @@ function ForeverAlts:CreateModernMainFrame()
         GameTooltip:AddLine(string.format("Rest Speed Bonus: |cff00ff66+%d%%|r (accumulates %d%% faster)", r * 4, r * 4), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(string.format("Rested XP Cap: |cff00ff66%d%%|r (standard 150%% + %d%%)", 150 + (r * 6), r * 6), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%.1f LP|r", charLP), 1, 1, 1)
+        GameTooltip:AddLine(string.format("Character Legacy Points: |cffe8b64a%s LP|r", ForeverAlts:FormatLP(charLP)), 1, 1, 1)
         if #lpReasons > 0 then
             GameTooltip:AddLine(string.format("  Milestones: |cffffffff%s|r", table.concat(lpReasons, ", ")), 0.7, 0.7, 0.7)
         end
-        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%.1f LP|r (Target: %s)", lpData.effectiveLP, lpData.tierName), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
         GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
@@ -4352,7 +4353,7 @@ function ForeverAlts:UpdateDetailPanel(charArg)
         end
         if dp.restedCard.lpText then
             if not self:IsRetail() and charLP then
-                dp.restedCard.lpText:SetText(string.format("|cffe8b64a%.1f LP|r", charLP))
+                dp.restedCard.lpText:SetText(string.format("|cffe8b64a%s LP|r", self:FormatLP(charLP)))
                 dp.restedCard.lpText:Show()
             else
                 dp.restedCard.lpText:Hide()
@@ -4360,7 +4361,7 @@ function ForeverAlts:UpdateDetailPanel(charArg)
         end
         if dp.restedCard.perkLine then
             if not self:IsRetail() then
-                dp.restedCard.perkLine:SetText(string.format("Perk: |cffffffffR%d/5 (+%d%%)|r · Cap: |cffffffff%d%%|r · LP: |cffe8b64a%.1f|r (Acc: %.1f)", r, r * 4, 150 + (r * 6), charLP, lpData.effectiveLP))
+                dp.restedCard.perkLine:SetText(string.format("Perk: |cffffffffR%d/5 (+%d%%)|r · Cap: |cffffffff%d%%|r · LP: |cffe8b64a%s|r (Acc: %s)", r, r * 4, 150 + (r * 6), self:FormatLP(charLP), self:FormatLP(lpData.effectiveLP)))
                 dp.restedCard.perkLine:Show()
             else
                 dp.restedCard.perkLine:Hide()
@@ -4909,7 +4910,7 @@ function ForeverAlts:Render(force)
             local lpData = self:CalculateAccountLP()
             local lpVal = (lpData and lpData.effectiveLP) or 0
             local cName = (selChar and (selChar.fullName or selChar.name)) or "Character"
-            mainFrame.subViewFilters:SetText(string.format("%s: WELL RESTED R%d (+%d%%) · ALT: %.1f LP · ACCOUNT: %.1f LP", string.upper(cName), r, r * 4, charLP, lpVal))
+            mainFrame.subViewFilters:SetText(string.format("%s: WELL RESTED R%d (+%d%%) · ALT: %s LP · ACCOUNT: %s LP", string.upper(cName), r, r * 4, self:FormatLP(charLP), self:FormatLP(lpVal)))
         elseif activeTab == 1 then
             if ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.overviewMode == "table" then
                 mainFrame.subViewFilters:SetText("NUMERIC RESTED & PROGRESSION ANALYSIS TABLE")
@@ -4959,7 +4960,7 @@ function ForeverAlts:Render(force)
             local lpData = self:CalculateAccountLP()
             local lpVal = (lpData and lpData.effectiveLP) or 0
             local cName = (selChar and (selChar.fullName or selChar.name)) or "Char"
-            local badgeStr = string.format("%s: R%d (+%d%%) · %.1f LP (Acc: %.1f)", cName, r, r * 4, charLP, lpVal)
+            local badgeStr = string.format("%s: R%d (+%d%%) · %s LP (Acc: %s)", cName, r, r * 4, self:FormatLP(charLP), self:FormatLP(lpVal))
             mainFrame.wellRestedBadge.text:SetText(badgeStr)
             mainFrame.wellRestedBadge:SetWidth(math.max(160, #badgeStr * 7 + 20))
             mainFrame.wellRestedBadge:Show()
@@ -5025,7 +5026,7 @@ function ForeverAlts:Render(force)
                 local selChar = self:GetSelectedOrCurChar()
                 local r = self:GetWellRestedRank(selChar)
                 local charLP = self:CalculateCharacterLP(selChar)
-                mainFrame.btnPerk.label:SetText(string.format("[ WELL RESTED: R%d · %.1f LP ]", r, charLP))
+                mainFrame.btnPerk.label:SetText(string.format("[ WELL RESTED: R%d · %s LP ]", r, self:FormatLP(charLP)))
                 mainFrame.btnPerk:SetWidth(170)
             end
         end
@@ -6767,7 +6768,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             GameTooltip:AddLine(string.format("Well Rested Perk: |cffffffffRank %d / 5|r", r), 0.8, 0.8, 0.8)
             GameTooltip:AddLine(string.format("Rest Speed Bonus: |cff00ff66+%d%%|r (accumulates %d%% faster)", r * 4, r * 4), 0.8, 0.8, 0.8)
             GameTooltip:AddLine(string.format("Rested XP Cap: |cff00ff66%d%%|r (standard 150%% + %d%%)", 150 + (r * 6), r * 6), 0.8, 0.8, 0.8)
-            GameTooltip:AddLine(string.format("Alt Legacy Points: |cffe8b64a%.1f LP|r", charLP), 1, 1, 1)
+            GameTooltip:AddLine(string.format("Alt Legacy Points: |cffe8b64a%s LP|r", ForeverAlts:FormatLP(charLP)), 1, 1, 1)
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
             GameTooltip:Show()
@@ -6970,7 +6971,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             if self.CalculateCharacterLP then
                 local altLP, lpReasons = self:CalculateCharacterLP(char)
                 local lpDetail = (#lpReasons > 0) and (" (" .. table.concat(lpReasons, ", ") .. ")") or ""
-                table.insert(lines, string.format("Legacy Points:  |cffffffff%.1f LP contributed|r%s", altLP, lpDetail))
+                table.insert(lines, string.format("Legacy Points:  |cffffffff%s LP contributed|r%s", self:FormatLP(altLP), lpDetail))
             end
         end
 
@@ -8095,7 +8096,7 @@ function ForeverAlts:CreateSettingsPanel()
     local parent = mainFrame or UIParent
     local sd = CreateFrame("Frame", "ForeverAltsSettingsDialog", parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     sd:Hide()
-    sd:SetSize(680, 590)
+    sd:SetSize(680, 620)
     sd:EnableMouse(true)
     sd:SetScript("OnHide", function(self)
         if self.chatDropdown then
@@ -8265,10 +8266,17 @@ function ForeverAlts:CreateSettingsPanel()
         btnAutoSend:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -366)
         sd.btnAutoSend = btnAutoSend
 
+        local btnGroupFaction = CreateRetroButton(sd, "Group By Faction: DISABLED", 310, 26, function()
+            ForeverAlts:ToggleGroupByFaction()
+            ForeverAlts:UpdateSettingsDialog()
+        end, 11)
+        btnGroupFaction:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -396)
+        sd.btnGroupFaction = btnGroupFaction
+
         -- Section 5: Chat Layout Cloner
         local secChat = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(secChat, 13, "OUTLINE")
-        secChat:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -406)
+        secChat:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -436)
         secChat:SetText("[ CHAT LAYOUT CLONER ]")
         sd.secChat = secChat
 
@@ -8281,7 +8289,7 @@ function ForeverAlts:CreateSettingsPanel()
         local btnChatSource = CreateRetroButton(sd, "Source: [Select Alt] ▼", 260, 26, function()
             ForeverAlts:ToggleChatSourceDropdown()
         end, 11)
-        btnChatSource:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -446)
+        btnChatSource:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -476)
         sd.btnChatSource = btnChatSource
 
         local btnChatCopy = CreateRetroButton(sd, "[ Copy Chat Layout ]", 160, 26, function()
@@ -8322,15 +8330,15 @@ function ForeverAlts:CreateSettingsPanel()
 
         local chatStatus = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(chatStatus, 11, "")
-        chatStatus:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -480)
+        chatStatus:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -510)
         chatStatus:SetText("Select a source alt above and click [ Copy Chat Layout ].")
         sd.chatStatus = chatStatus
 
         -- Tip Note
         local tip = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(tip, 11, "")
-        tip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -508)
-        tip:SetText("Tip: Chat commands /fa copychat <alt>, /fa theme <name>, /fa font <12-24> also work.")
+        tip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -538)
+        tip:SetText("Tip: Chat commands /falts copychat <alt>, /falts theme <name>, /falts font <12-24> also work.")
         sd.tip = tip
 
         -- Bottom utility buttons
@@ -8512,6 +8520,11 @@ function ForeverAlts:UpdateSettingsDialog()
     local autoSendOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoFillMailOnSend == false)
     if settingsDialog.btnAutoSend and settingsDialog.btnAutoSend.label then
         settingsDialog.btnAutoSend.label:SetText(string.format("Auto-Fill On Mail Open: %s", autoSendOn and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
+    end
+
+    local groupFactionOn = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.groupByFaction == true)
+    if settingsDialog.btnGroupFaction and settingsDialog.btnGroupFaction.label then
+        settingsDialog.btnGroupFaction.label:SetText(string.format("Group By Faction: %s", groupFactionOn and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
     end
 
     -- Section 5: Chat Layout Cloner Controls

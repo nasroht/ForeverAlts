@@ -8,11 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Mage Comprehension Scrolls Mail Routing**: Fixed `FindMageScrollReceiver` and `ToggleCharacterMageScrolls` to read `ForeverAltsDB.characters` instead of `ForeverAltsDB.chars`, and added modern `C_Item.GetItemInfo` fallback in `ForeverAlts.GetItemInfo` so designated Mages receive scrolls reliably.
+- **Time to Cap & Cross-Faction Sorting**: Made Alliance/Horde faction grouping an opt-in setting (`Group By Faction`, disabled by default; toggleable in Settings or via `/falts groupfaction`) so sorting by Time to Cap and other columns strictly orders the entire roster across both factions. Fixed `maxXP == 0` characters being falsely flagged as rested-capped/wasting and ensured stale/incomplete/max-level characters sort cleanly at the bottom.
+- **Legacy Points (LP) Calculation**: Rewrote Legacy Point tracking to match current WoW Forever rules: whole integers (1 LP per milestone) at Levels 25/45/60 (deduplicated per unique class) and Skill 150/225/300 for the 6 primary crafting professions only (deduplicated account-wide; Skinning, Mining, Herbalism, and secondary skills award 0 LP). Added `/falts lp bonus <n>` to account for PvP, Exploration, and Dungeon/Raid LP.
+- **`/fa` Slash Command Conflict with ForeverAuras**: Added `/falts` as an always-registered short alias and automatically yield `/fa` when ForeverAuras is installed/loaded (or `/FA` is already claimed).
 - Preserve rested XP in intermediate snapshots when the raw XP maximum is unavailable, even after the saved maximum has been restored. Include raw and saved rested XP in diagnostics.
 - Preserve character level and XP when logout teardown returns a stale positive level and unavailable XP values. Retain the highest confirmed level per character session, use the `PLAYER_LEVEL_UP` payload, and accept legitimate zero XP after leveling.
 - Store basic progress before auxiliary collectors run so unrelated collection errors cannot block progress snapshots. Preserve cached auxiliary data at logout and after collector exceptions.
 
 ### Added
+- `/falts` short slash command alias (conflict-free alongside `/foreveralts` and `/forever`).
+- `/falts lp bonus <0-65|reset>` to add PvP, Exploration, and Dungeon/Raid Legacy Points on top of auto-scanned character/crafting milestones.
+- `Group By Faction` toggle in Settings (Tab 8) and `/falts groupfaction` command.
 - `/fa diagnostics [character]` reports saved snapshots, recent collection errors, and bounded per-character API/event traces for investigating save failures.
 - Character-saving regression coverage, including the captured level 1-to-2 teardown sequence and forced manual snapshots via `/fa save`.
 

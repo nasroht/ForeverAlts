@@ -110,11 +110,11 @@ ForeverAlts provides a focused, retro-terminal dashboard with 8 dedicated tabs:
 
 ## Command & Slash Reference
 
-You can type commands into the in-game chat (`/fa` or `/foreveralts`) or directly into the dashboard terminal prompt (`> `):
+You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` when ForeverAuras is not installed) or directly into the dashboard terminal prompt (`> `):
 
 | Command | Action |
 | :--- | :--- |
-| `/fa` | Toggle the main alt monitor dashboard |
+| `/falts` (or `/fa`) | Toggle the main alt monitor dashboard |
 | `/fa [1-8]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings) |
 | `/fa config` | Open the integrated Settings & Preferences view (Tab 8) |
 | `/fa tour` | Launch the interactive first-run onboarding tour |
@@ -152,10 +152,12 @@ You can type commands into the in-game chat (`/fa` or `/foreveralts`) or directl
 | `/fa perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
 | `/fa save` | Force refresh of the current character's recorded information |
 | `/fa diagnostics [character]` | Show recorded character progress and troubleshooting details |
+| `/falts lp [bonus <n>]` | Show Legacy Point breakdown or add PvP/Exploration/Dungeon bonus LP |
+| `/falts groupfaction` | Toggle optional Alliance/Horde grouping in roster sorting |
 | `/fa selftest` | Run complete unit test assertions suite |
 | `/fa help` | Open the in-game Quick Guide manual |
 
-*(Note: Legacy aliases `/clialts` and `/ca` remain fully supported. Right-click any character row in the dashboard to open the quick context menu to adjust individual Well Rested perk ranks, delete records, or inspect full alt details).*
+*(Note: `/falts`, `/foreveralts`, and `/forever` are always registered; `/fa` automatically yields if ForeverAuras is installed. Legacy aliases `/clialts` and `/ca` remain fully supported. Right-click any character row in the dashboard to open the quick context menu to adjust individual Well Rested perk ranks, delete records, or inspect full alt details).*
 
 ---
 

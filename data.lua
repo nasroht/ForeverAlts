@@ -417,6 +417,7 @@ function ForeverAlts:InitDB()
     ForeverAltsDB.settings.minimapShow = (ForeverAltsDB.settings.minimapShow ~= false)
     ForeverAltsDB.settings.sortBy = ForeverAltsDB.settings.sortBy or "name"
     ForeverAltsDB.settings.sortAsc = (ForeverAltsDB.settings.sortAsc == true)
+    ForeverAltsDB.settings.groupByFaction = (ForeverAltsDB.settings.groupByFaction == true)
     ForeverAltsDB.settings.activeTab = ForeverAltsDB.settings.activeTab or 1
     if ForeverAltsDB.settings.activeTab == 2 or ForeverAltsDB.settings.activeTab == 3 then
         ForeverAltsDB.settings.activeTab = 1
@@ -572,6 +573,24 @@ local function SafeAfter(delay, callback)
     end)
 end
 ForeverAlts.SafeAfter = SafeAfter
+
+function ForeverAlts:ToggleGroupByFaction(enable)
+    if not ForeverAltsDB or not ForeverAltsDB.settings then
+        self:InitDB()
+    end
+    if enable == nil then
+        ForeverAltsDB.settings.groupByFaction = (ForeverAltsDB.settings.groupByFaction ~= true)
+    else
+        ForeverAltsDB.settings.groupByFaction = (enable == true)
+    end
+    if self.UpdateSettingsDialog then
+        self:UpdateSettingsDialog()
+    end
+    if self.RequestRender then
+        self:RequestRender()
+    end
+    return ForeverAltsDB.settings.groupByFaction
+end
 
 function ForeverAlts:IsCompact()
     return (ForeverAltsDB and ForeverAltsDB.settings and (ForeverAltsDB.settings.compactMode == true or ForeverAltsDB.settings.compact == true))
@@ -1785,15 +1804,18 @@ function ForeverAlts:SetWellRestedRank(rank, charOrName)
     if frame and frame.btnPerk and frame.btnPerk.label then
         local r = self:GetWellRestedRank(activeChar)
         local charLP = self.CalculateCharacterLP and self:CalculateCharacterLP(activeChar) or 0
-        frame.btnPerk.label:SetText(string.format("[ WELL RESTED: R%d · %.1f LP ]", r, charLP))
+        local charLPStr = self.FormatLP and self:FormatLP(charLP) or tostring(charLP)
+        frame.btnPerk.label:SetText(string.format("[ WELL RESTED: R%d · %s LP ]", r, charLPStr))
     end
     if frame and frame.wellRestedBadge and frame.wellRestedBadge.text then
         local r = self:GetWellRestedRank(activeChar)
         local charLP = self.CalculateCharacterLP and self:CalculateCharacterLP(activeChar) or 0
         local lpData = self.CalculateAccountLP and self:CalculateAccountLP()
         local lpVal = (lpData and lpData.effectiveLP) or 0
+        local charLPStr = self.FormatLP and self:FormatLP(charLP) or tostring(charLP)
+        local accLPStr = self.FormatLP and self:FormatLP(lpVal) or tostring(lpVal)
         local cName = (activeChar and (activeChar.fullName or activeChar.name)) or "Char"
-        frame.wellRestedBadge.text:SetText(string.format("%s: R%d (+%d%%) · %.1f LP (Acc: %.1f)", cName, r, r * 4, charLP, lpVal))
+        frame.wellRestedBadge.text:SetText(string.format("%s: R%d (+%d%%) · %s LP (Acc: %s)", cName, r, r * 4, charLPStr, accLPStr))
     end
 
     if self.UpdateDetailPanel and activeChar then
@@ -2006,7 +2028,7 @@ function ForeverAlts:GetRestedData(char, force, nowOverride)
 
     -- Percentage of current level's max XP
     local percent = (maxXP > 0) and math.floor(((currentRested / maxXP) * 100) + 0.5) or 0
-    local isFull = (currentRested >= maxRested)
+    local isFull = (maxRested > 0) and (currentRested >= maxRested)
 
     local timeToFull = 0
     local fullDate
@@ -2791,7 +2813,7 @@ function ForeverAlts:GetCharactersList(sortBy, sortAsc, filterQuery)
     elseif sortBy == "timetocap" or sortBy == "waste" or sortBy == "time" or sortBy == "ttc" then
         for _, char in ipairs(list) do
             local r = self:GetRestedData(char)
-            if not r or r.isMaxLevel or (char.level and char.level >= maxLevel) then
+            if not r or r.isMaxLevel or (char.level and char.level >= maxLevel) or self:IsCharStale(char) or (char.maxXP or 0) <= 0 then
                 sortValues[char] = 999999999
             elseif r.isFull then
                 local wastedSec, wastedXP = self:GetRestedWaste(char, nil, r)
@@ -2865,13 +2887,15 @@ function ForeverAlts:GetCharactersList(sortBy, sortAsc, filterQuery)
     end
 
     table.sort(list, function(a, b)
-        -- Primary Grouping: Always group by faction (Alliance first, then Horde, then others)
-        local fStrA = (a.faction == "Alliance" or a.faction == "Horde") and a.faction or InferFaction(a) or a.faction
-        local fStrB = (b.faction == "Alliance" or b.faction == "Horde") and b.faction or InferFaction(b) or b.faction
-        local facA = (fStrA == "Alliance" and 1) or (fStrA == "Horde" and 2) or 3
-        local facB = (fStrB == "Alliance" and 1) or (fStrB == "Horde" and 2) or 3
-        if facA ~= facB then
-            return facA < facB
+        -- Optional Faction Grouping (opt-in via Settings -> Group By Faction)
+        if ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.groupByFaction == true then
+            local fStrA = (a.faction == "Alliance" or a.faction == "Horde") and a.faction or InferFaction(a) or a.faction
+            local fStrB = (b.faction == "Alliance" or b.faction == "Horde") and b.faction or InferFaction(b) or b.faction
+            local facA = (fStrA == "Alliance" and 1) or (fStrA == "Horde" and 2) or 3
+            local facB = (fStrB == "Alliance" and 1) or (fStrB == "Horde" and 2) or 3
+            if facA ~= facB then
+                return facA < facB
+            end
         end
 
         if sortBy == "cohort" or sortBy == "tier" or sortBy == "role" then
@@ -2928,12 +2952,17 @@ function ForeverAlts:GetCharactersList(sortBy, sortAsc, filterQuery)
             end
             return (a.name or "") < (b.name or "")
         elseif sortBy == "timetocap" or sortBy == "waste" or sortBy == "time" or sortBy == "ttc" then
-            local isMaxA = (a.level or 0) >= maxLevel
-            local isMaxB = (b.level or 0) >= maxLevel
-            if isMaxA ~= isMaxB then
-                return not isMaxA
+            local isBottomA = (a.level or 0) >= maxLevel or self:IsCharStale(a) or (a.maxXP or 0) <= 0
+            local isBottomB = (b.level or 0) >= maxLevel or self:IsCharStale(b) or (b.maxXP or 0) <= 0
+            if isBottomA ~= isBottomB then
+                return not isBottomA
             end
-            if isMaxA and isMaxB then
+            if isBottomA and isBottomB then
+                local isMaxA = (a.level or 0) >= maxLevel
+                local isMaxB = (b.level or 0) >= maxLevel
+                if isMaxA ~= isMaxB then
+                    return isMaxA
+                end
                 local lvlA = a.level or 0
                 local lvlB = b.level or 0
                 if lvlA ~= lvlB then return lvlA > lvlB end
@@ -4124,11 +4153,8 @@ end
 function ForeverAlts:FindMageScrollReceiver()
     if not (ForeverAltsDB and ForeverAltsDB.characters) then return nil end
     for _, c in pairs(ForeverAltsDB.characters) do
-        if c.routeMageScrolls == true then
-            if self:IsMailCandidate(c) then
-                return c
-            end
-            return nil
+        if c.routeMageScrolls == true and self:IsMailCandidate(c) then
+            return c
         end
     end
     return nil
@@ -4815,7 +4841,11 @@ end
 -- ============================================================================
 function ForeverAlts.GetItemInfo(selfOrID, itemID)
     local id = (type(selfOrID) == "table" and itemID) or selfOrID
-    if GetItemInfo then return GetItemInfo(id) end
+    if C_Item and C_Item.GetItemInfo then
+        return C_Item.GetItemInfo(id)
+    elseif GetItemInfo then
+        return GetItemInfo(id)
+    end
     return nil
 end
 
@@ -5599,46 +5629,79 @@ end
 -- ----------------------------------------------------------------------------
 ForeverAlts.LP_TIERS = { 10, 16, 18 }
 
+-- Only primary crafting professions award Legacy Points in WoW Forever.
+-- Gathering professions (Skinning, Mining, Herbalism) and secondary skills award 0 LP.
+local LP_CRAFTING_PROFS = {
+    ["alchemy"] = "Alchemy",
+    ["blacksmithing"] = "Blacksmithing",
+    ["enchanting"] = "Enchanting",
+    ["engineering"] = "Engineering",
+    ["leatherworking"] = "Leatherworking",
+    ["tailoring"] = "Tailoring",
+}
+
+local function GetCanonicalCraftingProf(profName)
+    if type(profName) ~= "string" then return nil end
+    local clean = profName:lower():match("^%s*(.-)%s*$")
+    return clean and LP_CRAFTING_PROFS[clean] or nil
+end
+
+local function GetLevelMilestoneLP(level)
+    local lvl = tonumber(level) or 1
+    if lvl >= 60 then
+        return 3, "L60 (3 LP)"
+    elseif lvl >= 45 then
+        return 2, "L45+ (2 LP)"
+    elseif lvl >= 25 then
+        return 1, "L25+ (1 LP)"
+    end
+    return 0, nil
+end
+
+local function GetCraftingMilestoneLP(rank)
+    local r = tonumber(rank) or 0
+    if r >= 300 then
+        return 3, 300
+    elseif r >= 225 then
+        return 2, 225
+    elseif r >= 150 then
+        return 1, 150
+    end
+    return 0, nil
+end
+
+function ForeverAlts:FormatLP(val)
+    local n = tonumber(val) or 0
+    if math.abs(n - math.floor(n + 0.5)) < 0.001 then
+        return string.format("%d", math.floor(n + 0.5))
+    end
+    return string.format("%.1f", n)
+end
+
 function ForeverAlts:CalculateCharacterLP(char)
-    if not char then return 0.0, {} end
+    if not char then return 0, {} end
     if char.legacyPoints and tonumber(char.legacyPoints) then
         local manualPts = tonumber(char.legacyPoints)
-        return manualPts, { string.format("Manual: %.1f LP", manualPts) }
+        return manualPts, { string.format("Manual: %s LP", self:FormatLP(manualPts)) }
     end
-    local pts = 0.0
-    local reasons = {}
-    local lvl = tonumber(char.level) or 1
 
-    if lvl >= 60 then
-        pts = pts + 5.0
-        table.insert(reasons, "L60 (5.0 LP)")
-    elseif lvl >= 35 then
-        pts = pts + 3.0
-        table.insert(reasons, "L35+ (3.0 LP)")
-    elseif lvl >= 25 then
-        pts = pts + 2.0
-        table.insert(reasons, "L25+ (2.0 LP)")
-    elseif lvl >= 20 then
-        pts = pts + 1.0
-        table.insert(reasons, "L20+ (1.0 LP)")
+    local pts = 0
+    local reasons = {}
+    local lvlPts, lvlReason = GetLevelMilestoneLP(char.level)
+    if lvlPts > 0 and lvlReason then
+        pts = pts + lvlPts
+        table.insert(reasons, lvlReason)
     end
 
     if char.professions and char.professions.primary then
         for _, p in ipairs(char.professions.primary) do
-            local r = tonumber(p.rank) or 0
-            local pAbbr = self:GetProfessionAbbr(p.name)
-            if r >= 300 then
-                pts = pts + 2.0
-                table.insert(reasons, string.format("%s 300 (2.0 LP)", pAbbr))
-            elseif r >= 225 then
-                pts = pts + 1.5
-                table.insert(reasons, string.format("%s 225 (1.5 LP)", pAbbr))
-            elseif r >= 150 then
-                pts = pts + 1.0
-                table.insert(reasons, string.format("%s 150 (1.0 LP)", pAbbr))
-            elseif r >= 75 then
-                pts = pts + 0.5
-                table.insert(reasons, string.format("%s 75 (0.5 LP)", pAbbr))
+            if GetCanonicalCraftingProf(p.name) then
+                local profPts, milestone = GetCraftingMilestoneLP(p.rank)
+                if profPts > 0 and milestone then
+                    local pAbbr = self:GetProfessionAbbr(p.name)
+                    pts = pts + profPts
+                    table.insert(reasons, string.format("%s %d (%d LP)", pAbbr, milestone, profPts))
+                end
             end
         end
     end
@@ -5646,12 +5709,84 @@ function ForeverAlts:CalculateCharacterLP(char)
 end
 
 function ForeverAlts:CalculateAccountLP()
-    local totalCalc = 0.0
+    local totalCalc = 0
     local breakdown = {}
     local chars = self:GetCharactersList("level", false)
 
+    -- Account-wide deduplication: each class leveling track (25/45/60) and
+    -- each of the 6 crafting professions (150/225/300) only counts once per account.
+    local bestClass = {}
+    local bestProf = {}
+
     for _, c in ipairs(chars) do
-        local pts, reasons = self:CalculateCharacterLP(c)
+        if not (c.legacyPoints and tonumber(c.legacyPoints)) then
+            local lvl = tonumber(c.level) or 1
+            local lvlPts, lvlReason = GetLevelMilestoneLP(lvl)
+            if lvlPts > 0 then
+                local classKey = (c.classFile and c.classFile ~= "" and c.classFile:upper())
+                    or (c.class and c.class ~= "" and c.class:upper())
+                    or (c.key or c.name or tostring(c))
+                local prev = bestClass[classKey]
+                if not prev or lvlPts > prev.pts or (lvlPts == prev.pts and lvl > prev.lvl) then
+                    bestClass[classKey] = { char = c, pts = lvlPts, lvl = lvl, reason = lvlReason }
+                end
+            end
+
+            if c.professions and c.professions.primary then
+                for _, p in ipairs(c.professions.primary) do
+                    local canonical = GetCanonicalCraftingProf(p.name)
+                    if canonical then
+                        local r = tonumber(p.rank) or 0
+                        local profPts, milestone = GetCraftingMilestoneLP(r)
+                        if profPts > 0 then
+                            local prev = bestProf[canonical]
+                            if not prev or profPts > prev.pts or (profPts == prev.pts and r > prev.rank) then
+                                bestProf[canonical] = {
+                                    char = c,
+                                    pts = profPts,
+                                    rank = r,
+                                    milestone = milestone,
+                                    abbr = self:GetProfessionAbbr(p.name),
+                                    attributed = false,
+                                }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    for _, c in ipairs(chars) do
+        local pts = 0
+        local reasons = {}
+
+        if c.legacyPoints and tonumber(c.legacyPoints) then
+            pts = tonumber(c.legacyPoints)
+            table.insert(reasons, string.format("Manual: %s LP", self:FormatLP(pts)))
+        else
+            local classKey = (c.classFile and c.classFile ~= "" and c.classFile:upper())
+                or (c.class and c.class ~= "" and c.class:upper())
+                or (c.key or c.name or tostring(c))
+            local bc = bestClass[classKey]
+            if bc and bc.char == c and bc.pts > 0 then
+                pts = pts + bc.pts
+                table.insert(reasons, bc.reason)
+            end
+
+            if c.professions and c.professions.primary then
+                for _, p in ipairs(c.professions.primary) do
+                    local canonical = GetCanonicalCraftingProf(p.name)
+                    local bp = canonical and bestProf[canonical]
+                    if bp and bp.char == c and not bp.attributed then
+                        bp.attributed = true
+                        pts = pts + bp.pts
+                        table.insert(reasons, string.format("%s %d (%d LP)", bp.abbr, bp.milestone, bp.pts))
+                    end
+                end
+            end
+        end
+
         if pts > 0 or (c.wellRestedRank and c.wellRestedRank > 0) then
             totalCalc = totalCalc + pts
             table.insert(breakdown, {
@@ -5667,8 +5802,12 @@ function ForeverAlts:CalculateAccountLP()
         end
     end
 
+    local bonusLP = (ForeverAltsDB and ForeverAltsDB.settings and tonumber(ForeverAltsDB.settings.bonusLP)) or 0
+    if bonusLP < 0 then bonusLP = 0 end
+
     local manualLP = ForeverAltsDB and ForeverAltsDB.settings and tonumber(ForeverAltsDB.settings.legacyPoints)
-    local effectiveLP = (manualLP and manualLP > 0) and manualLP or totalCalc
+    local isManual = (manualLP ~= nil and manualLP > 0)
+    local effectiveLP = isManual and manualLP or (totalCalc + bonusLP)
 
     local nextTier = 10
     local tierName = "Tier 1 (10 LP)"
@@ -5688,9 +5827,10 @@ function ForeverAlts:CalculateAccountLP()
 
     return {
         calculatedLP = totalCalc,
+        bonusLP = bonusLP,
         manualLP = manualLP,
         effectiveLP = effectiveLP,
-        isManual = (manualLP ~= nil and manualLP > 0),
+        isManual = isManual,
         nextTier = nextTier,
         tierName = tierName,
         neededLP = needed,
@@ -5699,21 +5839,43 @@ function ForeverAlts:CalculateAccountLP()
     }
 end
 
+function ForeverAlts:SetBonusLP(points)
+    if not ForeverAltsDB then self:InitDB() end
+    if not ForeverAltsDB.settings then ForeverAltsDB.settings = {} end
+    if not points or points == "" or points == "reset" or points == "clear" or points == "auto" then
+        ForeverAltsDB.settings.bonusLP = nil
+        local data = self:CalculateAccountLP()
+        return string.format("Bonus LP cleared. Account LP is now %s LP.", self:FormatLP(data.effectiveLP)), true
+    end
+    local num = tonumber(points)
+    if not num or num < 0 or num > 65 or num % 1 ~= 0 then
+        return "Usage: lp bonus <0-65|reset> (adds PvP/Exploration/Dungeon LP)", false
+    end
+    ForeverAltsDB.settings.bonusLP = (num > 0) and num or nil
+    local data = self:CalculateAccountLP()
+    if num == 0 then
+        return string.format("Bonus LP cleared. Account LP is now %s LP.", self:FormatLP(data.effectiveLP)), true
+    end
+    return string.format("Bonus LP set to +%s LP (Total: %s LP, Target: %d LP, %s needed).",
+        self:FormatLP(num), self:FormatLP(data.effectiveLP), data.nextTier, self:FormatLP(data.neededLP)), true
+end
+
 function ForeverAlts:SetAccountLP(points)
     if not ForeverAltsDB then self:InitDB() end
     if not ForeverAltsDB.settings then ForeverAltsDB.settings = {} end
     if not points or points == "" or points == "auto" or points == "reset" or points == "calc" then
         ForeverAltsDB.settings.legacyPoints = nil
         local data = self:CalculateAccountLP()
-        return string.format("Legacy Points reset to auto calculation (%.1f LP).", data.effectiveLP), true
+        return string.format("Legacy Points reset to auto calculation (%s LP).", self:FormatLP(data.effectiveLP)), true
     end
     local num = tonumber(points)
-    if not num or num < 0 or num > 50 then
+    if not num or num < 0 or num > 65 then
         return "Usage: lp <points|auto> (e.g. lp 14 or lp auto)", false
     end
     ForeverAltsDB.settings.legacyPoints = num
     local data = self:CalculateAccountLP()
-    return string.format("Legacy Points manually set to %.1f LP (Target: %d LP, %.1f needed).", num, data.nextTier, data.neededLP), true
+    return string.format("Legacy Points manually set to %s LP (Target: %d LP, %s needed).",
+        self:FormatLP(num), data.nextTier, self:FormatLP(data.neededLP)), true
 end
 
 function ForeverAlts:SetCharacterLP(charOrName, points)
@@ -5735,19 +5897,33 @@ function ForeverAlts:SetCharacterLP(charOrName, points)
     if not points or points == "" or points == "auto" or points == "reset" or points == "calc" then
         char.legacyPoints = nil
         local calcPts = self:CalculateCharacterLP(char)
-        return string.format("Legacy Points for %s reset to auto calculation (%.1f LP).", char.name or "alt", calcPts), true
+        return string.format("Legacy Points for %s reset to auto calculation (%s LP).", char.name or "alt", self:FormatLP(calcPts)), true
     end
 
     local num = tonumber(points)
-    if not num or num < 0 or num > 50 then
-        return "Usage: /fa lp [alt] <points|auto>", false
+    if not num or num < 0 or num > 65 then
+        return "Usage: /falts lp [alt] <points|auto>", false
     end
     char.legacyPoints = num
-    return string.format("Legacy Points for %s set to %.1f LP.", char.name or "alt", num), true
+    return string.format("Legacy Points for %s set to %s LP.", char.name or "alt", self:FormatLP(num)), true
 end
 
 function ForeverAlts:PrintLegacyPointStatus(arg)
     if arg and arg ~= "" then
+        local subCmd, subArg = arg:match("^(%S+)%s*(.*)$")
+        if subCmd and subCmd:lower() == "bonus" then
+            if not subArg or subArg == "" then
+                local curBonus = (ForeverAltsDB and ForeverAltsDB.settings and tonumber(ForeverAltsDB.settings.bonusLP)) or 0
+                local msg = string.format("Current Bonus LP (PvP/Exploration/Dungeons): %s LP. Usage: lp bonus <0-65|reset>", self:FormatLP(curBonus))
+                self:Print(msg)
+                return msg, true
+            end
+            local msg, ok = self:SetBonusLP(subArg)
+            self:Print(msg)
+            self:RequestRender()
+            return msg, ok
+        end
+
         local a1, a2 = arg:match("^(%S+)%s+(%S+)$")
         if a1 and a2 then
             local n1, n2 = tonumber(a1), tonumber(a2)
@@ -5777,9 +5953,10 @@ function ForeverAlts:PrintLegacyPointStatus(arg)
             local pts, reasons = self:CalculateCharacterLP(c)
             local r = self:GetWellRestedRank(c)
             local detail = (#reasons > 0) and table.concat(reasons, ", ") or "None"
-            self:Print(string.format("Legacy Points for |cffffffff%s|r: |cffe8b64a%.1f LP|r [%s] · Well Rested: |cff00ff66Rank %d/5 (+%d%%)|r",
-                c.fullName or c.name, pts, detail, r, r * 4))
-            return string.format("%s: %.1f LP (R%d)", c.name or arg, pts, r), true
+            local lpStr = self:FormatLP(pts)
+            self:Print(string.format("Legacy Points for |cffffffff%s|r: |cffe8b64a%s LP|r [%s] · Well Rested: |cff00ff66Rank %d/5 (+%d%%)|r",
+                c.fullName or c.name, lpStr, detail, r, r * 4))
+            return string.format("%s: %s LP (R%d)", c.name or arg, lpStr, r), true
         end
 
         local msg, ok = self:SetAccountLP(arg)
@@ -5800,14 +5977,18 @@ function ForeverAlts:PrintLegacyPointStatus(arg)
 
     local top = string.rep("=", 72)
     local bottom = string.rep("=", 72)
+    local effStr = self:FormatLP(data.effectiveLP)
 
     self:Print(string.format("|cff%s%s|r", t.borderHex or "f2c94c", top))
     self:Print(string.format("|cff%sFOREVERALTS :: LEGACY POINT (LP) PROGRESS TRACKER (WOW FOREVER)|r", t.highlightHex or "ffd34e"))
-    local modeStr = data.isManual and string.format("|cff%s[MANUAL OVERRIDE: %s LP]|r", t.pendingHex or "ffb547", tostring(data.manualLP)) or "|cff00ff66[AUTO SCANNED]|r"
-    self:Print(string.format("  Current Account LP: |cffffffff%.1f LP|r %s", data.effectiveLP, modeStr))
+    local modeStr = data.isManual and string.format("|cff%s[MANUAL OVERRIDE: %s LP]|r", t.pendingHex or "ffb547", self:FormatLP(data.manualLP)) or "|cff00ff66[AUTO SCANNED]|r"
+    self:Print(string.format("  Current Account LP: |cffffffff%s LP|r %s", effStr, modeStr))
+    if not data.isManual and data.bonusLP and data.bonusLP > 0 then
+        self:Print(string.format("  Bonus LP (Manual):  |cff00ff66+%s LP|r (PvP / Exploration / Dungeons)", self:FormatLP(data.bonusLP)))
+    end
     self:Print(string.format("  Next Unlock Tier:   |cffffffff%s|r (%d%% complete)", data.tierName, data.percent))
     if data.neededLP > 0 then
-        self:Print(string.format("  Gap to Next Tier:   |cff%s%.1f LP needed|r to reach %d LP", t.pendingHex or "ffb547", data.neededLP, data.nextTier))
+        self:Print(string.format("  Gap to Next Tier:   |cff%s%s LP needed|r to reach %d LP", t.pendingHex or "ffb547", self:FormatLP(data.neededLP), data.nextTier))
     else
         self:Print(string.format("  Tier Status:        |cff%sALL TIERS UNLOCKED!|r", t.readyHex or "55e39a"))
     end
@@ -5815,20 +5996,21 @@ function ForeverAlts:PrintLegacyPointStatus(arg)
     self:Print("  Roster Contributions:")
 
     if #data.breakdown == 0 then
-        DEFAULT_CHAT_FRAME:AddMessage("    No characters have reached Level 20+ or Phase 1 (75) profession cap yet.")
+        DEFAULT_CHAT_FRAME:AddMessage("    No characters have reached Level 25+ or Crafting 150+ milestone yet.")
     else
         for _, b in ipairs(data.breakdown) do
             local cName = self:ColorizePlayerName(b.name, b.classFile)
-            local detail = table.concat(b.reasons, ", ")
+            local detail = (#b.reasons > 0) and table.concat(b.reasons, ", ") or "Perk only"
             local r = b.wellRestedRank or 0
             local rTag = (r > 0) and string.format(" · |cff%sWell Rested: R%d (+%d%%)|r", t.readyHex or "55e39a", r, r * 4) or ""
-            DEFAULT_CHAT_FRAME:AddMessage(string.format("    * %-16s (Lvl %2d): |cffffffff%.1f LP|r [%s]%s", cName, b.level, b.points, detail, rTag))
+            DEFAULT_CHAT_FRAME:AddMessage(string.format("    * %-16s (Lvl %2d): |cffffffff%s LP|r [%s]%s", cName, b.level, self:FormatLP(b.points), detail, rTag))
         end
     end
 
     self:Print(string.format("|cff%s%s|r", t.borderHex or "f2c94c", bottom))
-    self:Print("Tip: Type |cff00ff66/fa lp <points>|r to override, or |cff00ff66/fa lp auto|r to reset.")
-    return string.format("Account LP: %.1f/%d (%s)", data.effectiveLP, data.nextTier, data.tierName), true
+    local pCmd = (self.GetPrimarySlashCommand and self:GetPrimarySlashCommand()) or "/falts"
+    self:Print(string.format("Tip: Type |cff00ff66%s lp bonus <n>|r for PvP/Explo/Dungeon LP, or |cff00ff66%s lp <points|auto>|r to override.", pCmd, pCmd))
+    return string.format("Account LP: %s/%d (%s)", effStr, data.nextTier, data.tierName), true
 end
 
 -- ----------------------------------------------------------------------------

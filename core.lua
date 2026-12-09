@@ -312,8 +312,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             self.hasAnnounced = true
             local coloredName = ForeverAlts:ColorizePlayerName(char.name, char.classFile)
             local summary = ForeverAlts:GetAccountSummary()
-            ForeverAlts:Print(string.format("Tracking %s (Level %d %s). Total tracked: %d. Type |cff00ff66/fa|r to view.",
-                coloredName, char.level or 1, ForeverAlts:FormatRaceClass(char), summary.totalAlts or 1))
+            local primaryCmd = ForeverAlts:GetPrimarySlashCommand()
+            ForeverAlts:Print(string.format("Tracking %s (Level %d %s). Total tracked: %d. Type |cff00ff66%s|r to view.",
+                coloredName, char.level or 1, ForeverAlts:FormatRaceClass(char), summary.totalAlts or 1, primaryCmd))
 
             -- Unified boxed login digest (at most 5 lines)
             ForeverAlts:PrintLoginDigest()
@@ -1096,6 +1097,10 @@ local function SlashHandler(msg)
     elseif cmd == "lp" or cmd == "legacypoints" or cmd == "legacypoint" then
         ForeverAlts:PrintLegacyPointStatus(arg)
 
+    elseif cmd == "groupfaction" or cmd == "factiongroup" then
+        local enabled = ForeverAlts:ToggleGroupByFaction()
+        ForeverAlts:Print(string.format("Roster faction grouping is now %s.", enabled and "|cff00ff66ENABLED|r (Alliance then Horde)" or "|cffffb033DISABLED|r (Strict column sorting)"))
+
     elseif cmd == "copychat" or cmd == "chatcopy" or cmd == "clonechat" then
         if not arg or arg == "" then
             ForeverAlts:Print("Usage: |cff00ff66/fa copychat <character_name>|r (or configure in Settings Dialog)")
@@ -1129,17 +1134,73 @@ local function SlashHandler(msg)
 
     elseif cmd == "help" or cmd == "?" then
         ForeverAlts:ShowHelpPopup()
-        ForeverAlts:Print("Showing Quick Guide. Type |cff00ff66/fa|r to toggle alt monitor.")
+        ForeverAlts:Print(string.format("Showing Quick Guide. Type |cff00ff66%s|r to toggle alt monitor.", ForeverAlts:GetPrimarySlashCommand()))
 
     else
-        ForeverAlts:Print("Unknown command. Type |cff00ff66/fa help|r for available options.")
+        ForeverAlts:Print(string.format("Unknown command. Type |cff00ff66%s help|r for available options.", ForeverAlts:GetPrimarySlashCommand()))
     end
 end
 
-SLASH_FOREVERALTS1 = "/foreveralts"
-SLASH_FOREVERALTS2 = "/fa"
-SLASH_FOREVERALTS3 = "/forever"
-SlashCmdList["FOREVERALTS"] = SlashHandler
+function ForeverAlts:IsForeverAurasPresent()
+    if C_AddOns then
+        if C_AddOns.IsAddOnLoaded then
+            local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "ForeverAuras")
+            if ok and loaded then return true end
+        end
+        if C_AddOns.DoesAddOnExist and C_AddOns.GetAddOnEnableState then
+            local okExist, exists = pcall(C_AddOns.DoesAddOnExist, "ForeverAuras")
+            if okExist and exists then
+                local okState, state = pcall(C_AddOns.GetAddOnEnableState, "ForeverAuras")
+                if okState and type(state) == "number" and state > 0 then
+                    return true
+                end
+            end
+        end
+        if C_AddOns.GetAddOnInfo then
+            local okInfo, name, _, _, loadable, reason = pcall(C_AddOns.GetAddOnInfo, "ForeverAuras")
+            if okInfo and name and (loadable or reason == "DEMAND_LOADED") then
+                return true
+            end
+        end
+    end
+    if IsAddOnLoaded then
+        local ok, loaded = pcall(IsAddOnLoaded, "ForeverAuras")
+        if ok and loaded then return true end
+    end
+    local getInfoFn = rawget(_G, "GetAddOnInfo")
+    if type(getInfoFn) == "function" then
+        local okInfo, name, _, _, loadable, reason = pcall(getInfoFn, "ForeverAuras")
+        if okInfo and name and (loadable or reason == "DEMAND_LOADED") then
+            return true
+        end
+    end
+    local hash = rawget(_G, "hash_SlashCmdList")
+    if type(hash) == "table" and hash["/FA"] ~= nil then
+        return true
+    end
+    return false
+end
+
+function ForeverAlts:GetPrimarySlashCommand()
+    if rawget(_G, "SLASH_FOREVERALTS4") == "/fa" then
+        return "/fa"
+    end
+    return "/falts"
+end
+
+function ForeverAlts:RegisterSlashCommands()
+    SLASH_FOREVERALTS1 = "/foreveralts"
+    SLASH_FOREVERALTS2 = "/falts"
+    SLASH_FOREVERALTS3 = "/forever"
+    if not self:IsForeverAurasPresent() then
+        SLASH_FOREVERALTS4 = "/fa"
+    else
+        SLASH_FOREVERALTS4 = nil
+    end
+    SlashCmdList["FOREVERALTS"] = SlashHandler
+end
+
+ForeverAlts:RegisterSlashCommands()
 
 SLASH_CLIALTS1 = "/clialts"
 SLASH_CLIALTS2 = "/cli"

@@ -985,13 +985,21 @@ function ForeverAlts:RunSelfTest()
         }
         ForeverAltsDB.settings = { activeTab = 1, compact = false, sortBy = "rested" }
 
-        -- 1. Test GetCharactersList filter query additions
+        -- 1. Test GetCharactersList filter query additions (default: strict sort across factions)
         local listAll = self:GetCharactersList()
         Assert(#listAll == 4, "Phase 5: GetCharactersList() returns all 4 alts")
-        Assert(listAll[1].faction == "Alliance" and listAll[2].faction == "Alliance",
-            "Phase 5: Alliance characters appear first in GetCharactersList")
-        Assert(listAll[3].faction == "Horde" and listAll[4].faction == "Horde",
-            "Phase 5: Horde characters appear after Alliance in GetCharactersList without mixing")
+        Assert(listAll[1].name == "HordeAlpha" and listAll[2].name == "AllyAlpha",
+            "Phase 5: Strict rested sort orders HordeAlpha then AllyAlpha across factions by default")
+        Assert(listAll[3].name == "AllyBeta" and listAll[4].name == "HordeBeta",
+            "Phase 5: Strict rested sort places accruing alt 3rd and max level alt 4th")
+
+        ForeverAltsDB.settings.groupByFaction = true
+        local listGrouped = self:GetCharactersList()
+        Assert(listGrouped[1].faction == "Alliance" and listGrouped[2].faction == "Alliance",
+            "Phase 5: Opt-in groupByFaction puts Alliance characters first")
+        Assert(listGrouped[3].faction == "Horde" and listGrouped[4].faction == "Horde",
+            "Phase 5: Opt-in groupByFaction puts Horde characters after Alliance")
+        ForeverAltsDB.settings.groupByFaction = false
 
         local listCapped = self:GetCharactersList(nil, nil, "capped")
         Assert(#listCapped == 2, "Phase 5: GetCharactersList('capped') returns 2 capped alts")
@@ -1783,10 +1791,20 @@ function ForeverAlts:RunSelfTest()
         local faOk, faErr = pcall(function()
             SlashCmdList["FOREVERALTS"]("")
         end)
-        Assert(faOk == true, "SlashCommand: /fa (/foreveralts) toggles main window without error: " .. tostring(faErr))
+        Assert(faOk == true, "SlashCommand: /falts (/foreveralts) toggles main window without error: " .. tostring(faErr))
         Assert(SLASH_FOREVERALTS1 == "/foreveralts", "SlashCommand: SLASH_FOREVERALTS1 is /foreveralts")
-        Assert(SLASH_FOREVERALTS2 == "/fa", "SlashCommand: SLASH_FOREVERALTS2 is /fa")
+        Assert(SLASH_FOREVERALTS2 == "/falts", "SlashCommand: SLASH_FOREVERALTS2 is /falts")
         Assert(SLASH_FOREVERALTS3 == "/forever", "SlashCommand: SLASH_FOREVERALTS3 is /forever")
+        Assert(SLASH_FOREVERALTS4 == "/fa", "SlashCommand: SLASH_FOREVERALTS4 is /fa when ForeverAuras is absent")
+
+        -- Conflict guard: yield /fa when ForeverAuras is present
+        self.IsForeverAurasPresent = function() return true end
+        self:RegisterSlashCommands()
+        Assert(SLASH_FOREVERALTS4 == nil, "SlashCommand: /fa is skipped when ForeverAuras is detected")
+        Assert(self:GetPrimarySlashCommand() == "/falts", "SlashCommand: Primary slash command falls back to /falts")
+        self.IsForeverAurasPresent = nil
+        self:RegisterSlashCommands()
+        Assert(SLASH_FOREVERALTS4 == "/fa", "SlashCommand: /fa restored when ForeverAuras is not present")
     end
 
     -- 14c. Minimap button click handlers
@@ -2809,6 +2827,7 @@ function ForeverAlts:RunSelfTest()
             foreverMode = true,
             activeTab = 1,
             legacyPoints = nil,
+            bonusLP = nil,
         },
         characters = {
             ["Novice-Forever"] = {
@@ -2820,7 +2839,7 @@ function ForeverAlts:RunSelfTest()
                 tier = "UNASSIGNED",
                 professions = {
                     primary = {
-                        { name = "Mining", rank = 50, maxRank = 75 },
+                        { name = "Mining", rank = 150, maxRank = 150 },
                     },
                 },
             },
@@ -2829,11 +2848,13 @@ function ForeverAlts:RunSelfTest()
                 faction = "Horde",
                 class = "Shaman",
                 classFile = "SHAMAN",
-                level = 20,
+                level = 25,
                 tier = "RESERVE",
                 professions = {
                     primary = {
-                        { name = "Leatherworking", rank = 75, maxRank = 75 },
+                        { name = "Skinning", rank = 150, maxRank = 150 },
+                        { name = "Herbalism", rank = 150, maxRank = 150 },
+                        { name = "Leatherworking", rank = 150, maxRank = 150 },
                     },
                 },
             },
@@ -2842,12 +2863,25 @@ function ForeverAlts:RunSelfTest()
                 faction = "Horde",
                 class = "Mage",
                 classFile = "MAGE",
-                level = 35,
+                level = 45,
                 tier = "CORE",
                 professions = {
                     primary = {
-                        { name = "Tailoring", rank = 150, maxRank = 150 },
+                        { name = "Tailoring", rank = 225, maxRank = 225 },
                         { name = "Enchanting", rank = 150, maxRank = 150 },
+                    },
+                },
+            },
+            ["DupMage-Forever"] = {
+                name = "DupMage-Forever",
+                faction = "Alliance",
+                class = "Mage",
+                classFile = "MAGE",
+                level = 35,
+                tier = "RESERVE",
+                professions = {
+                    primary = {
+                        { name = "Tailoring", rank = 150, maxRank = 150 },
                     },
                 },
             },
@@ -2869,40 +2903,55 @@ function ForeverAlts:RunSelfTest()
     }
     ForeverAltsDB = testLpDB; ForeverAltsDB = ForeverAltsDB
 
-    -- 24a. Character LP calculations
+    -- 24a. Character LP calculations (exact whole-integer WoW Forever rules; gathering excluded)
     local novPts, _ = self:CalculateCharacterLP(testLpDB.characters["Novice-Forever"])
-    Assert(novPts == 0.0, "LP: Level 15 character with <75 profs earns 0.0 LP")
+    Assert(novPts == 0, "LP: Level 15 character with Mining 150 earns 0 LP (gathering excluded)")
 
     local jrnPts, jrnReasons = self:CalculateCharacterLP(testLpDB.characters["Journeyman-Forever"])
-    Assert(jrnPts == 1.5, "LP: Level 20 character with P1 prof cap earns 1.5 LP (1.0 + 0.5)")
-    Assert(#jrnReasons == 2, "LP: Journeyman has 2 LP award reasons")
+    Assert(jrnPts == 2, "LP: Level 25 character with Skinning/Herb 150 + LW 150 earns 2 LP (L25=1 + LW150=1)")
+    Assert(#jrnReasons == 2, "LP: Journeyman has 2 LP award reasons (gathering skills excluded)")
 
     local expPts, _ = self:CalculateCharacterLP(testLpDB.characters["Expert-Forever"])
-    Assert(expPts == 5.0, "LP: Level 35 character with 2x P2 prof caps earns 5.0 LP (3.0 + 1.0 + 1.0)")
+    Assert(expPts == 5, "LP: Level 45 character with Tailoring 225 + Enchanting 150 earns 5 LP (2 + 2 + 1)")
 
     local chmPts, _ = self:CalculateCharacterLP(testLpDB.characters["Champion-Forever"])
-    Assert(chmPts == 9.0, "LP: Level 60 character with 2x 300 caps earns 9.0 LP (5.0 + 2.0 + 2.0)")
+    Assert(chmPts == 6, "LP: Level 60 character with Skinning 300 + LW 300 earns 6 LP (L60=3 + LW300=3)")
 
-    -- 24b. Account LP calculations
+    Assert(self:FormatLP(6) == "6", "LP: FormatLP renders integers without .0")
+    Assert(self:FormatLP(12.5) == "12.5", "LP: FormatLP preserves fractional manual values")
+
+    -- 24b. Account LP calculations with account-wide class & profession deduplication
+    -- Journeyman(Shaman L25: 1) + Expert(Mage L45: 2, Tailoring 225: 2, Ench 150: 1) + Champion(Hunter L60: 3, LW 300: 3) = 12 LP
+    -- DupMage (Mage L35, Tailoring 150) and Journeyman LW 150 are superseded account-wide.
     local lpData = self:CalculateAccountLP()
     Assert(lpData ~= nil, "LP: CalculateAccountLP returns data table")
-    local expectedTotal = 1.5 + 5.0 + 9.0
-    Assert(math.abs(lpData.calculatedLP - expectedTotal) < 0.001, "LP: Account calculated LP sum is 15.5 LP")
-    Assert(lpData.effectiveLP == expectedTotal, "LP: Effective LP matches calculated when no manual override")
-    Assert(lpData.nextTier == 16, "LP: Next tier target for 15.5 LP is Tier 2 (16 LP)")
-    Assert(math.abs(lpData.neededLP - 0.5) < 0.001, "LP: Needed points to Tier 2 is 0.5 LP")
+    local expectedTotal = 12
+    Assert(lpData.calculatedLP == expectedTotal, "LP: Account calculated LP deduplicates class & prof milestones (12 LP)")
+    Assert(lpData.effectiveLP == expectedTotal, "LP: Effective LP matches calculated when no bonus/override")
+    Assert(lpData.nextTier == 16, "LP: Next tier target for 12 LP is Tier 2 (16 LP)")
+    Assert(lpData.neededLP == 4, "LP: Needed points to Tier 2 is 4 LP")
+
+    -- 24b2. Bonus LP offset (PvP / Exploration / Dungeons)
+    local bonusMsg, bonusOk = self:SetBonusLP(3)
+    Assert(bonusOk == true and bonusMsg:find("+3 LP") ~= nil, "LP: SetBonusLP(3) succeeds")
+    local lpWithBonus = self:CalculateAccountLP()
+    Assert(lpWithBonus.bonusLP == 3 and lpWithBonus.effectiveLP == 15, "LP: Effective LP includes +3 Bonus LP (15 LP)")
+    Assert(lpWithBonus.neededLP == 1, "LP: Needed points to 16 LP is 1 LP with bonus")
+    local bonusResetMsg, bonusResetOk = self:PrintLegacyPointStatus("bonus reset")
+    Assert(bonusResetOk == true and bonusResetMsg:find("cleared") ~= nil, "LP: PrintLegacyPointStatus('bonus reset') clears Bonus LP")
+    Assert(self:CalculateAccountLP().effectiveLP == 12, "LP: Account LP back to 12 LP after bonus reset")
 
     -- 24c. Manual LP overrides & Reset
     local setMsg, setOk = self:SetAccountLP(14)
-    Assert(setOk == true and setMsg:find("14.0 LP") ~= nil, "LP: SetAccountLP(14) succeeds")
+    Assert(setOk == true and setMsg:find("14 LP") ~= nil, "LP: SetAccountLP(14) succeeds")
     local lpManual = self:CalculateAccountLP()
     Assert(lpManual.isManual == true and lpManual.effectiveLP == 14, "LP: Effective LP is now 14 (manual override)")
-    Assert(lpManual.neededLP == 2, "LP: Needed points to 16 LP tier is now 2.0 LP")
+    Assert(lpManual.neededLP == 2, "LP: Needed points to 16 LP tier is now 2 LP")
 
     local resetMsg, resetOk = self:SetAccountLP("auto")
     Assert(resetOk == true and resetMsg:find("reset") ~= nil, "LP: SetAccountLP('auto') resets override")
     local lpReset = self:CalculateAccountLP()
-    Assert(lpReset.isManual == false and lpReset.effectiveLP == expectedTotal, "LP: Reset restores calculated total (15.5 LP)")
+    Assert(lpReset.isManual == false and lpReset.effectiveLP == expectedTotal, "LP: Reset restores calculated total (12 LP)")
 
     -- 24d. PrintLegacyPointStatus execution
     local fbLp, okLp = self:PrintLegacyPointStatus()
@@ -4218,29 +4267,49 @@ function ForeverAlts:RunSelfTest()
     end
 
     do
-        -- 37f. Faction Grouping Integrity: Alliance first, Horde second, never mixed
+        -- 37f. Mixed-Faction Time-to-Cap Strict Sorting & Opt-In Faction Grouping
         local testFactionDB = {
-            settings = { sortBy = "level", sortAsc = false },
+            settings = { sortBy = "level", sortAsc = false, groupByFaction = false },
             characters = {
-                ["HordeLvl60"] = { name = "HordeLvl60", faction = "Horde", level = 60 },
-                ["AllyLvl10"]  = { name = "AllyLvl10",  faction = "Alliance", level = 10 },
-                ["HordeLvl20"] = { name = "HordeLvl20", faction = "Horde", level = 20 },
-                ["AllyLvl50"]  = { name = "AllyLvl50",  faction = "Alliance", level = 50 },
-                ["OrcWarrior"] = { name = "OrcWarrior", race = "Orc", level = 40 },
-                ["HumanPriest"]= { name = "HumanPriest", race = "Human", level = 5 },
+                ["HordeLvl60"] = { name = "HordeLvl60", faction = "Horde", level = 60, maxXP = 0, restedXP = 0, lastUpdate = now },
+                ["AllyLvl10"]  = { name = "AllyLvl10",  faction = "Alliance", level = 10, maxXP = 5000, restedXP = 0, lastUpdate = now },
+                ["HordeLvl20"] = { name = "HordeLvl20", faction = "Horde", level = 20, maxXP = 10000, restedXP = 12000, lastUpdate = now, isResting = true },
+                ["AllyLvl50"]  = { name = "AllyLvl50",  faction = "Alliance", level = 50, maxXP = 50000, restedXP = 20000, lastUpdate = now, isResting = true },
+                ["OrcWarrior"] = { name = "OrcWarrior", race = "Orc", level = 40, maxXP = 30000, restedXP = 28000, lastUpdate = now, isResting = true },
+                ["HumanPriest"]= { name = "HumanPriest", race = "Human", level = 5, maxXP = 0, restedXP = 0, lastUpdate = now },
             }
         }
         local oldFacDB = ForeverAltsDB
         ForeverAltsDB = testFactionDB; ForeverAltsDB = ForeverAltsDB
+        self:InvalidateRestedCache()
+
+        -- Default (groupByFaction = false): strict Time to Cap sorting across factions (hours before days, max/incomplete at bottom)
+        local ttcStrictAsc = self:GetCharactersList("timetocap", true)
+        Assert(#ttcStrictAsc == 6, "FactionGrouping: returns all 6 alts in strict mode")
+        Assert(ttcStrictAsc[1].name == "OrcWarrior", "StrictTTC: OrcWarrior (~19h to cap) sorts 1st ahead of HordeLvl20/AllyLvl50")
+        Assert(ttcStrictAsc[2].name == "HordeLvl20", "StrictTTC: HordeLvl20 (~2d to cap) sorts 2nd")
+        Assert(ttcStrictAsc[3].name == "AllyLvl50", "StrictTTC: AllyLvl50 (~6d to cap) sorts 3rd")
+        Assert(ttcStrictAsc[4].name == "AllyLvl10", "StrictTTC: AllyLvl10 (10d to cap) sorts 4th")
+        Assert(ttcStrictAsc[5].name == "HordeLvl60", "StrictTTC: HordeLvl60 (max level) sorts at bottom")
+        Assert(ttcStrictAsc[6].name == "HumanPriest", "StrictTTC: HumanPriest (maxXP=0) sorts at bottom, not falsely wasting")
+
+        local ttcStrictDesc = self:GetCharactersList("timetocap", false)
+        Assert(ttcStrictDesc[1].name == "AllyLvl10" and ttcStrictDesc[2].name == "AllyLvl50", "StrictTTCDesc: AllyLvl10 (10d) then AllyLvl50 (6d)")
+        Assert(ttcStrictDesc[3].name == "HordeLvl20" and ttcStrictDesc[4].name == "OrcWarrior", "StrictTTCDesc: HordeLvl20 (2d) then OrcWarrior (19h)")
+        Assert(ttcStrictDesc[5].name == "HordeLvl60" and ttcStrictDesc[6].name == "HumanPriest", "StrictTTCDesc: max level & maxXP=0 remain at bottom")
+
+        -- Opt-in (groupByFaction = true): Alliance first, Horde second, never mixed
+        ForeverAltsDB.settings.groupByFaction = true
         local facSorted = self:GetCharactersList("level", false)
-        Assert(#facSorted == 6, "FactionGrouping: returns all 6 alts across factions")
         Assert(facSorted[1].name == "AllyLvl50", "FactionGrouping: 1st alt is AllyLvl50 (Alliance highest level)")
         Assert(facSorted[2].name == "AllyLvl10", "FactionGrouping: 2nd alt is AllyLvl10 (Alliance)")
         Assert(facSorted[3].name == "HumanPriest", "FactionGrouping: 3rd alt is HumanPriest (Alliance inferred)")
         Assert(facSorted[4].name == "HordeLvl60", "FactionGrouping: 4th alt is HordeLvl60 (Horde highest level)")
         Assert(facSorted[5].name == "OrcWarrior", "FactionGrouping: 5th alt is OrcWarrior (Horde inferred)")
         Assert(facSorted[6].name == "HordeLvl20", "FactionGrouping: 6th alt is HordeLvl20 (Horde)")
+
         ForeverAltsDB = oldFacDB; ForeverAltsDB = ForeverAltsDB
+        self:InvalidateRestedCache()
     end
 
     do
