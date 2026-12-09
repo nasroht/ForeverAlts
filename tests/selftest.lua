@@ -4654,6 +4654,10 @@ function ForeverAlts:RunSelfTest()
         Assert(self:IsMageScroll(277492) == true, "MageScrolls: Tier 3 Scroll of Khadgar's Unlocking (277492) recognized")
         Assert(self:IsMageScroll(277504) == true, "MageScrolls: Tier 4 Scroll of Wit (277504) recognized")
         Assert(self:IsMageScroll(nil, "Scroll of Imbue Greater Frost") == true, "MageScrolls: Name fallback recognized")
+        Assert(self:IsMageScroll(nil, "Scroll of Liminal Passage") == true, "MageScrolls: Scroll of Liminal Passage recognized")
+        Assert(self:IsMageScroll(999999, "Scroll: KWYJIBO") == true, "MageScrolls: Untranslated 'Scroll: KWYJIBO' recognized")
+        Assert(self:IsMageScroll(nil, "Scroll: WUBBA WUBBA") == true, "MageScrolls: Untranslated 'Scroll: WUBBA WUBBA' recognized")
+        Assert(self:IsMageScroll(3012, "Scroll of Agility") == false, "MageScrolls: Standard stat scroll rejected")
         Assert(self:IsMageScroll(2589, "Linen Cloth") == false, "MageScrolls: Non-scroll item rejected")
 
         ForeverAltsDB.characters["MageOne-TestRealm"] = {
@@ -4692,6 +4696,8 @@ function ForeverAlts:RunSelfTest()
         ForeverAltsDB.settings.autoMailConsumables = false
         local dest = self:GetMaterialDestination(277504, nil, 0, 4, 1, "|cffffffff|Hitem:277504::::::::1:::::::|h[Scroll of Wit]|h|r")
         Assert(dest ~= nil and dest.destName == "MageTwo" and dest.reason == "Mage Scrolls", "MageScrolls: Routes Scroll of Wit to designated MageTwo")
+        local rawDest = self:GetMaterialDestination(999999, nil, 0, 4, 1, "|cffffffff|Hitem:999999::::::::1:::::::|h[Scroll: KWYJIBO]|h|r")
+        Assert(rawDest ~= nil and rawDest.destName == "MageTwo" and rawDest.reason == "Mage Scrolls", "MageScrolls: Routes untranslated Scroll: KWYJIBO to designated MageTwo")
         ForeverAltsDB.settings.autoMailConsumables = prevConsumables
 
         -- Playing as MageTwo -> never mails to self

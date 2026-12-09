@@ -5,10 +5,10 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.1] - 2026-12-09
 
 ### Fixed
-- **Mage Comprehension Scrolls Mail Routing**: Fixed `FindMageScrollReceiver` and `ToggleCharacterMageScrolls` to read `ForeverAltsDB.characters` instead of `ForeverAltsDB.chars`, and added modern `C_Item.GetItemInfo` fallback in `ForeverAlts.GetItemInfo` so designated Mages receive scrolls reliably.
+- **Mage Comprehension Scrolls Mail Routing**: Added pattern matching for untranslated WoW Forever Comprehension world drops (`Scroll: <gibberish>`) and missing deciphered scrolls (`Scroll of Liminal Passage`, `Scroll of Imbue Lesser Frost`, `Scroll of Imbue Spellbreak`), plus modern `C_Item.GetItemInfo` fallback in `ForeverAlts.GetItemInfo` and `FindMageScrollReceiver` candidate scanning so designated Mages receive both untranslated and deciphered scrolls reliably.
 - **Time to Cap & Cross-Faction Sorting**: Made Alliance/Horde faction grouping an opt-in setting (`Group By Faction`, disabled by default; toggleable in Settings or via `/falts groupfaction`) so sorting by Time to Cap and other columns strictly orders the entire roster across both factions. Fixed `maxXP == 0` characters being falsely flagged as rested-capped/wasting and ensured stale/incomplete/max-level characters sort cleanly at the bottom.
 - **Legacy Points (LP) Calculation**: Rewrote Legacy Point tracking to match current WoW Forever rules: whole integers (1 LP per milestone) at Levels 25/45/60 (deduplicated per unique class) and Skill 150/225/300 for the 6 primary crafting professions only (deduplicated account-wide; Skinning, Mining, Herbalism, and secondary skills award 0 LP). Added `/falts lp bonus <n>` to account for PvP, Exploration, and Dungeon/Raid LP.
 - **`/fa` Slash Command Conflict with ForeverAuras**: Added `/falts` as an always-registered short alias and automatically yield `/fa` when ForeverAuras is installed/loaded (or `/FA` is already claimed).

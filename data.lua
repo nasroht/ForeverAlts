@@ -32,12 +32,12 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.4.0"
+    or "1.4.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.4.0")
+    local ver = tostring(self.VERSION or "1.4.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
@@ -4133,7 +4133,10 @@ local MAGE_SCROLL_NAMES = {
     ["scroll of greater cryoblast"] = true,
     ["scroll of imbue greater flame"] = true,
     ["scroll of imbue greater frost"] = true,
+    ["scroll of imbue lesser frost"] = true,
     ["scroll of imbue precision"] = true,
+    ["scroll of imbue spellbreak"] = true,
+    ["scroll of liminal passage"] = true,
 }
 
 function ForeverAlts:IsMageScroll(itemID, itemName)
@@ -4143,7 +4146,7 @@ function ForeverAlts:IsMageScroll(itemID, itemName)
     end
     if type(itemName) == "string" and itemName ~= "" then
         local lower = itemName:lower():match("^%s*(.-)%s*$")
-        if lower and MAGE_SCROLL_NAMES[lower] then
+        if lower and (MAGE_SCROLL_NAMES[lower] or lower:match("^scroll:%s*%S+")) then
             return true
         end
     end
