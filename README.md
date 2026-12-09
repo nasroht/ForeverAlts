@@ -3,9 +3,12 @@
   <h1>ForeverAlts</h1>
   <p><strong>Manage your alts. Make the most of your rested XP. Keep your army working together.</strong></p>
   <p>
-    <a href="https://github.com/nasroht/ForeverAlts/actions/workflows/ci.yml"><img src="https://github.com/nasroht/ForeverAlts/actions/workflows/ci.yml/badge.svg" alt="CI &amp; Release" /></a>
-    <a href="https://www.curseforge.com/wow/addons/foreveralts"><img src="https://img.shields.io/badge/CurseForge-1747176-orange.svg" alt="CurseForge" /></a>
-    <a href="https://github.com/nasroht/ForeverAlts/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+    <a href="https://github.com/nasroht/ForeverAlts/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nasroht/ForeverAlts/ci.yml?branch=main&amp;style=flat-square&amp;logo=githubactions&amp;label=CI%20%26%20Lua%20Tests" alt="CI &amp; Lua Tests" /></a>
+    <a href="https://github.com/nasroht/ForeverAlts/releases"><img src="https://img.shields.io/github/v/release/nasroht/ForeverAlts?style=flat-square&amp;logo=github&amp;label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/nasroht/ForeverAlts/commits/main"><img src="https://img.shields.io/github/last-commit/nasroht/ForeverAlts?style=flat-square&amp;logo=git&amp;label=Last%20Commit" alt="Last Commit" /></a>
+    <img src="https://img.shields.io/badge/WoW%20Forever-16001-f59e0b?style=flat-square" alt="WoW Forever 16001" />
+    <a href="https://www.curseforge.com/wow/addons/foreveralts"><img src="https://img.shields.io/curseforge/dt/1747176?style=flat-square&amp;logo=curseforge&amp;label=CurseForge&amp;color=f16436" alt="CurseForge Downloads" /></a>
+    <a href="https://github.com/nasroht/ForeverAlts/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square" alt="License: MIT" /></a>
   </p>
 </div>
 
@@ -31,9 +34,10 @@ The idea is simple: know which character to play next and make the most of your 
 
 Gathering materials on one character only to need them on another is part of the alt life. ForeverAlts helps keep that organised.
 
-You can assign characters with crafting professions as recipients for the relevant reagents and materials. You can also designate a primary cook to receive meat and other cooking supplies.
+You can assign characters with crafting professions as recipients for the relevant reagents and materials. You can also designate a primary cook to receive meat and other cooking supplies, or opt into First Aid cloth routing.
 
-The mailing route feature is deliberately straightforward: configure who should receive what, and let your characters work together instead of leaving useful materials scattered across your roster.
+- **Mage Comprehension Scrolls (Tiers 1–4)**: Designate a single alt via `[ MAGE SCROLLS ]` in the Mail Routing dialog or `/fa scrolls <alt>` to automatically receive both untranslated world drops (`Scroll: ...`) and deciphered Comprehension Scrolls, even when *Auto-Mail Consumables* is disabled.
+- The mailing route feature is deliberately straightforward: configure who should receive what, and let your characters work together instead of leaving useful materials scattered across your roster.
 
 ### Character and Progression Tracking
 
@@ -46,6 +50,8 @@ ForeverAlts keeps useful information about your characters in one place:
 - **Professions and profession skill levels**
 - **Dungeon lockouts** *(experimental; still needs testing)*
 - **Legacy rested perks**, configurable from 0 to 5 points per character
+- **WoW Forever Legacy Points (LP)**: Integer milestone calculation (1 LP per milestone at Levels 25, 45, and 60 per unique class, plus Skill 150, 225, and 300 across the 6 primary crafting professions), with `/falts lp bonus <n>` for PvP, Exploration, and Dungeon/Raid LP
+- **Optional Faction Grouping**: Toggle `Group By Faction` in Settings or via `/falts groupfaction` (disabled by default for strict cross-faction column sorting)
 
 ### Bags & Third-Party Bag Addon Compatibility
 
@@ -77,6 +83,7 @@ If you're also playing WoW with a growing army of alts, I hope it helps you as m
 ForeverAlts provides a focused, retro-terminal dashboard with 8 dedicated tabs:
 
 1. **Overview (`/fa 1`)**:
+   - **Gauges & Table View Toggle (`/fa view`)**: Switch seamlessly between visual dual-gauge cards and condensed table columns (`[ View: Gauges | View: Table ]`).
    - **Next Session / Play Next Cards**: Instant recommendations highlighting who to play next based on rested XP waste, current rested bonus, and time to cap.
    - **Dual Circular Gauges**: At-a-glance circular meters showing current level XP progress (`% of lvl`) and rested XP (`% of level` with precise decimal display and progress toward cap).
    - **Details Subline**: Accrual telemetry (`+... XP/h (Inn)` or `Wild · 4x in Inn`) and countdown time to cap.
@@ -116,6 +123,7 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | :--- | :--- |
 | `/falts` (or `/fa`) | Toggle the main alt monitor dashboard |
 | `/fa [1-8]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings) |
+| `/fa view [gauges\|table]` | Toggle Overview between Circular Gauges and Table view |
 | `/fa config` | Open the integrated Settings & Preferences view (Tab 8) |
 | `/fa tour` | Launch the interactive first-run onboarding tour |
 | `/fa compact` | Toggle 680px compact mode |
@@ -132,6 +140,7 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | `/fa supply <alt> [role]` | Set supply chain role (`Cloth`, `Herbs`, `Ore`, `Leather`, `DE`, `auto`) |
 | `/fa cook <alt>` | Toggle Cooking (Meat & Fish) opt-in routing for character |
 | `/fa firstaid <alt>` | Toggle First Aid (Cloth) opt-in routing for character |
+| `/fa scrolls <alt>` | Designate alt to receive all Mage Comprehension Scrolls (Tiers 1–4) |
 | `/fa dungeon [inst]`| Inspect dungeon quest readiness (RFC, WC, DM, SFK, BFD) |
 | `/fa mail` | Print inter-alt mail routing summary for bag items |
 | `/fa mailignore <item>` | Add an item to the mail ignore list |
@@ -155,6 +164,7 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | `/falts lp [bonus <n>]` | Show Legacy Point breakdown or add PvP/Exploration/Dungeon bonus LP |
 | `/falts groupfaction` | Toggle optional Alliance/Horde grouping in roster sorting |
 | `/fa selftest` | Run complete unit test assertions suite |
+| `/fa version` | Print installed ForeverAlts version and CurseForge project ID |
 | `/fa help` | Open the in-game Quick Guide manual |
 
 *(Note: `/falts`, `/foreveralts`, and `/forever` are always registered; `/fa` automatically yields if ForeverAuras is installed. Legacy aliases `/clialts` and `/ca` remain fully supported. Right-click any character row in the dashboard to open the quick context menu to adjust individual Well Rested perk ranks, delete records, or inspect full alt details).*
@@ -177,6 +187,18 @@ Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme
 
 ---
 
+<details>
+<summary><strong>Under the Hood (For Developers &amp; Power Users)</strong></summary>
+
+- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,132` core assertions in `tests/selftest.lua` and `32` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/fa selftest` live in-game.
+- **Built-in Profiler & Diagnostics**: Run `/fa perf` to benchmark `Render()` with `debugprofilestop()` and report live addon memory usage, or `/fa diagnostics [alt]` to inspect saved snapshots and bounded API/event traces.
+- **Zero-Taint Combat Safety**: ESC window dismissal uses Blizzard's native `UISpecialFrames` system (avoiding `ADDON_ACTION_BLOCKED` protected key overrides), and UI show/hide/layout changes defer safely while `InCombatLockdown()` is active.
+- **Modern WoW Forever APIs & Low GC**: Uses `C_Item`, `C_Spell`, `C_Container`, `BackdropTemplateMixin`, hardware-accelerated `CooldownFrameTemplate` radial gauges, reusable scratch buffers to minimize garbage collection churn, a reentrancy-guarded dedicated tooltip scanner (`CLIAltsScanTip`), and dual `ForeverAltsDB` / `CLIAltsDB` SavedVariables compatibility.
+
+</details>
+
+---
+
 ## Installation
 
 1. Download the latest release from [CurseForge](https://www.curseforge.com/wow/addons/foreveralts) or [GitHub Releases](https://github.com/nasroht/ForeverAlts/releases).
@@ -186,7 +208,7 @@ Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme
    ```
 3. Ensure the folder is named `ForeverAlts` and contains `ForeverAlts.toc`, `data.lua`, `theme.lua`, `minimap.lua`, `ui.lua`, and `core.lua`.
 4. Launch World of Warcraft, enable **ForeverAlts** in your AddOns menu, and log into any character.
-5. Type `/fa` or click the minimap button to launch your dashboard!
+5. Type `/falts` (or `/fa`) or click the minimap button to launch your dashboard!
 
 ---
 
