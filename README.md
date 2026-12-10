@@ -36,7 +36,7 @@ Gathering materials on one character only to need them on another is part of the
 
 You can assign characters with crafting professions as recipients for the relevant reagents and materials. You can also designate a primary cook to receive meat and other cooking supplies, or opt into First Aid cloth routing.
 
-- **Mage Comprehension Scrolls (Tiers 1–4)**: Designate a single alt via `[ MAGE SCROLLS ]` in the Mail Routing dialog or `/fa scrolls <alt>` to automatically receive both untranslated world drops (`Scroll: ...`) and deciphered Comprehension Scrolls, even when *Auto-Mail Consumables* is disabled.
+- **Mage Comprehension Scrolls (Tiers 1–4)**: Designate a single alt via `[ MAGE SCROLLS ]` in the Mail Routing dialog or `/falts scrolls <alt>` to automatically receive both untranslated world drops (`Scroll: ...`) and deciphered Comprehension Scrolls, even when *Auto-Mail Consumables* is disabled.
 - The mailing route feature is deliberately straightforward: configure who should receive what, and let your characters work together instead of leaving useful materials scattered across your roster.
 
 ### Character and Progression Tracking
@@ -62,7 +62,7 @@ If you use a dedicated bag management addon like **Bagnon**, **Baganator**, **Ad
 - ForeverAlts automatically detects it on login and disables its duplicate `[S]` button to prevent UI clutter.
 - On mouseover tooltips, ForeverAlts automatically suppresses duplicate alt item counts while **keeping its unique Inter-Alt Mail Router tags active** (`[Mail Router] Send to: Mule (Cloth)`).
 - If you ever uninstall or disable your third-party bag addon, ForeverAlts automatically restores its default sort button and item counts.
-- Full manual control is always available via `/fa sortbtn`, `/fa tooltip`, or the integrated Settings panel (`/fa config`).
+- Full manual control is always available via `/falts sortbtn`, `/falts tooltip`, or the integrated Settings panel (`/falts config`).
 
 ---
 
@@ -82,35 +82,35 @@ If you're also playing WoW with a growing army of alts, I hope it helps you as m
 
 ForeverAlts provides a focused, retro-terminal dashboard with 8 dedicated tabs:
 
-1. **Overview (`/fa 1`)**:
-   - **Gauges & Table View Toggle (`/fa view`)**: Switch seamlessly between visual dual-gauge cards and condensed table columns (`[ View: Gauges | View: Table ]`).
+1. **Overview (`/falts 1`)**:
+   - **Gauges & Table View Toggle (`/falts view`)**: Switch seamlessly between visual dual-gauge cards and condensed table columns (`[ View: Gauges | View: Table ]`).
    - **Next Session / Play Next Cards**: Instant recommendations highlighting who to play next based on rested XP waste, current rested bonus, and time to cap.
    - **Dual Circular Gauges**: At-a-glance circular meters showing current level XP progress (`% of lvl`) and rested XP (`% of level` with precise decimal display and progress toward cap).
    - **Details Subline**: Accrual telemetry (`+... XP/h (Inn)` or `Wild · 4x in Inn`) and countdown time to cap.
    - **Urgency Highlights**: Capped and XP-wasting alts are highlighted with warning indicators so you never miss banked rested gains.
    - **Liquid Wealth**: Coin display with colored gold, silver, and copper tokens.
 
-2. **Forever Route (`/fa 2`)**:
+2. **Forever Route (`/falts 2`)**:
    - Strategic leveling priority ranking and rotation recommendations across cohort tiers (**`CORE`**, **`RESERVE`**, **`BANK`**).
 
-3. **Rested XP Monitor (`/fa 3`)**:
+3. **Rested XP Monitor (`/falts 3`)**:
    - 10 streamlined analysis columns with right-aligned numeric data: Current XP, Rested Pool, Perk Bonus, Rested Cap, Rest Location, and Time to Cap.
    - Progress bars calibrated to individual perk caps with standardized states (`Accruing`, `[CAPPED]`, `[+WASTED]`).
 
-4. **Professions (`/fa 4`)**:
+4. **Professions (`/falts 4`)**:
    - Primary and secondary profession ranks, skill caps (75/150/225/300), and recipe discovery tracking.
 
-5. **Economy (`/fa 5`)**:
+5. **Economy (`/falts 5`)**:
    - Total account treasury across all alts, individual gold balances, and wealth trends.
 
-6. **Cooldowns & Locks (`/fa 6`)**:
+6. **Cooldowns & Locks (`/falts 6`)**:
    - Crafting trade cooldowns (Transmutes, Mooncloth, Salt Shaker) and raid/dungeon instance reset timers.
 
-7. **Mail Routing (`/fa 7`)**:
+7. **Mail Routing (`/falts 7`)**:
    - Automated supply chain routing: 1-click `[ AUTO-FILL ]` button at mailboxes to attach matching crafting materials and set the correct alt recipient.
-   - Includes cross-faction safety guards and a customizable `/fa mailignore` list.
+   - Includes cross-faction safety guards and a customizable `/falts mailignore` list.
 
-8. **Settings & Preferences (`/fa 8` or `/fa config`)**:
+8. **Settings & Preferences (`/falts 8` or `/falts config`)**:
    - Integrated configuration panel to adjust CRT themes, UI scaling, font sizes, chat layouts, and alert digests.
 
 ---
@@ -121,51 +121,51 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 
 | Command | Action |
 | :--- | :--- |
-| `/falts` (or `/fa`) | Toggle the main alt monitor dashboard |
-| `/fa [1-8]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings) |
-| `/fa view [gauges\|table]` | Toggle Overview between Circular Gauges and Table view |
-| `/fa config` | Open the integrated Settings & Preferences view (Tab 8) |
-| `/fa tour` | Launch the interactive first-run onboarding tour |
-| `/fa compact` | Toggle 680px compact mode |
-| `/fa theme [name]` | Cycle or set phosphor theme (`AMBER`, `GREEN`, `CYAN`, `MONO`, `SAFE`, `SYNTHWAVE`, `DRACULA`) |
-| `/fa scale <val>` | Adjust UI scale (`0.8` to `1.45`) |
-| `/fa font <size>` | Set monospace font size (`12` to `24`) |
-| `/fa copychat <alt>` | Copy chat window layout and channels from another character |
-| `/fa sort <col>` | Sort table by column (`name`, `level`, `xp`, `rested`, `bonus`, `progress`, `cap`, `loc`, `waste`, `gold`) |
-| `/fa filter <query>`| Filter characters by faction, level, class, or profession |
-| `/fa clear` | Clear the active search filter |
-| `/fa next` | Recommend top alts losing rested XP |
-| `/fa plan [hours]` | Generate an optimal leveling session schedule (default: 2h) |
-| `/fa role <alt> [role]` | View or assign cohort role (`core`, `reserve`, `bank`, `none`) |
-| `/fa supply <alt> [role]` | Set supply chain role (`Cloth`, `Herbs`, `Ore`, `Leather`, `DE`, `auto`) |
-| `/fa cook <alt>` | Toggle Cooking (Meat & Fish) opt-in routing for character |
-| `/fa firstaid <alt>` | Toggle First Aid (Cloth) opt-in routing for character |
-| `/fa scrolls <alt>` | Designate alt to receive all Mage Comprehension Scrolls (Tiers 1–4) |
-| `/fa dungeon [inst]`| Inspect dungeon quest readiness (RFC, WC, DM, SFK, BFD) |
-| `/fa mail` | Print inter-alt mail routing summary for bag items |
-| `/fa mailignore <item>` | Add an item to the mail ignore list |
-| `/fa mailunignore <item>` | Remove an item from the mail ignore list |
-| `/fa mailconsumables` | Toggle auto-routing of food/water/potions (safe by default) |
-| `/fa sortbags` | Trigger bag auto-sort and consolidation |
-| `/fa sortbtn [reset]` | Toggle `[S]` sort button on bags (or reset auto-detection) |
-| `/fa tooltip [mail\|reset]` | Toggle alt count tooltips, mail router tags, or reset auto-detection |
-| `/fa perk [0-5] [alt]` | Set or cycle Well Rested legacy perk rank (0–5) for current or specified character |
-| `/fa watch <item>` | Add item to bag & bank watchlist tracker |
-| `/fa unwatch <item>` | Remove item from watchlist |
-| `/fa watchlist` | Display inventory totals for watched items |
-| `/fa note <alt> [text]` | Set custom per-character note |
-| `/fa prune <days>` | Scan and prompt to prune alts unseen for N days |
-| `/fa backup` / `restore` | Backup or restore character database snapshot |
-| `/fa export` | Open copyable CSV roster export modal |
-| `/fa reset` | Reset main window position to screen center |
-| `/fa perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
-| `/fa save` | Force refresh of the current character's recorded information |
-| `/fa diagnostics [character]` | Show recorded character progress and troubleshooting details |
+| `/falts` | Toggle the main alt monitor dashboard |
+| `/falts [1-8]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings) |
+| `/falts view [gauges\|table]` | Toggle Overview between Circular Gauges and Table view |
+| `/falts config` | Open the integrated Settings & Preferences view (Tab 8) |
+| `/falts tour` | Launch the interactive first-run onboarding tour |
+| `/falts compact` | Toggle 680px compact mode |
+| `/falts theme [name]` | Cycle or set phosphor theme (`AMBER`, `GREEN`, `CYAN`, `MONO`, `SAFE`, `SYNTHWAVE`, `DRACULA`) |
+| `/falts scale <val>` | Adjust UI scale (`0.8` to `1.45`) |
+| `/falts font <size>` | Set monospace font size (`12` to `24`) |
+| `/falts copychat <alt>` | Copy chat window layout and channels from another character |
+| `/falts sort <col>` | Sort table by column (`name`, `level`, `xp`, `rested`, `bonus`, `progress`, `cap`, `loc`, `waste`, `gold`) |
+| `/falts filter <query>`| Filter characters by faction, level, class, or profession |
+| `/falts clear` | Clear the active search filter |
+| `/falts next` | Recommend top alts losing rested XP |
+| `/falts plan [hours]` | Generate an optimal leveling session schedule (default: 2h) |
+| `/falts role <alt> [role]` | View or assign cohort role (`core`, `reserve`, `bank`, `none`) |
+| `/falts supply <alt> [role]` | Set supply chain role (`Cloth`, `Herbs`, `Ore`, `Leather`, `DE`, `auto`) |
+| `/falts cook <alt>` | Toggle Cooking (Meat & Fish) opt-in routing for character |
+| `/falts firstaid <alt>` | Toggle First Aid (Cloth) opt-in routing for character |
+| `/falts scrolls <alt>` | Designate alt to receive all Mage Comprehension Scrolls (Tiers 1–4) |
+| `/falts dungeon [inst]`| Inspect dungeon quest readiness (RFC, WC, DM, SFK, BFD) |
+| `/falts mail` | Print inter-alt mail routing summary for bag items |
+| `/falts mailignore <item>` | Add an item to the mail ignore list |
+| `/falts mailunignore <item>` | Remove an item from the mail ignore list |
+| `/falts mailconsumables` | Toggle auto-routing of food/water/potions (safe by default) |
+| `/falts sortbags` | Trigger bag auto-sort and consolidation |
+| `/falts sortbtn [reset]` | Toggle `[S]` sort button on bags (or reset auto-detection) |
+| `/falts tooltip [mail\|reset]` | Toggle alt count tooltips, mail router tags, or reset auto-detection |
+| `/falts perk [0-5] [alt]` | Set or cycle Well Rested legacy perk rank (0–5) for current or specified character |
+| `/falts watch <item>` | Add item to bag & bank watchlist tracker |
+| `/falts unwatch <item>` | Remove item from watchlist |
+| `/falts watchlist` | Display inventory totals for watched items |
+| `/falts note <alt> [text]` | Set custom per-character note |
+| `/falts prune <days>` | Scan and prompt to prune alts unseen for N days |
+| `/falts backup` / `restore` | Backup or restore character database snapshot |
+| `/falts export` | Open copyable CSV roster export modal |
+| `/falts reset` | Reset main window position to screen center |
+| `/falts perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
+| `/falts save` | Force refresh of the current character's recorded information |
+| `/falts diagnostics [character]` | Show recorded character progress and troubleshooting details |
 | `/falts lp [bonus <n>]` | Show Legacy Point breakdown or add PvP/Exploration/Dungeon bonus LP |
 | `/falts groupfaction` | Toggle optional Alliance/Horde grouping in roster sorting |
-| `/fa selftest` | Run complete unit test assertions suite |
-| `/fa version` | Print installed ForeverAlts version and CurseForge project ID |
-| `/fa help` | Open the in-game Quick Guide manual |
+| `/falts selftest` | Run complete unit test assertions suite |
+| `/falts version` | Print installed ForeverAlts version and CurseForge project ID |
+| `/falts help` | Open the in-game Quick Guide manual |
 
 *(Note: `/falts`, `/foreveralts`, and `/forever` are always registered; `/fa` automatically yields if ForeverAuras is installed. Legacy aliases `/clialts` and `/ca` remain fully supported. Right-click any character row in the dashboard to open the quick context menu to adjust individual Well Rested perk ranks, delete records, or inspect full alt details).*
 
@@ -173,7 +173,7 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 
 ## Retro CRT Phosphor Themes
 
-Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme <name>`:
+Choose your preferred retro visual aesthetic from `/falts config` or via `/falts theme <name>`:
 
 | Theme Key | Name | Palette Description |
 | :--- | :--- | :--- |
@@ -190,8 +190,8 @@ Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme
 <details>
 <summary><strong>Under the Hood (For Developers &amp; Power Users)</strong></summary>
 
-- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,132` core assertions in `tests/selftest.lua` and `32` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/fa selftest` live in-game.
-- **Built-in Profiler & Diagnostics**: Run `/fa perf` to benchmark `Render()` with `debugprofilestop()` and report live addon memory usage, or `/fa diagnostics [alt]` to inspect saved snapshots and bounded API/event traces.
+- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,132` core assertions in `tests/selftest.lua` and `32` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/falts selftest` live in-game.
+- **Built-in Profiler & Diagnostics**: Run `/falts perf` to benchmark `Render()` with `debugprofilestop()` and report live addon memory usage, or `/falts diagnostics [alt]` to inspect saved snapshots and bounded API/event traces.
 - **Zero-Taint Combat Safety**: ESC window dismissal uses Blizzard's native `UISpecialFrames` system (avoiding `ADDON_ACTION_BLOCKED` protected key overrides), and UI show/hide/layout changes defer safely while `InCombatLockdown()` is active.
 - **Modern WoW Forever APIs & Low GC**: Uses `C_Item`, `C_Spell`, `C_Container`, `BackdropTemplateMixin`, hardware-accelerated `CooldownFrameTemplate` radial gauges, reusable scratch buffers to minimize garbage collection churn, a reentrancy-guarded dedicated tooltip scanner (`CLIAltsScanTip`), and dual `ForeverAltsDB` / `CLIAltsDB` SavedVariables compatibility.
 
@@ -208,7 +208,7 @@ Choose your preferred retro visual aesthetic from `/fa config` or via `/fa theme
    ```
 3. Ensure the folder is named `ForeverAlts` and contains `ForeverAlts.toc`, `data.lua`, `theme.lua`, `minimap.lua`, `ui.lua`, and `core.lua`.
 4. Launch World of Warcraft, enable **ForeverAlts** in your AddOns menu, and log into any character.
-5. Type `/falts` (or `/fa`) or click the minimap button to launch your dashboard!
+5. Type `/falts` or click the minimap button to launch your dashboard!
 
 ---
 
