@@ -321,11 +321,11 @@ local function BankFixture()
         if entry then return entry[1], entry[2], "item:" .. entry[1] end
         return nil, 0, nil
     end
+    local timerCursor = 0
     f.drainTimers = function()
-        local ran = 0
-        while ran < #f.timers do
-            ran = ran + 1
-            f.timers[ran]()
+        while timerCursor < #f.timers do
+            timerCursor = timerCursor + 1
+            f.timers[timerCursor]()
         end
     end
     f.addon:ScanCurrentInventory(false)
