@@ -192,29 +192,90 @@ for _, ev in ipairs(safeEvents) do
 end
 
 do
-    local ok = pcall(eventFrame.RegisterEvent, eventFrame, "BAG_UPDATE_DELAYED")
-    if not ok then pcall(eventFrame.RegisterEvent, eventFrame, "BAG_UPDATE") end
-    pcall(eventFrame.RegisterEvent, eventFrame, "PLAYER_EQUIPMENT_CHANGED")
-    pcall(eventFrame.RegisterEvent, eventFrame, "PLAYERBANKBAGSLOTS_CHANGED")
-    pcall(eventFrame.RegisterEvent, eventFrame, "BANK_TABS_CHANGED")
+    for _, ev in ipairs({
+        "BAG_UPDATE_DELAYED",
+        "BAG_UPDATE",
+        "BAG_CONTAINER_UPDATE",
+        "PLAYER_EQUIPMENT_CHANGED",
+        "PLAYERBANKBAGSLOTS_CHANGED",
+        "BANK_TABS_CHANGED",
+        "LOADING_SCREEN_ENABLED",
+        "LOADING_SCREEN_DISABLED",
+        "TRADE_SKILL_ITEM_CRAFTED_RESULT",
+    }) do
+        pcall(eventFrame.RegisterEvent, eventFrame, ev)
+    end
 end
 
-local invScanTimer = nil
-local pendingBankScan = false
+local invFlushScheduled = false
+local invFlushGeneration = 0
+local dirtyBags = {}
+local dirtyAllBags = false
+local dirtyBank = {}
+local dirtyAllBank = false
 local mailAutoFillTimerPending = false
+ForeverAlts.isInventoryHeld = false
 
-function ForeverAlts:ScheduleInventoryScan(scanBank)
-    if scanBank then
-        pendingBankScan = true
+local function InvalidateInventoryQueue(clearBags)
+    invFlushGeneration = invFlushGeneration + 1
+    invFlushScheduled = false
+    wipe(dirtyBank)
+    dirtyAllBank = false
+    if clearBags then
+        wipe(dirtyBags)
+        dirtyAllBags = false
     end
-    if invScanTimer then return end
-    invScanTimer = true
-    SafeAfter(0.5, function()
-        invScanTimer = nil
-        local doBank = pendingBankScan or (ForeverAlts.isBankOpen == true)
-        pendingBankScan = false
+end
+
+function ForeverAlts:ScheduleInventoryScan(scanBank, bagID)
+    if ForeverAlts.isInventoryHeld == true then
+        if not scanBank then
+            dirtyAllBags = true
+        end
+        return
+    end
+    if scanBank then
+        if ForeverAlts.isBankOpen ~= true then
+            return
+        end
+        if type(bagID) == "number" then
+            dirtyBank[bagID] = true
+        else
+            dirtyAllBank = true
+        end
+    else
+        if type(bagID) == "number" then
+            dirtyBags[bagID] = true
+        else
+            dirtyAllBags = true
+        end
+    end
+    if invFlushScheduled then return end
+    invFlushScheduled = true
+    local generation = invFlushGeneration
+    SafeAfter(0, function()
+        if generation ~= invFlushGeneration then return end
+        invFlushScheduled = false
+        if ForeverAlts.isInventoryHeld == true then return end
+
+        local wantAllBags = dirtyAllBags
+        local wantAllBank = dirtyAllBank
+        local bagSet = {}
+        for id in pairs(dirtyBags) do bagSet[id] = true end
+        local bankSet = {}
+        for id in pairs(dirtyBank) do bankSet[id] = true end
+        wipe(dirtyBags)
+        wipe(dirtyBank)
+        dirtyAllBags = false
+        dirtyAllBank = false
+
+        local doBank = (ForeverAlts.isBankOpen == true) and (wantAllBank or next(bankSet) ~= nil)
+        local opts = {
+            dirtyBags = (not wantAllBags and next(bagSet) ~= nil) and bagSet or nil,
+            dirtyBank = (doBank and not wantAllBank and next(bankSet) ~= nil) and bankSet or nil,
+        }
         if ForeverAlts.ScanCurrentInventory then
-            ForeverAlts:ScanCurrentInventory(doBank)
+            ForeverAlts:ScanCurrentInventory(doBank, opts)
         end
         if ForeverAlts.UpdateWatchCounts then
             ForeverAlts:UpdateWatchCounts()
@@ -264,6 +325,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         end
 
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        ForeverAlts.isInventoryHeld = false
         -- Request raid/instance lockouts ONCE per session 2s after entering the world
         if event == "PLAYER_ENTERING_WORLD" and not hasRequestedRaidInfo then
             hasRequestedRaidInfo = true
@@ -275,6 +337,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if hasInitializedSession and event == "PLAYER_ENTERING_WORLD" then
             ForeverAlts.isPlayerResting = (IsResting and IsResting() and true or false)
             ForeverAlts:CollectCurrentCharacter()
+            ForeverAlts:ScheduleInventoryScan(false)
             ForeverAlts:RequestRender()
             return
         end
@@ -383,7 +446,19 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
         ForeverAlts:RequestRender()
 
+    elseif event == "LOADING_SCREEN_ENABLED" or event == "PLAYER_LEAVING_WORLD" then
+        ForeverAlts.isInventoryHeld = true
+        ForeverAlts.isBankOpen = false
+        InvalidateInventoryQueue(true)
+
+    elseif event == "LOADING_SCREEN_DISABLED" then
+        ForeverAlts.isInventoryHeld = false
+        ForeverAlts:ScheduleInventoryScan(false)
+
     elseif event == "PLAYER_LOGOUT" then
+        ForeverAlts.isInventoryHeld = true
+        ForeverAlts.isBankOpen = false
+        InvalidateInventoryQueue(true)
         -- Final snapshot before logout: preserve cached resting state if client strips world flags
         if IsResting and IsResting() then
             ForeverAlts.isPlayerResting = true
@@ -442,6 +517,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts:ScheduleQuestLogUpdate()
 
     elseif event == "BANKFRAME_OPENED" then
+        ForeverAlts.isInventoryHeld = false
         ForeverAlts.isBankOpen = true
         ForeverAlts:ScheduleInventoryScan(true)
         ForeverAlts:UpdateWatchCounts()
@@ -449,18 +525,43 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "BANKFRAME_CLOSED" then
         ForeverAlts.isBankOpen = false
+        InvalidateInventoryQueue(false)
         ForeverAlts:ScheduleInventoryScan(false)
         ForeverAlts:UpdateWatchCounts()
         ForeverAlts:RequestRender()
 
     elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "PLAYERBANKBAGSLOTS_CHANGED" or event == "BANK_TABS_CHANGED" then
-        ForeverAlts:ScheduleInventoryScan(ForeverAlts.isBankOpen == true or event == "PLAYERBANKSLOTS_CHANGED")
+        if ForeverAlts.isBankOpen ~= true then return end
+        ForeverAlts:ScheduleInventoryScan(true)
         ForeverAlts:RequestRender()
 
-    elseif event == "BAG_UPDATE_DELAYED" or event == "BAG_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
+    elseif event == "BAG_UPDATE" then
+        local bagID = tonumber(arg1)
+        local firstBag, lastBag = ForeverAlts:GetCarriedBagBounds()
+        if bagID and bagID >= firstBag and bagID <= lastBag then
+            ForeverAlts:ScheduleInventoryScan(false, bagID)
+        elseif bagID and ForeverAlts.isBankOpen == true then
+            local firstTab = (Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1) or 6
+            local lastTab = (Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_9) or 14
+            if bagID >= firstTab and bagID <= lastTab then
+                ForeverAlts:ScheduleInventoryScan(true, bagID)
+            end
+        elseif not bagID then
+            ForeverAlts:ScheduleInventoryScan(ForeverAlts.isBankOpen == true)
+        end
+        if ForeverAlts.UpdateBagSortButtonAnchor and not (InCombatLockdown and InCombatLockdown()) then
+            ForeverAlts:UpdateBagSortButtonAnchor()
+        end
+
+    elseif event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
         ForeverAlts:ScheduleInventoryScan(ForeverAlts.isBankOpen == true)
         if ForeverAlts.UpdateBagSortButtonAnchor and not (InCombatLockdown and InCombatLockdown()) then
             ForeverAlts:UpdateBagSortButtonAnchor()
+        end
+
+    elseif event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then
+        if ForeverAlts.isBankOpen ~= true and ForeverAlts.MarkInventoryUncertain then
+            ForeverAlts:MarkInventoryUncertain(false, true, "crafted while bank closed")
         end
 
     elseif event == "BAG_OPEN" or event == "BAG_CLOSED" then

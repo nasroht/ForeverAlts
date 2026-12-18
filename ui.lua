@@ -9557,7 +9557,15 @@ function ForeverAlts:AddInventoryInfoToTooltip(tooltip, itemID)
                         countDetail = string.format("%d (Bank)", entry.bank)
                     end
 
-                    tooltip:AddDoubleLine("  " .. nameStr, string.format("|cffffd700%s|r", countDetail))
+                    local staleTag = ""
+                    if entry.bagsStale then
+                        staleTag = staleTag .. " |cffffb547[Bags ?]|r"
+                    end
+                    if entry.bankStale then
+                        staleTag = staleTag .. " |cffffb547[Bank ?]|r"
+                    end
+
+                    tooltip:AddDoubleLine("  " .. nameStr, string.format("|cffffd700%s|r%s", countDetail, staleTag))
                 end
                 didAdd = true
             end

@@ -234,6 +234,22 @@ Choose your preferred retro visual aesthetic from `/falts config` or via `/falts
 
 ---
 
+## Acknowledgements & Open-Source Inspiration
+
+ForeverAlts is shaped by community bug reports, pull requests, and permissive open-source WoW addon engineering:
+
+- **Community Contributors & Feedback:**
+  - **[@Raelea](https://github.com/Raelea)** — Character-saving & logout regression suite ([PR #1](https://github.com/nasroht/ForeverAlts/pull/1)), WoW: Forever container numbering diagnosis (reagent bag slot `5`, keyring `-1`, `C_Bank` tabs), and bank inventory freshness/rollback research.
+  - **[@matthewhively](https://github.com/matthewhively)** — Bank Alt Rested-XP muting and Overview alt hiding ([Issue #2](https://github.com/nasroht/ForeverAlts/issues/2)).
+  - **@wolrac** *(CurseForge)* — Per-Ruleset Mail Routing, Petty Cash Top-Up, Legacy Point, and Self-Found isolation.
+  - **@seirodomo**, **@rendymonyab**, and **@MaffG** *(CurseForge)* — ForeverAuras `/fa` slash-command coexistence, updated WoW: Forever Legacy Point thresholds, and Rested time-to-cap sorting feedback.
+- **Open-Source Addons & Tooling:**
+  - **[Syndicator](https://github.com/svetlocrno/Syndicator)** *(MIT License, upstream by plusmouse / TheMouseNest)* — Architectural inspiration for next-frame dirty-container inventory coalescing, strict `bankOpen` event gating, and closed-bank crafting staleness tracking.
+  - **[BetterBags](https://github.com/Cidan/BetterBags)** *(MIT License, by Cidan & contributors)* — Architectural inspiration for loading-screen container-scan holds, dynamic `Enum.BagIndex` bank tab discovery, and WoW: Forever (*Camelot*) container layout research.
+  - **LibDataBroker-1.1** and **BigWigs Packager** — Broker feed interoperability and automated release packaging.
+
+---
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

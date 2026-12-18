@@ -32,21 +32,31 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.7.3"
+    or "1.7.4"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.7.3")
+    local ver = tostring(self.VERSION or "1.7.4")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.7.3",
-    title = "What's New in ForeverAlts v1.7.3",
+    version = "1.7.4",
+    title = "What's New in ForeverAlts v1.7.4",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.7.4",
+            date = "2026-12-18",
+            highlights = {
+                "Thanks to @Raelea for root-cause diagnostics, container-numbering research, and freshness rollback testing (with patterns inspired by MIT-licensed Syndicator & BetterBags)!",
+                "Next-Frame Dirty-Container Caching: Replaced the 0.5s bank scan debounce with a generation-guarded next-frame coalescer tracking dirty carried bags and bank tabs separately, eliminating quick open/deposit/close races.",
+                "Strict Bank Open & Loading-Screen Safety: Ignores closed-bank PLAYERBANKSLOTS_CHANGED login/zone bursts, pauses container scanning during loading screens and logout teardown, and validates dynamic bank tabs & slot counts before updating.",
+                "Inventory Freshness Indicators: Marks [Bank ?] / [Bags ?] on tooltips only on failed scans or crafting while the bank is closed (reported in /falts diagnostics) and clears on your next clean bank visit.",
+            },
+        },
         {
             version = "1.7.3",
             date = "2026-12-17",
@@ -1729,6 +1739,12 @@ function ForeverAlts:GetCharacterBankContainerIDs()
         return nil, false
     end
     local bankType = Enum.BankType.Character
+    if C_Bank.CanViewBank then
+        local okView, canView = pcall(C_Bank.CanViewBank, bankType)
+        if okView and canView == false then
+            return nil, false
+        end
+    end
     local bankIDs = C_Bank.FetchPurchasedBankTabIDs(bankType)
     local purchased = C_Bank.FetchNumPurchasedBankTabs(bankType)
     if type(bankIDs) ~= "table" or type(purchased) ~= "number"
@@ -1736,7 +1752,17 @@ function ForeverAlts:GetCharacterBankContainerIDs()
         return nil, false
     end
     local firstTab = Enum.BagIndex.CharacterBankTab_1
-    local lastTab = Enum.BagIndex.CharacterBankTab_9 or (firstTab + 8)
+    local lastTab = firstTab
+    local tabIndex = 2
+    while Enum.BagIndex["CharacterBankTab_" .. tabIndex] ~= nil do
+        lastTab = Enum.BagIndex["CharacterBankTab_" .. tabIndex]
+        tabIndex = tabIndex + 1
+    end
+    if Enum.BagIndex.CharacterBankTab_9 and Enum.BagIndex.CharacterBankTab_9 > lastTab then
+        lastTab = Enum.BagIndex.CharacterBankTab_9
+    elseif lastTab == firstTab then
+        lastTab = firstTab + 8
+    end
     local seen = {}
     local validIDs = {}
     for _, bag in ipairs(bankIDs) do
@@ -1841,6 +1867,9 @@ end
 
 function ForeverAlts:CollectBagMetadata(existingBags, forceScanBank)
     local prev = type(existingBags) == "table" and existingBags or {}
+    if self.isInventoryHeld == true then
+        return prev
+    end
     local result = {
         carried = prev.carried,
         carriedTotal = prev.carriedTotal or 0,
@@ -2246,48 +2275,170 @@ function ForeverAlts:GetRosterBagMetrics(chars, bankMode)
     }
 end
 
-function ForeverAlts:CollectInventory(existingInventory, forceScanBank)
-    local inventory = {}
+local function CopyContainerCounts(sourceMap)
+    local copy = {}
+    if type(sourceMap) == "table" then
+        for bagID, items in pairs(sourceMap) do
+            if type(items) == "table" then
+                local bagCopy = {}
+                for itemID, cnt in pairs(items) do
+                    bagCopy[itemID] = cnt
+                end
+                copy[bagID] = bagCopy
+            end
+        end
+    end
+    return copy
+end
+
+function ForeverAlts:MarkInventoryUncertain(bagsUncertain, bankUncertain, reason)
+    if not ForeverAltsDB or not ForeverAltsDB.characters then return end
+    local curKey = self.curPlayerKey
+    if not curKey then
+        local _, _, full = self:GetPlayerNames()
+        curKey = full and self:GetCharacterKey(full)
+    end
+    local char = curKey and ForeverAltsDB.characters[curKey]
+    if not char then return end
+
+    char.inventoryFreshness = char.inventoryFreshness or { bags = true, bank = true }
+    if bagsUncertain then
+        char.inventoryFreshness.bags = false
+    end
+    if bankUncertain then
+        char.inventoryFreshness.bank = false
+        char.inventoryFreshness.bankReason = reason or "uncertain"
+    end
+    char.inventoryFreshness.updatedAt = time()
+
+    if cachedCurrentChar and cachedCurrentChar ~= char then
+        cachedCurrentChar.inventoryFreshness = char.inventoryFreshness
+    end
+end
+
+function ForeverAlts:CollectInventory(existingInventory, forceScanBank, dirtyOpts)
     local isBankOpen = forceScanBank
     if isBankOpen == nil then
         isBankOpen = (self.isBankOpen == true)
     end
+    local prevContainers = (dirtyOpts and type(dirtyOpts.containers) == "table") and dirtyOpts.containers or nil
+    if self.isInventoryHeld == true then
+        return existingInventory or {}, false, false, prevContainers
+    end
 
-    local newBag = {}
+    local inventory = {}
+    local containers = {
+        bags = CopyContainerCounts(prevContainers and prevContainers.bags),
+        bank = CopyContainerCounts(prevContainers and prevContainers.bank),
+    }
+
+    local newBag = nil
+    local bagScratch = CopyContainerCounts(containers.bags)
     local firstBag, lastBag = self:GetCarriedBagBounds()
+    local scanSpecificBags = (dirtyOpts and type(dirtyOpts.dirtyBags) == "table" and next(dirtyOpts.dirtyBags) ~= nil
+        and next(bagScratch) ~= nil)
     local bagOK = pcall(function()
-        for bag = firstBag, lastBag do
-            local numSlots = self:GetNumContainerSlots(bag)
-            for slot = 1, numSlots do
-                local itemID, count = self:GetContainerItemData(bag, slot)
-                if itemID and count and count > 0 then
-                    newBag[itemID] = (newBag[itemID] or 0) + count
+        if scanSpecificBags then
+            for bag in pairs(dirtyOpts.dirtyBags) do
+                if type(bag) == "number" and bag >= firstBag and bag <= lastBag then
+                    local bagItems = {}
+                    local numSlots = self:GetNumContainerSlots(bag)
+                    for slot = 1, numSlots do
+                        local itemID, count = self:GetContainerItemData(bag, slot)
+                        if itemID and count and count > 0 then
+                            bagItems[itemID] = (bagItems[itemID] or 0) + count
+                        end
+                    end
+                    bagScratch[bag] = bagItems
                 end
+            end
+        else
+            bagScratch = {}
+            for bag = firstBag, lastBag do
+                local bagItems = {}
+                local numSlots = self:GetNumContainerSlots(bag)
+                for slot = 1, numSlots do
+                    local itemID, count = self:GetContainerItemData(bag, slot)
+                    if itemID and count and count > 0 then
+                        bagItems[itemID] = (bagItems[itemID] or 0) + count
+                    end
+                end
+                bagScratch[bag] = bagItems
             end
         end
     end)
-    if not bagOK then newBag = nil end
+    if bagOK then
+        containers.bags = bagScratch
+        newBag = {}
+        for _, bagItems in pairs(containers.bags) do
+            for itemID, count in pairs(bagItems) do
+                newBag[itemID] = (newBag[itemID] or 0) + count
+            end
+        end
+    end
 
     local newBank = nil
     local bankOK = false
     if isBankOpen then
-        newBank = {}
+        local bankScratch = CopyContainerCounts(containers.bank)
         bankOK = pcall(function()
             local bankIDs, tabsValid = self:GetCharacterBankContainerIDs()
             if not tabsValid then
                 error("Bank containers are unavailable")
             end
+            local validBankSet = {}
+            local totalBankSlots = 0
             for _, bag in ipairs(bankIDs) do
-                local numSlots = self:GetNumContainerSlots(bag)
-                for slot = 1, numSlots do
-                    local itemID, count = self:GetContainerItemData(bag, slot)
-                    if itemID and count and count > 0 then
-                        newBank[itemID] = (newBank[itemID] or 0) + count
+                validBankSet[bag] = true
+                local slots = self:GetNumContainerSlots(bag) or 0
+                if slots > 0 then
+                    totalBankSlots = totalBankSlots + slots
+                end
+            end
+            if totalBankSlots <= 0 then
+                error("Bank tab slots not loaded")
+            end
+
+            local hasAllCachedBank = (dirtyOpts and type(dirtyOpts.dirtyBank) == "table"
+                and next(dirtyOpts.dirtyBank) ~= nil and next(bankScratch) ~= nil)
+            if hasAllCachedBank then
+                for _, bag in ipairs(bankIDs) do
+                    if bankScratch[bag] == nil then
+                        hasAllCachedBank = false
+                        break
                     end
                 end
             end
+
+            for existingID in pairs(bankScratch) do
+                if not validBankSet[existingID] then
+                    bankScratch[existingID] = nil
+                end
+            end
+
+            for _, bag in ipairs(bankIDs) do
+                if not hasAllCachedBank or dirtyOpts.dirtyBank[bag] then
+                    local tabItems = {}
+                    local numSlots = self:GetNumContainerSlots(bag)
+                    for slot = 1, numSlots do
+                        local itemID, count = self:GetContainerItemData(bag, slot)
+                        if itemID and count and count > 0 then
+                            tabItems[itemID] = (tabItems[itemID] or 0) + count
+                        end
+                    end
+                    bankScratch[bag] = tabItems
+                end
+            end
         end)
-        if not bankOK then newBank = nil end
+        if bankOK then
+            containers.bank = bankScratch
+            newBank = {}
+            for _, tabItems in pairs(containers.bank) do
+                for itemID, count in pairs(tabItems) do
+                    newBank[itemID] = (newBank[itemID] or 0) + count
+                end
+            end
+        end
     end
 
     -- Merge bag and bank (preserve existing counts when a scan fails or is skipped)
@@ -2309,10 +2460,11 @@ function ForeverAlts:CollectInventory(existingInventory, forceScanBank)
         end
     end
 
-    return inventory, bankOK
+    return inventory, bankOK, bagOK, containers
 end
 
-function ForeverAlts:ScanCurrentInventory(scanBank)
+function ForeverAlts:ScanCurrentInventory(scanBank, dirtyOpts)
+    if self.isInventoryHeld == true then return end
     if not ForeverAltsDB or not ForeverAltsDB.characters then return end
     local curKey = self.curPlayerKey
     if not curKey then
@@ -2324,9 +2476,26 @@ function ForeverAlts:ScanCurrentInventory(scanBank)
     local char = ForeverAltsDB.characters[curKey]
     if not char then return end
 
-    local inv, wasBankScanned = self:CollectInventory(char.inventory, scanBank)
+    local opts = {
+        containers = char.inventoryContainers,
+        dirtyBags = dirtyOpts and dirtyOpts.dirtyBags,
+        dirtyBank = dirtyOpts and dirtyOpts.dirtyBank,
+    }
+    local inv, wasBankScanned, wasBagScanned, updatedContainers = self:CollectInventory(char.inventory, scanBank, opts)
     char.inventory = inv
-    local bagMeta = self:CollectBagMetadata(char.bags, scanBank)
+    if (wasBagScanned or wasBankScanned) and updatedContainers then
+        char.inventoryContainers = updatedContainers
+    end
+
+    char.inventoryFreshness = char.inventoryFreshness or { bags = true, bank = true }
+    char.inventoryFreshness.bags = (wasBagScanned == true)
+    if scanBank then
+        char.inventoryFreshness.bank = (wasBankScanned == true)
+        char.inventoryFreshness.bankReason = wasBankScanned and nil or "bank scan unavailable"
+    end
+    char.inventoryFreshness.updatedAt = time()
+
+    local bagMeta = self:CollectBagMetadata(char.bags, wasBankScanned)
     char.bags = bagMeta
     if wasBankScanned or (bagMeta and bagMeta.bankScanned) then
         char.bankScanned = true
@@ -2335,6 +2504,8 @@ function ForeverAlts:ScanCurrentInventory(scanBank)
 
     if cachedCurrentChar and cachedCurrentChar ~= char then
         cachedCurrentChar.inventory = char.inventory
+        cachedCurrentChar.inventoryContainers = char.inventoryContainers
+        cachedCurrentChar.inventoryFreshness = char.inventoryFreshness
         cachedCurrentChar.bags = char.bags
         if wasBankScanned or (bagMeta and bagMeta.bankScanned) then
             cachedCurrentChar.bankScanned = true
@@ -2367,6 +2538,7 @@ function ForeverAlts:GetItemInventorySummary(targetItem)
             local sum = b + k
             if sum > 0 then
                 totalCount = totalCount + sum
+                local fresh = c.inventoryFreshness
                 table.insert(breakdown, {
                     char = c,
                     name = c.fullName or c.name,
@@ -2376,6 +2548,8 @@ function ForeverAlts:GetItemInventorySummary(targetItem)
                     bag = b,
                     bank = k,
                     total = sum,
+                    bagsStale = (fresh and fresh.bags == false) or false,
+                    bankStale = (fresh and fresh.bank == false) or false,
                 })
             end
         end
@@ -2476,9 +2650,14 @@ function ForeverAlts:PrintCollectionDiagnostics(query)
     self:InitDB()
     self:Print("--- Recorded character snapshots (diagnostics build " .. self.SNAPSHOT_BUILD .. "; timestamps are server time) ---")
     for key, char in pairs(ForeverAltsDB.characters) do
-        self:Print(string.format("%s: level=%s XP=%s rested=%s updated=%s logout=%s clean=%s",
+        local fresh = char.inventoryFreshness
+        local freshStr = fresh and string.format(" bags=%s bank=%s%s",
+            (fresh.bags == false) and "STALE" or "OK",
+            (fresh.bank == false) and "STALE" or "OK",
+            (fresh.bank == false and fresh.bankReason) and ("(" .. tostring(fresh.bankReason) .. ")") or "") or ""
+        self:Print(string.format("%s: level=%s XP=%s rested=%s updated=%s logout=%s clean=%s%s",
             key, tostring(char.level), tostring(char.xp), tostring(char.restedXP), tostring(char.lastUpdate),
-            tostring(char.logoutTime), tostring(char.cleanLogout)))
+            tostring(char.logoutTime), tostring(char.cleanLogout), freshStr))
     end
     local errors = ForeverAltsDB.collectionErrors or {}
     if #errors == 0 then self:Print("No collection failures recorded.") end

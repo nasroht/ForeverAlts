@@ -2127,6 +2127,100 @@ function ForeverAlts:RunSelfTest()
         C_Bank = oldBank
     end
 
+    -- 17i. Dirty-bag container cache, CanViewBank / zero-slot bank gates & freshness tracking
+    do
+        local oldGetSlots = self.GetNumContainerSlots
+        local oldGetItem = self.GetContainerItemData
+        local oldBank = C_Bank
+        local oldInvHeld = self.isInventoryHeld
+        local oldCurKey = self.curPlayerKey
+        local prevChar = ForeverAltsDB.characters["InvTest-Forever"]
+
+        ForeverAltsDB.characters["InvTest-Forever"] = {
+            name = "InvTest", fullName = "InvTest-Forever", realm = "Forever",
+            class = "Mage", classFile = "MAGE", level = 60, faction = "Alliance",
+        }
+        self.curPlayerKey = "InvTest-Forever"
+
+        local bag0Count, bag1Count, bank6Count, bank6Slots, canView = 4, 7, 12, 2, true
+        self.GetNumContainerSlots = function(_, bag)
+            if bag == 0 or bag == 1 then return 2 end
+            if bag == 6 then return bank6Slots end
+            return 0
+        end
+        self.GetContainerItemData = function(_, bag, slot)
+            if bag == 0 and slot == 1 and bag0Count > 0 then return 14047, bag0Count, "item:14047" end
+            if bag == 1 and slot == 1 and bag1Count > 0 then return 2447, bag1Count, "item:2447" end
+            if bag == 6 and slot == 1 and bank6Count > 0 then return 14047, bank6Count, "item:14047" end
+            return nil, 0, nil
+        end
+        C_Bank = {
+            CanViewBank = function() return canView end,
+            FetchPurchasedBankTabIDs = function() return { 6 } end,
+            FetchNumPurchasedBankTabs = function() return 1 end,
+        }
+
+        -- Initial open-bank scan seeds containers cleanly
+        self:ScanCurrentInventory(true)
+        local c = ForeverAltsDB.characters["InvTest-Forever"]
+        Assert(c.inventory[14047] and c.inventory[14047].bag == 4 and c.inventory[14047].bank == 12,
+            "DirtyCache: ScanCurrentInventory populates bag and bank counts")
+        Assert(c.inventoryFreshness and c.inventoryFreshness.bags == true and c.inventoryFreshness.bank == true,
+            "DirtyCache: Clean scan marks bags and bank fresh")
+
+        -- Dirty single-bag scan updates bag 0 while preserving bag 1 & bank even if bag 1 API returns 0 temporarily
+        bag0Count = 9
+        bag1Count = 0
+        self:ScanCurrentInventory(false, { dirtyBags = { [0] = true } })
+        Assert(c.inventory[14047].bag == 9 and c.inventory[2447] and c.inventory[2447].bag == 7
+            and c.inventory[14047].bank == 12,
+            "DirtyCache: Targeted dirtyBags rescan updates only dirty bag while preserving other containers & bank")
+
+        -- CanViewBank == false rejects bank scan without wiping saved bank count
+        canView = false
+        bank6Count = 0
+        self:ScanCurrentInventory(true)
+        Assert(c.inventory[14047].bank == 12 and c.inventoryFreshness.bank == false,
+            "DirtyCache: CanViewBank=false preserves saved bank count and marks bank stale")
+
+        -- Zero-slot unready bank tab gate preserves saved bank count
+        canView = true
+        bank6Slots = 0
+        self:ScanCurrentInventory(true)
+        Assert(c.inventory[14047].bank == 12 and c.inventoryFreshness.bank == false,
+            "DirtyCache: Zero-slot bank tab gate preserves saved bank count and marks bank stale")
+
+        -- Recover on clean open-bank scan
+        bank6Slots = 2
+        bank6Count = 25
+        self:ScanCurrentInventory(true)
+        Assert(c.inventory[14047].bank == 25 and c.inventoryFreshness.bank == true,
+            "DirtyCache: Subsequent clean bank scan clears bank stale flag and updates count")
+
+        -- MarkInventoryUncertain surfaces stale flag in GetItemInventorySummary
+        self:MarkInventoryUncertain(false, true, "crafted while bank closed")
+        local _, bdown = self:GetItemInventorySummary(14047)
+        local foundInvTest = nil
+        for _, e in ipairs(bdown) do
+            if e.char == c then foundInvTest = e end
+        end
+        Assert(foundInvTest ~= nil and foundInvTest.bankStale == true and foundInvTest.bagsStale == false,
+            "DirtyCache: GetItemInventorySummary exposes bankStale/bagsStale flags for tooltips")
+
+        -- isInventoryHeld blocks ScanCurrentInventory
+        self.isInventoryHeld = true
+        bag0Count = 99
+        self:ScanCurrentInventory(false)
+        Assert(c.inventory[14047].bag == 9, "DirtyCache: isInventoryHeld prevents scanning during loading/logout")
+
+        self.isInventoryHeld = oldInvHeld
+        self.curPlayerKey = oldCurKey
+        ForeverAltsDB.characters["InvTest-Forever"] = prevChar
+        self.GetNumContainerSlots = oldGetSlots
+        self.GetContainerItemData = oldGetItem
+        C_Bank = oldBank
+    end
+
     ForeverAltsDB = oldInvTestDB; ForeverAltsDB = ForeverAltsDB
     end
 

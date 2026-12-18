@@ -302,5 +302,144 @@ Test("a genuine exhausted pool clears saved rested XP during live gameplay", fun
     assert(f.char().restedXP == 0, "logout must not resurrect a depleted pool")
 end)
 
+local function BankFixture()
+    local f = Fixture()
+    f.Enum = { BagIndex = { Backpack = 0, ReagentBag = 5, Keyring = -1, CharacterBankTab_1 = 6, CharacterBankTab_9 = 14 }, BankType = { Character = 0 } }
+    f.bagItems = { [0] = { { 12037, 4 } }, [1] = { { 2447, 6 } }, [6] = { { 14047, 30 } } }
+    f.bagSlots = { [0] = 16, [1] = 16, [6] = 48 }
+    f.canViewBank = true
+    f.purchasedTabs = { 6 }
+    f.C_Bank = {
+        CanViewBank = function() return f.canViewBank end,
+        FetchPurchasedBankTabIDs = function() return f.purchasedTabs end,
+        FetchNumPurchasedBankTabs = function() return #f.purchasedTabs end,
+    }
+    f.addon.GetNumContainerSlots = function(_, bag) return f.bagSlots[bag] or 0 end
+    f.addon.GetContainerItemData = function(_, bag, slot)
+        local list = f.bagItems[bag]
+        local entry = list and list[slot]
+        if entry then return entry[1], entry[2], "item:" .. entry[1] end
+        return nil, 0, nil
+    end
+    f.drainTimers = function()
+        local ran = 0
+        while ran < #f.timers do
+            ran = ran + 1
+            f.timers[ran]()
+        end
+    end
+    f.addon:ScanCurrentInventory(false)
+    return f
+end
+
+Test("BANKFRAME_OPENED next-frame timer scans bank and marks bank fresh", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    assert(f.addon.isBankOpen == true)
+    assert(not f.char().inventory[14047], "next-frame coalescer defers scan until timer flush")
+    f.drainTimers()
+    assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30)
+    assert(f.char().inventoryFreshness.bank == true)
+end)
+
+Test("rapid BANKFRAME_OPENED then BANKFRAME_CLOSED cancels pending bank scan and preserves saved bank", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    assert(f.char().inventory[14047].bank == 30)
+
+    -- Simulate emptying bank slots while closed / opening and closing before next-frame flush runs
+    f.bagItems[6] = {}
+    f.bagItems[0] = { { 12037, 9 } }
+    f.event("BANKFRAME_OPENED")
+    f.event("BANKFRAME_CLOSED")
+    f.drainTimers()
+    assert(f.addon.isBankOpen == false)
+    assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30,
+        "rapid bank close must cancel pending bank scan and preserve existing bank items")
+    assert(f.char().inventory[12037] and f.char().inventory[12037].bag == 9,
+        "carried bags still refresh cleanly on BANKFRAME_CLOSED")
+    assert(f.char().inventoryFreshness.bank == true)
+end)
+
+Test("closed-bank PLAYERBANKSLOTS_CHANGED events are ignored without scanning or marking bank stale", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    local prevTimers = #f.timers
+    f.bagItems[6] = {}
+    f.event("BANKFRAME_CLOSED")
+    f.drainTimers()
+    local afterCloseTimers = #f.timers
+
+    f.event("PLAYERBANKSLOTS_CHANGED", 1)
+    f.event("PLAYERBANKBAGSLOTS_CHANGED")
+    f.event("BANK_TABS_CHANGED")
+    assert(#f.timers == afterCloseTimers, "closed-bank events must not schedule scans")
+    f.drainTimers()
+    assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30)
+    assert(f.char().inventoryFreshness.bank == true,
+        "spurious closed-bank events must not mark bank stale")
+    assert(afterCloseTimers > prevTimers)
+end)
+
+Test("loading screens hold inventory scans and resume bags-only on return", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    assert(f.char().inventory[14047].bank == 30)
+
+    f.bagItems[0] = {}
+    f.bagItems[6] = {}
+    f.event("LOADING_SCREEN_ENABLED")
+    f.event("BAG_UPDATE", 0)
+    f.drainTimers()
+    assert(f.addon.isInventoryHeld == true)
+    assert(f.char().inventory[12037] and f.char().inventory[12037].bag == 4,
+        "loading screen hold must preserve carried bags against empty container reads")
+    assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30)
+
+    f.bagItems[0] = { { 12037, 5 } }
+    f.event("LOADING_SCREEN_DISABLED")
+    f.drainTimers()
+    assert(f.addon.isInventoryHeld == false)
+    assert(f.char().inventory[12037] and f.char().inventory[12037].bag == 5)
+    assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30)
+end)
+
+Test("TRADE_SKILL_ITEM_CRAFTED_RESULT while bank closed marks bank stale until next bank visit", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    assert(f.char().inventoryFreshness.bank == true)
+
+    f.event("BANKFRAME_CLOSED")
+    f.drainTimers()
+    f.event("TRADE_SKILL_ITEM_CRAFTED_RESULT")
+    assert(f.char().inventoryFreshness.bank == false)
+    assert(f.char().inventoryFreshness.bankReason == "crafted while bank closed")
+
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    assert(f.char().inventoryFreshness.bank == true)
+end)
+
+Test("dirty BAG_UPDATE rescans only the changed carried bag", function()
+    local f = BankFixture()
+    f.event("BANKFRAME_OPENED")
+    f.drainTimers()
+    f.event("BANKFRAME_CLOSED")
+    f.drainTimers()
+
+    -- Change bag 0 item; simulate bag 1 temporarily unreadable unless directly scanned
+    f.bagItems[0] = { { 12037, 11 } }
+    f.bagSlots[1] = 0
+    f.event("BAG_UPDATE", 0)
+    f.drainTimers()
+    assert(f.char().inventory[12037].bag == 11)
+    assert(f.char().inventory[2447] and f.char().inventory[2447].bag == 6,
+        "targeted BAG_UPDATE(0) must keep bag 1 counts intact")
+end)
+
 print(string.format("Character saving regressions: %d passed, %d failed", passed, failed))
 assert(failed == 0, "Character saving regressions failed")

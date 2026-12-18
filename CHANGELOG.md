@@ -5,6 +5,16 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.4] - 2026-12-18
+
+### Fixed & Improved
+- **Next-Frame Dirty-Container Inventory & Bank Engine (Credit: `@Raelea`, inspired by MIT-licensed [Syndicator](https://github.com/svetlocrno/Syndicator) & [BetterBags](https://github.com/Cidan/BetterBags))**:
+  - Replaced the `0.5s` inventory scan timer (`core.lua`) with a generation-guarded **next-frame `OnUpdate`/frame-tick coalescer** tracking `dirtyBags[bagID]` and `dirtyBank[bagID]` separately, eliminating the <500ms rapid open-deposit-close race where `BANKFRAME_CLOSED` cancelled pending bank scans or triggered closed-bank wipes.
+  - Enforced a strict `isBankOpen` gate on `PLAYERBANKSLOTS_CHANGED`, `PLAYERBANKBAGSLOTS_CHANGED`, and `BANK_TABS_CHANGED` (plus dynamic `Enum.BagIndex.CharacterBankTab_*` discovery and `C_Bank.CanViewBank` + `totalBankSlots > 0` readiness checks in `data.lua`), completely ignoring spurious login, `/reload`, and zone-transition bank events.
+  - Added **Loading-Screen & Logout Hold** (`LOADING_SCREEN_ENABLED` / `PLAYER_LEAVING_WORLD` / `PLAYER_LOGOUT` -> released on `LOADING_SCREEN_DISABLED` / `PLAYER_ENTERING_WORLD`) so mid-transition partial/empty container reads never overwrite saved bag or bank data.
+  - Added per-container caching (`char.inventoryContainers`) and explicit freshness tracking (`char.inventoryFreshness`, `MarkInventoryUncertain`, `[Bags ?]` / `[Bank ?]` tooltip indicators on `TRADE_SKILL_ITEM_CRAFTED_RESULT` while bank is closed or failed scans, and diagnostics reporting in `/falts diagnostics`).
+  - Synced `Bags & Bank` metadata only against confirmed `wasBankScanned` outcomes so failed bank reads never zero out `bankTabs` or `bankScanned`.
+
 ## [1.7.3] - 2026-12-17
 
 ### Fixed
