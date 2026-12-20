@@ -1425,13 +1425,16 @@ function ForeverAlts:ComputePotionDistribution(opts)
         end
         result.senderTopRank[fam.id] = sTop
 
-        -- Unified Sender Reserve (Step-Down over USABLE ranks only):
-        -- Outgrown ranks and too-high-level ranks NEVER count toward reserve and become surplus.
+        -- Unified Sender Reserve (Two-Pass Step-Down):
+        -- Pass 1 protects in-range USABLE ranks first (highest -> lowest).
+        -- Pass 2 falls back to highest drinkable outgrown ranks ONLY if still short of reserve.
+        -- Too-high-level ranks (level < req) NEVER count toward reserve and become surplus.
         local sReserve = self:GetPotionTarget(sender, fam.id)
         local reserveLeft = sReserve
         local reservedByRank = {}
         local surplusByRank = {}
         local sUsableBagsTotal = 0
+        local sFallbackKeptTotal = 0
         local sTotalSurplus = 0
 
         for rIdx = #fam.ranks, 1, -1 do
@@ -1443,17 +1446,35 @@ function ForeverAlts:ComputePotionDistribution(opts)
                 reservedByRank[rIdx] = keep
                 surplusByRank[rIdx] = have - keep
                 reserveLeft = reserveLeft - keep
-                sTotalSurplus = sTotalSurplus + (have - keep)
             else
                 reservedByRank[rIdx] = 0
                 surplusByRank[rIdx] = have
-                sTotalSurplus = sTotalSurplus + have
             end
+        end
+
+        if reserveLeft > 0 then
+            local sLvl = tonumber(sender.level) or 1
+            for rIdx = #fam.ranks, 1, -1 do
+                if reserveLeft <= 0 then break end
+                local rank = fam.ranks[rIdx]
+                local have = surplusByRank[rIdx] or 0
+                if have > 0 and not IsAltEligibleForRank(sLvl, fam, rank) and sLvl >= (tonumber(rank.req) or 1) then
+                    local keep = math.min(have, reserveLeft)
+                    reservedByRank[rIdx] = (reservedByRank[rIdx] or 0) + keep
+                    surplusByRank[rIdx] = have - keep
+                    reserveLeft = reserveLeft - keep
+                    sFallbackKeptTotal = sFallbackKeptTotal + keep
+                end
+            end
+        end
+
+        for rIdx = 1, #fam.ranks do
+            sTotalSurplus = sTotalSurplus + (surplusByRank[rIdx] or 0)
         end
 
         local sTopBags = self:GetCharPotionBagCount(sender, sTop.itemID)
         local sTopSurplus = surplusByRank[sTopIdx] or 0
-        local sLocked = (sUsableBagsTotal <= sReserve)
+        local sLocked = ((sUsableBagsTotal + sFallbackKeptTotal) <= sReserve)
         result.senderTopStats[fam.id] = {
             rank = sTop,
             rankIndex = sTopIdx,
@@ -1906,10 +1927,13 @@ function ForeverAlts:FillSendMailPotions(targetRecipient, isSimulated, allowCycl
     local curTo = (SendMailNameEditBox and SendMailNameEditBox.GetText and SendMailNameEditBox:GetText()) or ""
     local matchesPrev = (self.activePotionAutoFillRecipient ~= nil and curTo ~= ""
         and NormName(curTo) == NormName(self.activePotionAutoFillRecipient))
+    local matchesOtherAutoFill = (self.activeMailAutoFillRecipient ~= nil and curTo ~= ""
+        and NormName(curTo) == NormName(self.activeMailAutoFillRecipient))
     local wantsCycle = (allowCycle == true) and (not targetRecipient or targetRecipient == "")
         and matchesPrev and (hasAttach or isSimulated == true)
+    local wantsSwitchFromMail = (allowCycle == true) and matchesOtherAutoFill and hasAttach
 
-    if not isSimulated and hasAttach and not wantsCycle then
+    if not isSimulated and hasAttach and not wantsCycle and not wantsSwitchFromMail then
         self:Print(string.format("|cffffb547[Potions]|r Mail already has attachments loaded%s. Click |cff00ff66Send Mail|r first.", curTo ~= "" and (" for " .. curTo) or ""))
         return false, "Mail already populated"
     end
@@ -1962,9 +1986,9 @@ function ForeverAlts:FillSendMailPotions(targetRecipient, isSimulated, allowCycl
         return false, "Cannot mail to self"
     end
 
-    if wantsCycle and not isSimulated and hasAttach and self.ClearSendMailAttachments then
+    if (wantsCycle or wantsSwitchFromMail) and not isSimulated and hasAttach and self.ClearSendMailAttachments then
         if not self:ClearSendMailAttachments() then
-            self:Print("|cffffb547[Potions]|r Could not clear current attachments to cycle.")
+            self:Print("|cffffb547[Potions]|r Could not clear current attachments to switch.")
             return false, "Could not clear attachments"
         end
         self.activePotionMailDraft = nil
@@ -2030,15 +2054,30 @@ function ForeverAlts:FillSendMailPotions(targetRecipient, isSimulated, allowCycl
             if fam and not checkedFams[fam.id] then
                 checkedFams[fam.id] = true
                 local reserveLeft = self:GetPotionTarget(dist.sender, fam.id)
+                local sLvl = tonumber(dist.sender.level) or 1
+                -- Pass 1: protect in-range usable ranks first
                 for rIdx = #fam.ranks, 1, -1 do
                     local rk = fam.ranks[rIdx]
                     local have = liveBagCounts[rk.itemID] or 0
-                    if IsAltEligibleForRank(dist.sender.level, fam, rk) then
+                    if IsAltEligibleForRank(sLvl, fam, rk) then
                         local keep = math.min(have, reserveLeft)
                         liveSurplusByID[rk.itemID] = have - keep
                         reserveLeft = reserveLeft - keep
                     else
                         liveSurplusByID[rk.itemID] = have
+                    end
+                end
+                -- Pass 2: if still short of reserve, protect highest drinkable outgrown ranks
+                if reserveLeft > 0 then
+                    for rIdx = #fam.ranks, 1, -1 do
+                        if reserveLeft <= 0 then break end
+                        local rk = fam.ranks[rIdx]
+                        local have = liveSurplusByID[rk.itemID] or 0
+                        if have > 0 and not IsAltEligibleForRank(sLvl, fam, rk) and sLvl >= (tonumber(rk.req) or 1) then
+                            local keep = math.min(have, reserveLeft)
+                            liveSurplusByID[rk.itemID] = have - keep
+                            reserveLeft = reserveLeft - keep
+                        end
                     end
                 end
             end

@@ -7338,8 +7338,8 @@ function ForeverAlts:RunSelfTest()
             "Potions Unified: Lowering sender FAP target (10->2) with 3 in bags immediately unlocks 1 surplus")
         self:SetPotionTarget("Nashew", "fap", prevFapT)
 
-        -- 24j. Usable-Only Step-Down Sender Reserve:
-        -- Lv 20 Paladin has OUTGROWN Minor Mana (outgrown=18), so it does NOT count toward reserve
+        -- 24j. Two-Pass Step-Down Sender Reserve:
+        -- Lv 20 Paladin with ONLY outgrown Minor Mana (0 higher ranks) still protects his reserve (10 of 11)
         ForeverAltsDB.characters["Pal20"] = {
             key = "Pal20", fullName = "Pal20", name = "Pal20", faction = "Alliance",
             class = "Paladin", classFile = "PALADIN", level = 20, ruleset = "NORMAL",
@@ -7351,10 +7351,17 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerFullName = "Pal20"
         self.curPlayerKey = "Pal20"
         local distPal20 = self:ComputePotionDistribution()
-        Assert(distPal20.senderTopStats["mana"].bags == 0
-            and distPal20.senderTopStats["mana"].reservedByRank[1] == 0
-            and distPal20.senderTopStats["mana"].surplusByRank[1] == 11,
-            "Potions Usable-Only: Lv 20 Paladin does NOT reserve outgrown Minor Mana (all 11 are surplus)")
+        Assert(distPal20.senderTopStats["mana"].reservedByRank[1] == 10
+            and distPal20.senderTopStats["mana"].surplusByRank[1] == 1,
+            "Potions Two-Pass: Lv 20 Paladin with no higher mana protects 10 of 11 Minor Mana (sends only 1)")
+        -- Once Lv 20 Paladin has 10 usable Lesser Mana, all 11 outgrown Minor Mana become surplus
+        ForeverAltsDB.characters["Pal20"].inventory = { [3385] = { bag = 10 }, [2455] = { bag = 11 } }
+        local distPal20Full = self:ComputePotionDistribution()
+        Assert(distPal20Full.senderTopStats["mana"].reservedByRank[2] == 10
+            and distPal20Full.senderTopStats["mana"].reservedByRank[1] == 0
+            and distPal20Full.senderTopStats["mana"].surplusByRank[1] == 11,
+            "Potions Two-Pass: Lv 20 Paladin with 10 usable Lesser Mana sends all 11 outgrown Minor Mana")
+        ForeverAltsDB.characters["Pal20"].inventory = { [2455] = { bag = 11 } }
 
         -- Lv 16 Paladin can still use Minor Mana (req=5, outgrown=18) -> step-down reserve protects 10 of 11
         ForeverAltsDB.characters["Pal20"].level = 16
@@ -7500,9 +7507,9 @@ function ForeverAlts:RunSelfTest()
             "Consumables StepDown: Lv 10 Paladin keeps 5 of 6 usable Rough Sharpening Stones and sends 1")
         ForeverAltsDB.characters["Pal20"].level = 20
         local distImbueOutgrown = self:ComputePotionDistribution()
-        Assert(distImbueOutgrown.senderTopStats["imbue_sharp"].reservedByRank[1] == 0
-            and distImbueOutgrown.senderTopStats["imbue_sharp"].surplusByRank[1] == 6,
-            "Consumables Usable-Only: Lv 20 Paladin does NOT reserve outgrown Rough Sharpening Stones")
+        Assert(distImbueOutgrown.senderTopStats["imbue_sharp"].reservedByRank[1] == 5
+            and distImbueOutgrown.senderTopStats["imbue_sharp"].surplusByRank[1] == 1,
+            "Consumables Two-Pass: Lv 20 Paladin with no higher stones protects 5 of 6 Rough Sharpening Stones")
         ForeverAltsDB.characters["Pal20"] = nil
         ForeverAltsDB.characters["Nascrag"].inventory = { [118] = { bag = 2 } }
         self.curPlayerPrimary = "Nashew"
@@ -8224,6 +8231,182 @@ function ForeverAlts:RunSelfTest()
         local dummyFont = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
         local okFont = pcall(function() self:SetMonoFont(dummyFont, 12, "") end)
         Assert(okFont == true, "UI Utils: SetMonoFont applies font cleanly")
+    end
+
+    -- 48. BoE Alt Upgrade Tooltip & Mail Routing (modules/boe_upgrades.lua)
+    do
+        local prevDB = ForeverAltsDB
+        local prevGetItemInfo = self.GetItemInfo
+        local prevGetItemStats = rawget(_G, "GetItemStats")
+        local prevGetInvLink = rawget(_G, "GetInventoryItemLink")
+        local prevKey, prevPrimary = self.curPlayerKey, self.curPlayerPrimary
+        local prevName, prevFull = self.curPlayerName, self.curPlayerFullName
+        local prevUnitFaction = UnitFactionGroup
+
+        local mockItems = {
+            -- itemID -> { name, link, quality, ilvl, reqLevel, equipLoc, classID, subclassID, bindType }
+            [90001] = { "Cloth Int Robe", "|cff1eff00|Hitem:90001|h[Cloth Int Robe]|h|r", 2, 30, 20, "INVTYPE_CHEST", 4, 1, 2 },
+            [90002] = { "Mail Str Chest", "|cff1eff00|Hitem:90002|h[Mail Str Chest]|h|r", 2, 35, 25, "INVTYPE_CHEST", 4, 3, 2 },
+            [90003] = { "Plate Str Helm", "|cff0070dd|Hitem:90003|h[Plate Str Helm]|h|r", 3, 45, 40, "INVTYPE_HEAD", 4, 4, 2 },
+            [90004] = { "BoP Plate Helm", "|cff0070dd|Hitem:90004|h[BoP Plate Helm]|h|r", 3, 60, 40, "INVTYPE_HEAD", 4, 4, 1 },
+            [90005] = { "Green Ring", "|cff1eff00|Hitem:90005|h[Green Ring]|h|r", 2, 32, 22, "INVTYPE_FINGER", 4, 0, 2 },
+            [90006] = { "Fishing Pole", "|cff1eff00|Hitem:90006|h[Fishing Pole]|h|r", 2, 50, 10, "INVTYPE_2HWEAPON", 2, 20, 2 },
+            [90007] = { "Int Mail Chest", "|cff1eff00|Hitem:90007|h[Int Mail Chest]|h|r", 2, 36, 25, "INVTYPE_CHEST", 4, 3, 2 },
+            [90008] = { "White Chest", "|cffffffff|Hitem:90008|h[White Chest]|h|r", 1, 40, 20, "INVTYPE_CHEST", 4, 3, 2 },
+        }
+        local mockStats = {
+            ["|cff1eff00|Hitem:90001|h[Cloth Int Robe]|h|r"] = { ITEM_MOD_INTELLECT_SHORT = 8 },
+            ["|cff1eff00|Hitem:90002|h[Mail Str Chest]|h|r"] = { ITEM_MOD_STRENGTH_SHORT = 9 },
+            ["|cff1eff00|Hitem:90007|h[Int Mail Chest]|h|r"] = { ITEM_MOD_INTELLECT_SHORT = 10 },
+        }
+        self.GetItemInfo = function(a, b)
+            local idOrLink = (type(a) == "table" and b) or a
+            local id = type(idOrLink) == "number" and idOrLink or tonumber(tostring(idOrLink):match("item:(%d+)"))
+            local it = id and mockItems[id]
+            if not it then return nil end
+            return it[1], it[2], it[3], it[4], it[5], "Armor", "Armor", 1, it[6], nil, 1000, it[7], it[8], it[9]
+        end
+        rawset(_G, "GetItemStats", function(link) return mockStats[link] end)
+        UnitFactionGroup = function() return "Alliance" end
+
+        ForeverAltsDB = {
+            settings = { mailBoeUpgrades = true },
+            characters = {
+                Sender = {
+                    key = "Sender", fullName = "Sender", name = "Sender", faction = "Alliance",
+                    class = "Paladin", classFile = "PALADIN", level = 60, ruleset = "NORMAL",
+                    equippedGear = { [1] = { itemLevel = 60 }, [5] = { itemLevel = 60 }, [11] = { itemLevel = 60 }, [12] = { itemLevel = 60 } },
+                },
+                War36 = {
+                    key = "War36", fullName = "War36", name = "War36", faction = "Alliance",
+                    class = "Warrior", classFile = "WARRIOR", level = 36, ruleset = "NORMAL", tier = "CORE",
+                    equippedGear = { [1] = { itemLevel = 28 }, [5] = { itemLevel = 24 }, [11] = { itemLevel = 40 }, [12] = { itemLevel = 20 } },
+                },
+                Mage25 = {
+                    key = "Mage25", fullName = "Mage25", name = "Mage25", faction = "Alliance",
+                    class = "Mage", classFile = "MAGE", level = 25, ruleset = "NORMAL", tier = "CORE",
+                    equippedGear = { [5] = { itemLevel = 18 } },
+                },
+                BankAlt = {
+                    key = "BankAlt", fullName = "BankAlt", name = "BankAlt", faction = "Alliance",
+                    class = "Rogue", classFile = "ROGUE", level = 1, ruleset = "NORMAL", tier = "BANK",
+                    supply_role = "Bank/DE", mailStreams = { boe = true },
+                },
+                HordeWar = {
+                    key = "HordeWar", fullName = "HordeWar", name = "HordeWar", faction = "Horde",
+                    class = "Warrior", classFile = "WARRIOR", level = 30, ruleset = "NORMAL",
+                    equippedGear = { [5] = { itemLevel = 10 } },
+                },
+                UnscannedAlt = {
+                    key = "UnscannedAlt", fullName = "UnscannedAlt", name = "UnscannedAlt", faction = "Alliance",
+                    class = "Warrior", classFile = "WARRIOR", level = 30, ruleset = "NORMAL",
+                },
+            },
+        }
+        CLIAltsDB = ForeverAltsDB
+        self.curPlayerKey, self.curPlayerPrimary = "Sender", "Sender"
+        self.curPlayerName, self.curPlayerFullName = "Sender", "Sender"
+        self:InvalidateBoeUpgradeCache()
+
+        -- Cloth Int robe goes ONLY to Mage25, never Warrior War36
+        local rCloth = self:FindBoeUpgradeAlts(90001)
+        Assert(rCloth ~= nil and #rCloth.matches == 1 and rCloth.matches[1].name == "Mage25"
+            and rCloth.matches[1].gain == 12 and rCloth.matches[1].status == "now",
+            "BoE: Cloth Intellect robe matches Mage25 (+12 iLvl) and rejects Warrior War36")
+        Assert(rCloth.unscannedCount == 1, "BoE: Unscanned alt counted and skipped safely")
+
+        -- Mail Str chest goes ONLY to War36, never Mage25 or HordeWar
+        local rMail = self:FindBoeUpgradeAlts(90002)
+        Assert(rMail ~= nil and #rMail.matches == 1 and rMail.matches[1].name == "War36",
+            "BoE: Mail Strength chest matches Alliance Warrior War36 and rejects Mage25/HordeWar")
+
+        -- Pure Intellect Mail chest rejected for Warrior War36
+        local rIntMail = self:FindBoeUpgradeAlts(90007)
+        Assert(rIntMail ~= nil and #rIntMail.matches == 0,
+            "BoE: Pure Intellect Mail chest rejected for Warrior")
+
+        -- Lv 36 Warrior qualifies for future Lv 40 Plate Helm upgrade
+        local rPlate = self:FindBoeUpgradeAlts(90003)
+        Assert(rPlate ~= nil and #rPlate.matches == 1 and rPlate.matches[1].name == "War36"
+            and rPlate.matches[1].status == "future" and rPlate.matches[1].reqLevel == 40,
+            "BoE: Lv 36 Warrior matches future Lv 40 Plate Helm (+17 iLvl)")
+
+        -- BoP, White, Fishing Pole excluded
+        Assert(self:FindBoeUpgradeAlts(90004) == nil, "BoE: BoP Plate Helm excluded")
+        Assert(self:FindBoeUpgradeAlts(90008) == nil, "BoE: White/Common chest excluded")
+        Assert(self:FindBoeUpgradeAlts(90006) == nil, "BoE: Fishing Pole excluded")
+
+        -- Dual-slot ring compares against weaker equipped slot (War36 slot 12 = iLvl 20, not slot 11 = 40)
+        local rRing = self:FindBoeUpgradeAlts(90005)
+        local warRing = nil
+        for _, m in ipairs((rRing and rRing.matches) or {}) do
+            if m.name == "War36" then warRing = m end
+        end
+        Assert(warRing ~= nil and warRing.slotID == 12 and warRing.gain == 12,
+            "BoE: Ring compares against weaker slot (12: iLvl 20 -> +12 iLvl)")
+
+        -- Mail routing sends upgrade to alt before Bank/DE fallback
+        local dest = self:GetMaterialDestination(90002, "INVTYPE_CHEST", 4, 3, 2)
+        Assert(dest ~= nil and dest.destName == "War36" and dest.category == "BoE Upgrade"
+            and dest.reason and dest.reason:find("+11 iLvl", 1, true) ~= nil,
+            "BoE Mail: Routes Mail Str chest upgrade to War36 before BankAlt")
+
+        -- In-transit guard blocks duplicate chest upgrades for same slot
+        self:RecordSentGearUpgrade("War36", 5, 90002, 35)
+        local rAfterTransit = self:FindBoeUpgradeAlts(90002, { forMail = true })
+        Assert(rAfterTransit ~= nil and #rAfterTransit.matches == 0,
+            "BoE Transit: pendingGearInTransit prevents sending second chest upgrade to War36")
+        local destFallback = self:GetMaterialDestination(90002, "INVTYPE_CHEST", 4, 3, 2)
+        Assert(destFallback ~= nil and destFallback.destName == "BankAlt" and destFallback.category == "BoE Gear",
+            "BoE Mail: Falls back to BankAlt when no alt needs upgrade")
+
+        -- Current-player upgrade is held in bags (returns nil)
+        ForeverAltsDB.characters["Sender"].equippedGear[5] = { itemLevel = 15 }
+        self:InvalidateBoeUpgradeCache()
+        local destHold = self:GetMaterialDestination(90002, "INVTYPE_CHEST", 4, 3, 2)
+        Assert(destHold == nil, "BoE Mail: Holds upgrade in bags when it beats currently logged-in character")
+        ForeverAltsDB.characters["Sender"].equippedGear[5] = { itemLevel = 60 }
+        self:InvalidateBoeUpgradeCache()
+
+        -- ToggleMailBoeUpgrades(false) restores direct BankAlt routing
+        Assert(self:ToggleMailBoeUpgrades(false) == false, "BoE Toggle: Disables alt upgrade routing")
+        local destOff = self:GetMaterialDestination(90001, "INVTYPE_CHEST", 4, 1, 2)
+        Assert(destOff ~= nil and destOff.destName == "BankAlt", "BoE Toggle: Routes straight to BankAlt when disabled")
+        Assert(self:ToggleMailBoeUpgrades(true) == true, "BoE Toggle: Re-enables alt upgrade routing")
+
+        -- Tooltip lines added cleanly
+        local tipLines = {}
+        local mockTip = { AddLine = function(_, txt) table.insert(tipLines, txt) end }
+        local didTip = self:AddBoeUpgradeInfoToTooltip(mockTip, 90001)
+        Assert(didTip == true and #tipLines >= 2 and tipLines[2]:find("Mage25", 1, true) ~= nil,
+            "BoE Tooltip: Appends upgrade line for Mage25")
+
+        -- 2H weapon in slot 16 occupies off-hand: a lower-iLvl shield must NOT be treated as a +iLvl upgrade
+        ForeverAltsDB.characters["Sender"].equippedGear[16] = { itemLevel = 25, equipLoc = "INVTYPE_2HWEAPON" }
+        ForeverAltsDB.characters["Sender"].equippedGear[17] = nil
+        mockItems[90009] = { "Green Shield", "|cff1eff00|Hitem:90009|h[Green Shield]|h|r", 2, 17, 12, "INVTYPE_SHIELD", 4, 6, 2 }
+        self:InvalidateBoeUpgradeCache()
+        local rShield = self:FindBoeUpgradeAlts(90009)
+        Assert(rShield ~= nil and rShield.currentPlayerUpgrade == nil,
+            "BoE 2H Guard: Shield iLvl 17 is NOT treated as an upgrade over 2H weapon iLvl 25")
+        ForeverAltsDB.characters["Sender"].equippedGear[16] = nil
+
+        -- ScanEquippedGear safety: never wipes existing gear on empty API read
+        rawset(_G, "GetInventoryItemLink", function() return nil end)
+        local preserved = { [5] = { itemLevel = 42 } }
+        local scanned = self:ScanEquippedGear(preserved)
+        Assert(scanned == preserved and scanned[5].itemLevel == 42,
+            "BoE Scanner: Preserves existing gear on empty API read")
+
+        -- Restore
+        rawset(_G, "GetInventoryItemLink", prevGetInvLink)
+        rawset(_G, "GetItemStats", prevGetItemStats)
+        self.GetItemInfo = prevGetItemInfo
+        UnitFactionGroup = prevUnitFaction
+        self.curPlayerKey, self.curPlayerPrimary = prevKey, prevPrimary
+        self.curPlayerName, self.curPlayerFullName = prevName, prevFull
+        ForeverAltsDB = prevDB; CLIAltsDB = prevDB
+        self:InvalidateBoeUpgradeCache()
     end
 
     -- Restore master state

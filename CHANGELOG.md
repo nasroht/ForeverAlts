@@ -5,6 +5,21 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-20
+
+### Added
+- **BoE Alt Upgrade Tooltip & Mail Routing (`modules/boe_upgrades.lua`)**:
+  - Scans equipped gear snapshots (slots `1–18`, excluding Shirt `4` and Tabard `19`) on login/collection and invalidates cache on `PLAYER_EQUIPMENT_CHANGED`; preserves existing gear on transient empty API reads.
+  - Compares Green+ BoE (`bindType == 2`, `quality >= 2`) **item level** against the weakest matching slot (handles dual Rings, Trinkets, and dual-wield 1H weapons) after lightweight class/armor/weapon and obvious primary-stat mismatch filters (no stat weighting — players verify stats on the receiving alt).
+  - Supports **Now** and **Future** upgrades (e.g., Lv 40 Plate for a Lv 36 Warrior), excludes Fishing Poles, BoP, White gear, cross-faction/ruleset/Self-Found, and unscanned alts safely, and tracks `pendingGearInTransit` per slot until looted/expired.
+  - Adds compact tooltip upgrade lines (`▲` Now, `◷` Future `req Lv`, and `■ You — held by Auto-Fill` when held for the current character) and routes upgrades in `GetMaterialDestination` before falling back to Bank Alt / Disenchanting.
+  - Added `/falts boeupgrades [on|off]` toggle (`boeupgrade`, `boeroute` aliases).
+
+### Fixed & Improved
+- **2H Weapon Off-Hand Guard**: When slot `16` holds an `INVTYPE_2HWEAPON`, slot `17` now uses the 2H weapon's `iLvl` instead of `0` so shields/off-hands are never falsely held or flagged as upgrades over a 2H weapon.
+- **Seamless `[ AUTO-FILL ]` ↔ `[ BUFFS ]` Switching**: Clicking between `[ AUTO-FILL ]` and `[ BUFFS ]` in the same open mailbox automatically clears the previous addon-created draft (`ClearSendMailAttachments`) while keeping manual attachments and manually edited recipients protected.
+- **Two-Pass Step-Down Consumable Reserve (`modules/potions.lua`)**: Protects in-range usable ranks first, and only falls back to highest drinkable outgrown ranks if the sender is still short of their reserve — preventing senders with no higher potions from dropping below their target.
+
 ## [1.8.0] - 2026-12-20
 
 ### Added

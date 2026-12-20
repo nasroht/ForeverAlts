@@ -573,6 +573,7 @@ local files = {
     "modules/dungeon_data.lua",
     "modules/chat_cloner.lua",
     "modules/potions.lua",
+    "modules/boe_upgrades.lua",
     "theme.lua",
     "minimap.lua",
     "ui.lua",

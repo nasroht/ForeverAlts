@@ -554,6 +554,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         end
 
     elseif event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" or event == "PLAYER_EQUIPMENT_CHANGED" then
+        if event == "PLAYER_EQUIPMENT_CHANGED" and ForeverAlts.InvalidateBoeUpgradeCache then
+            ForeverAlts:InvalidateBoeUpgradeCache()
+        end
         ForeverAlts:ScheduleInventoryScan(ForeverAlts.isBankOpen == true)
         if ForeverAlts.UpdateBagSortButtonAnchor and not (InCombatLockdown and InCombatLockdown()) then
             ForeverAlts:UpdateBagSortButtonAnchor()
@@ -1512,6 +1515,18 @@ local function SlashHandler(msg)
         end
         local enabled = ForeverAlts:ToggleMailProfitGuard(enable)
         ForeverAlts:Print(string.format("Mail Postage Profit Guard (block <=30c vendor value): %s.",
+            enabled and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
+
+    elseif cmd == "boeupgrades" or cmd == "boeupgrade" or cmd == "boeroute" then
+        local argLower = (arg or ""):lower():match("^%s*(.-)%s*$")
+        local enable = nil
+        if argLower == "on" or argLower == "true" or argLower == "1" then
+            enable = true
+        elseif argLower == "off" or argLower == "false" or argLower == "0" then
+            enable = false
+        end
+        local enabled = ForeverAlts.ToggleMailBoeUpgrades and ForeverAlts:ToggleMailBoeUpgrades(enable) or false
+        ForeverAlts:Print(string.format("BoE Alt Upgrade Routing (iLvl + quick class/stat filters): %s.",
             enabled and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
 
     elseif cmd == "topup" or cmd == "pettycash" then

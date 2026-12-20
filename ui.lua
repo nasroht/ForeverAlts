@@ -10056,6 +10056,17 @@ function ForeverAlts:AddInventoryInfoToTooltip(tooltip, itemID)
             end
         end
 
+        if self.AddBoeUpgradeInfoToTooltip then
+            local tipArg = itemID
+            if tooltip.GetItem then
+                local _, tipLink = tooltip:GetItem()
+                if tipLink then tipArg = tipLink end
+            end
+            if self:AddBoeUpgradeInfoToTooltip(tooltip, tipArg) then
+                didAdd = true
+            end
+        end
+
         if didAdd then
             self.processedTooltips[tooltip] = itemID
             if type(tooltip) == "table" and not tooltip.GetName then

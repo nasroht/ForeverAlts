@@ -32,21 +32,31 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.8.0"
+    or "1.9.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.8.0")
+    local ver = tostring(self.VERSION or "1.9.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.8.0",
-    title = "What's New in ForeverAlts v1.8.0",
+    version = "1.9.0",
+    title = "What's New in ForeverAlts v1.9.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.9.0",
+            date = "2026-12-20",
+            highlights = {
+                "BoE Alt Upgrade Tooltips & Routing (/falts boeupgrades [on|off]): Scans equipped gear (slots 1-18, excl. Shirt/Tabard) and highlights Green+ BoE items with higher iLvl for same-faction/ruleset alts — both current ('Now') and future-level upgrades — after quick class/armor/weapon/primary-stat filters (no stat weighting; players verify stats on the receiving alt). Unmatched BoEs fall back to Bank Alt / Disenchanting.",
+                "2H Weapon & Held-BoE Clarity: Shields and off-hands are no longer falsely treated as upgrades over an equipped 2H weapon, and BoE items held for your currently logged-in character now explicitly show '— held by Auto-Fill' in the tooltip.",
+                "Seamless Auto-Fill <-> Buffs Switching: Click back and forth between [ AUTO-FILL ] and [ BUFFS ] in the same open mailbox without sending or clearing first (manual drafts remain protected).",
+                "Two-Pass Step-Down Consumable Reserve: Protects in-range usable ranks first, and falls back to highest drinkable outgrown ranks if the sender has nothing higher — preventing senders from depleting their last potions.",
+            },
+        },
         {
             version = "1.8.0",
             date = "2026-12-20",
@@ -1427,6 +1437,7 @@ function ForeverAlts:ScanMailInbox()
                     char.pendingGoldSentAt = livePendingGoldInTransit and liveMailCheckedTime or nil
                     if liveMailCount == 0 then
                         char.pendingBagsInTransit = nil
+                        char.pendingGearInTransit = nil
                     end
                     if self.ReconcilePotionsFromInbox then
                         self:ReconcilePotionsFromInbox(char, liveMailCount)
@@ -2878,6 +2889,9 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force, reason)
         pendingGoldInTransit = liveInboxScanned and livePendingGoldInTransit or (existing and existing.pendingGoldInTransit),
         pendingGoldSentAt = liveInboxScanned and (livePendingGoldInTransit and liveMailCheckedTime or nil) or (existing and existing.pendingGoldSentAt),
         pendingBagsInTransit = (liveInboxScanned and liveMailCount == 0) and nil or (existing and existing.pendingBagsInTransit),
+        pendingGearInTransit = (liveInboxScanned and liveMailCount == 0) and nil or (existing and existing.pendingGearInTransit),
+        equippedGear = (self.ScanEquippedGear and self:ScanEquippedGear(existing and existing.equippedGear)) or (existing and existing.equippedGear),
+        equippedGearScannedAt = (self.ScanEquippedGear and time()) or (existing and existing.equippedGearScannedAt),
         watchlistCounts = (existing and existing.watchlistCounts) or {},
         xpHour = (existing and existing.xpHour) or (cachedCurrentChar and cachedCurrentChar.xpHour),
         note = (existing and existing.note) or (cachedCurrentChar and cachedCurrentChar.note),
@@ -8023,14 +8037,37 @@ function ForeverAlts:GetMaterialDestination(itemIdentifier, itemEquipLoc, itemCl
     -- 2. BoE Gear (Green+ only; White/Common gear stays in bags)
     if not destChar and (classID == 2 or classID == 4) and quality and quality >= 2 then
         if bindType == 2 or (equipLoc and equipLoc ~= "") then
-            category = "BoE Gear"
-            destChar = self:FindExplicitStreamRecipient("boe")
-            if destChar then
-                targetReason = "BoE Gear"
-            else
-                destChar = self:FindBestCrafterForTrade("Enchanting", "DE", "boe")
+            -- 2a. Route BoE gear upgrades (higher iLvl + quick class/armor/stat filters) to alts first
+            if bindType == 2 and self.FindBoeUpgradeAlts and self.IsBoeUpgradeRoutingEnabled and self:IsBoeUpgradeRoutingEnabled() then
+                local upgRes = self:FindBoeUpgradeAlts(itemIdentifier, { forMail = true })
+                if upgRes then
+                    if upgRes.currentPlayerUpgrade and upgRes.currentPlayerUpgrade.status == "now" then
+                        -- Hold upgrades for the currently logged-in character
+                        return nil
+                    elseif upgRes.matches and #upgRes.matches > 0 then
+                        local best = upgRes.matches[1]
+                        destChar = best.char
+                        category = "BoE Upgrade"
+                        if best.status == "now" then
+                            targetReason = string.format("BoE Upgrade (+%d iLvl)", best.gain)
+                        else
+                            targetReason = string.format("Future BoE (Lv %d, +%d iLvl)", best.reqLevel, best.gain)
+                        end
+                    end
+                end
+            end
+
+            -- 2b. Fallback: Bank Alt / Disenchanting (BoE)
+            if not destChar then
+                category = "BoE Gear"
+                destChar = self:FindExplicitStreamRecipient("boe")
                 if destChar then
-                    targetReason = "Disenchanting (BoE)"
+                    targetReason = "BoE Gear"
+                else
+                    destChar = self:FindBestCrafterForTrade("Enchanting", "DE", "boe")
+                    if destChar then
+                        targetReason = "Disenchanting (BoE)"
+                    end
                 end
             end
         end
@@ -8446,10 +8483,13 @@ function ForeverAlts:FillSendMailNextBatch(targetRecipient, isSimulated, flushPa
     local curTo = (SendMailNameEditBox and SendMailNameEditBox.GetText and SendMailNameEditBox:GetText()) or ""
     local matchesAutoFill = (self.activeMailAutoFillRecipient ~= nil and curTo ~= ""
         and NormMailName(curTo) == NormMailName(self.activeMailAutoFillRecipient))
+    local matchesPotionAutoFill = (self.activePotionAutoFillRecipient ~= nil and curTo ~= ""
+        and NormMailName(curTo) == NormMailName(self.activePotionAutoFillRecipient))
     local wantsCycle = (allowCycle == true) and (not targetRecipient or targetRecipient == "")
         and matchesAutoFill and (hasAttach or isSimulated == true)
+    local wantsSwitchFromPotions = (allowCycle == true) and matchesPotionAutoFill and hasAttach
 
-    if not isSimulated and hasAttach and not wantsCycle then
+    if not isSimulated and hasAttach and not wantsCycle and not wantsSwitchFromPotions then
         self:Print(string.format("|cffffb547[Mail Router]|r Mail already has attachments loaded%s. Click |cff00ff66Send Mail|r first.", curTo ~= "" and (" for " .. curTo) or ""))
         return false, "Mail already populated"
     end
@@ -8571,15 +8611,18 @@ function ForeverAlts:FillSendMailNextBatch(targetRecipient, isSimulated, flushPa
     end
 
     local didClearExisting = false
-    if wantsCycle and not isSimulated and hasAttach and not isAppendingPartials then
+    if (wantsCycle or wantsSwitchFromPotions) and not isSimulated and hasAttach and not isAppendingPartials then
         local cleared = self:ClearSendMailAttachments()
         if not cleared then
-            self:Print("|cffffb547[Mail Router]|r Could not clear current attachments to cycle. Clear or send manually.")
+            self:Print("|cffffb547[Mail Router]|r Could not clear current attachments to switch. Clear or send manually.")
             return false, "Could not clear attachments"
         end
         didClearExisting = true
         self.activeBagMailDraft = nil
         self.pendingSendBagDraft = nil
+        self.activePotionMailDraft = nil
+        self.pendingSendPotionDraft = nil
+        self.activePotionAutoFillRecipient = nil
     end
 
     -- Clear any active petty-cash top-up draft when loading item mail
