@@ -69,6 +69,19 @@ local function CreateDummyFrame(frameType, name, parent, template)
     function frame:EnableMouse(...) end
     function frame:EnableMouseWheel(...) end
     function frame:SetMovable(...) end
+    function frame:SetResizable(v) self.resizable = v and true or false end
+    function frame:SetResizeBounds(minW, minH, maxW, maxH)
+        self.minResize = { minW, minH }
+        self.maxResize = { maxW, maxH }
+    end
+    function frame:SetMinResize(minW, minH) self.minResize = { minW, minH } end
+    function frame:SetMaxResize(maxW, maxH) self.maxResize = { maxW, maxH } end
+    function frame:StartSizing(...) end
+    function frame:SetClipsChildren(v) self.clipsChildren = v and true or false end
+    function frame:SetNormalTexture(...) end
+    function frame:SetPushedTexture(...) end
+    function frame:SetThumbTexture(...) end
+    function frame:GetScrollChild() return self.scrollChild end
     function frame:SetClampedToScreen(...) end
     function frame:SetParent(p) self.parent = p end
     function frame:GetParent() return self.parent end
@@ -559,6 +572,7 @@ local files = {
     "data.lua",
     "modules/dungeon_data.lua",
     "modules/chat_cloner.lua",
+    "modules/potions.lua",
     "theme.lua",
     "minimap.lua",
     "ui.lua",

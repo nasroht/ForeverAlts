@@ -601,6 +601,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 if ForeverAlts.CaptureOutgoingBagMailDraft then
                     ForeverAlts:CaptureOutgoingBagMailDraft(recipient)
                 end
+                if ForeverAlts.CaptureOutgoingPotionMailDraft then
+                    ForeverAlts:CaptureOutgoingPotionMailDraft(recipient)
+                end
             end)
         end
         if not ForeverAlts._sendMailBtnHooked and SendMailMailButton and SendMailMailButton.HookScript then
@@ -612,6 +615,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                         ForeverAlts.lastMailSendTarget = recip
                         if ForeverAlts.CaptureOutgoingBagMailDraft then
                             ForeverAlts:CaptureOutgoingBagMailDraft(recip)
+                        end
+                        if ForeverAlts.CaptureOutgoingPotionMailDraft then
+                            ForeverAlts:CaptureOutgoingPotionMailDraft(recip)
                         end
                     end
                 end)
@@ -646,6 +652,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts.lastMailSendTarget = nil
         ForeverAlts.activeMailAutoFillRecipient = nil
         local wasTopUp = ForeverAlts.ConfirmSentGoldTopUp and ForeverAlts:ConfirmSentGoldTopUp()
+        local wasPotionMail = (not wasTopUp) and ForeverAlts.ConfirmSentPotionMail and ForeverAlts:ConfirmSentPotionMail(sentTarget)
         if not wasTopUp and ForeverAlts.ConfirmSentBagMail then
             ForeverAlts:ConfirmSentBagMail(sentTarget)
         end
@@ -675,7 +682,35 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     end
                 end)
             end
-        elseif not ForeverAlts._lastTopUpSendTime or (nowT - ForeverAlts._lastTopUpSendTime) > 0.5 then
+        elseif wasPotionMail then
+            ForeverAlts._lastPotionSendTime = nowT
+            if ForeverAlts.UpdateMailAutoFillButton then
+                ForeverAlts:UpdateMailAutoFillButton()
+            end
+            if ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoFillMailOnSend then
+                SafeAfter(0.35, function()
+                    local isVisible = SendMailFrame and ((SendMailFrame.IsVisible and SendMailFrame:IsVisible()) or (SendMailFrame.IsShown and SendMailFrame:IsShown()))
+                    if isVisible then
+                        if ForeverAlts.HasAnySendMailAttachment and ForeverAlts:HasAnySendMailAttachment() then
+                            return
+                        end
+                        if ForeverAlts.ScanCurrentInventory then
+                            ForeverAlts:ScanCurrentInventory(false)
+                        end
+                        local pDist = ForeverAlts.ComputePotionDistribution and ForeverAlts:ComputePotionDistribution()
+                        if pDist and (pDist.totalPackages or 0) > 0 then
+                            ForeverAlts:FillSendMailPotions(nil, false, true)
+                        else
+                            ForeverAlts:Print("|cff00ff66[Potions]|r All queued potion packages sent!")
+                            if ForeverAlts.UpdateMailAutoFillButton then
+                                ForeverAlts:UpdateMailAutoFillButton()
+                            end
+                        end
+                    end
+                end)
+            end
+        elseif (not ForeverAlts._lastTopUpSendTime or (nowT - ForeverAlts._lastTopUpSendTime) > 0.5)
+            and (not ForeverAlts._lastPotionSendTime or (nowT - ForeverAlts._lastPotionSendTime) > 0.5) then
             if ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoFillMailOnSend then
                 if not mailAutoFillTimerPending then
                     mailAutoFillTimerPending = true
@@ -712,7 +747,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts.activeTopUpDraft = nil
         ForeverAlts.activeBagMailDraft = nil
         ForeverAlts.pendingSendBagDraft = nil
+        ForeverAlts.activePotionMailDraft = nil
+        ForeverAlts.pendingSendPotionDraft = nil
+        ForeverAlts.activePotionAutoFillRecipient = nil
         ForeverAlts.activeMailAutoFillRecipient = nil
+        ForeverAlts._potionSplitPending = nil
         mailAutoFillTimerPending = false
 
     elseif event == "HEARTHSTONE_BOUND" then
@@ -754,7 +793,56 @@ local function SlashHandler(msg)
             ForeverAlts:SwitchTab(10)
         end
 
-    elseif cmd == "1" or cmd == "2" or cmd == "3" or cmd == "4" or cmd == "5" or cmd == "6" or cmd == "7" or cmd == "8" or cmd == "9" or cmd == "10" or cmd == "tab" then
+    elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot"
+        or cmd == "consumables" or cmd == "consumable" or cmd == "buffs" or cmd == "buff"
+        or cmd == "elixirs" or cmd == "elixir" or cmd == "flasks" or cmd == "flask"
+        or cmd == "buffscrolls" or cmd == "food" or cmd == "bufffood"
+        or cmd == "imbues" or cmd == "imbue" or cmd == "stones" or cmd == "oils" then
+        local sub = arg:lower()
+        local directCat = nil
+        if cmd == "elixirs" or cmd == "elixir" then directCat = "elixirs"
+        elseif cmd == "flasks" or cmd == "flask" then directCat = "flasks"
+        elseif cmd == "buffscrolls" then directCat = "scrolls"
+        elseif cmd == "food" or cmd == "bufffood" then directCat = "food"
+        elseif cmd == "imbues" or cmd == "imbue" or cmd == "stones" or cmd == "oils" then directCat = "imbues"
+        elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot" then directCat = "potions"
+        end
+        if sub == "fill" then
+            if ForeverAlts.FillSendMailPotions then
+                ForeverAlts:FillSendMailPotions(nil, false, true)
+            end
+        elseif sub == "optimize" or sub == "opt" then
+            if ForeverAlts.OptimizePotionsByClass then
+                ForeverAlts:OptimizePotionsByClass(nil, directCat)
+                ForeverAlts:Print("|cff00ff66[Consumables]|r Reset targets to class defaults.")
+            end
+        elseif sub == "on" or sub == "enable" then
+            if ForeverAlts.TogglePotionAutoSend then
+                ForeverAlts:TogglePotionAutoSend(true)
+            end
+        elseif sub == "off" or sub == "disable" or sub == "pause" then
+            if ForeverAlts.TogglePotionAutoSend then
+                ForeverAlts:TogglePotionAutoSend(false)
+            end
+        else
+            local subCatMap = {
+                potions = "potions", potion = "potions", pots = "potions",
+                elixirs = "elixirs", elixir = "elixirs",
+                flasks = "flasks", flask = "flasks",
+                scrolls = "scrolls", scroll = "scrolls",
+                food = "food", bufffood = "food",
+                imbues = "imbues", imbue = "imbues", stones = "imbues", oils = "imbues",
+            }
+            local chosenCat = subCatMap[sub] or directCat or "potions"
+            ForeverAlts.consumablesSubTab = chosenCat
+            ForeverAlts:CollectCurrentCharacter()
+            ForeverAlts:Toggle(true)
+            if ForeverAlts.SwitchTab then
+                ForeverAlts:SwitchTab(11)
+            end
+        end
+
+    elseif cmd == "1" or cmd == "2" or cmd == "3" or cmd == "4" or cmd == "5" or cmd == "6" or cmd == "7" or cmd == "8" or cmd == "9" or cmd == "10" or cmd == "11" or cmd == "tab" then
         local tabId = tonumber(cmd)
         if cmd == "tab" and arg and arg ~= "" then
             tabId = tonumber(arg)
@@ -762,7 +850,7 @@ local function SlashHandler(msg)
         if tabId == 9 then
             tabId = 8
         end
-        if tabId and (tabId == 10 or (tabId >= 1 and tabId <= 8)) then
+        if tabId and (tabId == 10 or tabId == 11 or (tabId >= 1 and tabId <= 8)) then
             ForeverAlts:CollectCurrentCharacter()
             ForeverAlts:Toggle(true)
             if ForeverAlts.SwitchTab then
@@ -775,7 +863,7 @@ local function SlashHandler(msg)
                 ForeverAlts:Render()
             end
         else
-            ForeverAlts:Print("Usage: |cff00ff66/fa [1-8|10]|r (Switches to specified tab)")
+            ForeverAlts:Print("Usage: |cff00ff66/fa [1-8|10|11]|r (Switches to specified tab)")
         end
 
     elseif cmd == "next" then
@@ -939,14 +1027,20 @@ local function SlashHandler(msg)
         ForeverAlts:Print(string.format("Minimap icon is now %s.", state))
 
     elseif cmd == "reset" then
-        if ForeverAltsDB and ForeverAltsDB.settings then
-            ForeverAltsDB.settings.windowPos = nil
+        if ForeverAlts.ResetWindowGeometry then
+            ForeverAlts:ResetWindowGeometry(ForeverAltsMainFrame or CLIAltsMainFrame)
+        else
+            if ForeverAltsDB and ForeverAltsDB.settings then
+                ForeverAltsDB.settings.windowPos = nil
+                ForeverAltsDB.settings.windowSize = nil
+            end
+            if CLIAltsMainFrame then
+                CLIAltsMainFrame:SetSize(1440, 800)
+                CLIAltsMainFrame:ClearAllPoints()
+                CLIAltsMainFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            end
         end
-        if CLIAltsMainFrame then
-            CLIAltsMainFrame:ClearAllPoints()
-            CLIAltsMainFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        end
-        ForeverAlts:Print("Window position reset to center.")
+        ForeverAlts:Print("Main window size and position reset to defaults (1440x800).")
 
     elseif cmd == "legacy" or cmd == "legacyui" then
         if ForeverAltsDB and ForeverAltsDB.settings then

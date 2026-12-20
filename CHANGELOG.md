@@ -5,6 +5,20 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-20
+
+### Added
+- **Consumables & Buffs Router (`modules/potions.lua`, Tab 11)**:
+  - Added 6-category routing via `/falts consumables` (`/falts potions` / `/falts 11`): **Potions**, **Elixirs**, **Flasks**, **Stat Scrolls**, **Buff Food**, and **Weapon Imbues** with class-smart defaults, kit size presets (`Light` / `Standard` / `Heavy`), per-character targets (`0–60`) with `[-]`/`[+]` steppers, and per-character category toggles.
+  - Added **Usable-Only Step-Down Reserve** (outgrown ranks never count toward sender reserve and are routed/liquidated cleanly), configurable **Restock Trigger** (default `50%` or deficit `>= 3`), and **lowest stock/target ratio priority** with faction/ruleset/Self-Found isolation.
+  - Added exact two-step `SplitContainerItem` mailbox auto-fill, immediate send deduction, stale-cache live-bag failsafe, `pendingPotionsInTransit` inbox reconciliation, and `GetMaterialDestination` handoff so tracked consumables route exclusively through Tab 11.
+  - Added scrollable list widgets and resizable window persistence in `ui.lua` and `core.lua`, and updated `README.md` documentation.
+
+### Changed & Tested
+- Updated `tests/stub.lua` and `tests/selftest.lua` with full Consumables/Potions coverage (31/31 methods), usable-only step-down & ratio-priority invariants, plus block `47` coverage for `theme.lua` (`Hex`), `minimap.lua` (`ToggleMinimap`, `UpdateMinimapPosition`, `UpdateMinimapTheme`, `InitLDB`), and `ui.lua` utility helpers.
+- Removed the unused empty `CheckMailExpiryAlert` backward-compatibility stub from `data.lua`.
+- Updated `modules/potions.lua` header/catalog comments to reflect all 6 consumable categories.
+
 ## [1.7.4] - 2026-12-18
 
 ### Fixed & Improved

@@ -41,6 +41,7 @@ You can assign characters with crafting professions as recipients for the releva
 - **Smart Full-Stack Gathering Hold & Postage Profit Guard**: Partial Common/White stacks of **Leather**, **Herbs**, and **Ore & Stone** are held until full (`mailFullStacksOnly`, ON by default; toggle in Tab 7 or `/falts fullstacks [on|off]`) to minimize `30c`-per-slot postage, while **Green+ rare mats** and **Cloth** bypass the hold. Hold **Shift + Left-Click** on `[ AUTO-FILL ]` anytime to flush profitable partials when leaving a zone. Meanwhile, the **Postage Profit Guard** (`mailProfitGuard`, ON by default; `/falts profitguard [on|off]`) blocks mailing any stack whose vendor value is `<= 30c` (even on Shift-flush) while exempting `0c`-vendor valuables (Enchanting mats, Lockboxes, Mage Scrolls) and learnable recipes.
 - **Smart Bag Auto-Routing**: Tradeable bags in your inventory (standard bags, Reagent Bags, and specialty bags like Herb/Soul/Enchanting/Quivers) are automatically held if they would fill or upgrade the currently logged-in character, and otherwise split largest-first to the highest-level same-faction/same-ruleset alt missing a bag or needing an upgrade (personal carried + Reagent slots first, then unlocked bank bag slots; specialty bags only to eligible classes/professions). Excess bags route to your Bank Alt for sale, and sent bag upgrades are tracked in transit so alts are never over-sent.
 - **Low-Alt Petty Cash Top-Up**: When logged into an alt with spare gold above your `1g` reserve and same-faction alts drop to or below **10% of your target** (default `50s` target -> triggers at `<= 5s`), a `[ TOP UP (N) ]` button appears on `SendMailFrame` to pre-fill recipient and exact deficit back to `X` (and won't nag again until they fall to `<= 10%` of `X`). Tracks in-transit gold on send (`pendingGoldInTransit`), auto-advances to the next low alt, supports click-to-cycle before sending, and clears automatically when looted (`/falts topup <Xg|Xs|pct N|fill|off>`).
+- **Consumables & Buffs Routing (6 Categories)**: Dedicated **Consumables** tab (`/falts consumables` / `/falts potions` / `/falts 11`) with 6 horizontal sub-tabs — **Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food** (Well-Fed buffs only), and **Weapon Imbues** (Sharpening Stones, Weightstones, Wizard Oils, Mana Oils) — with category-smart defaults (`10` Potions/Scrolls/Buff Food, `5` Elixirs/Weapon Imbues, `2` Flasks; `0` for unusable class stats and Bank Alts), real in-game icons and tooltips, visible `[-]` `Target` `[+]` steppers (`±1`, `Shift` `±5`, or click the number to type `0–60`, saved **per character**), and live bag + in-mail tracking. Every character's single **Target** is both what they receive from others and what they keep in reserve when logged in as the sender — using **step-down reserve protection** (highest drinkable rank kept first, stepping down to lower ranks if higher ranks aren't in bags yet), so **any** alt can safely rebalance dropped consumables across the roster (with exact `SplitContainerItem` stack splitting at the mailbox), sending lowest surplus ranks to lowest-level eligible alts first, liquidating outgrown lower ranks to your Bank Alt for sale, and prioritizing highest-level alts for scarce top-rank surplus.
 - The mailing route feature is deliberately straightforward: configure who should receive what, and let your characters work together instead of leaving useful materials scattered across your roster.
 
 ### Character and Progression Tracking
@@ -84,7 +85,7 @@ If you're also playing WoW with a growing army of alts, I hope it helps you as m
 
 ## Dashboard Overview & Features
 
-ForeverAlts provides a focused, retro-terminal dashboard with 9 dedicated views (including Bags & Bank):
+ForeverAlts provides a focused, retro-terminal dashboard with 10 dedicated views (including Bags & Bank and Consumables):
 
 1. **Overview (`/falts 1`)**:
    - **Gauges & Table View Toggle (`/falts view`)**: Switch seamlessly between visual dual-gauge cards and condensed table columns (`[ View: Gauges | View: Table ]`).
@@ -121,7 +122,11 @@ ForeverAlts provides a focused, retro-terminal dashboard with 9 dedicated views 
    - Roster-wide visual slot grid tracking equipped bags (`BP + 4 Bags + Reagent`) and bank storage with the slot size inside each box and color-coded capacity tiers (`Empty`, `6–8`, `10–12`, `14+`).
    - Includes a live **Bank Mode switcher** (`Bank Bag Slots` vs `Bank Tabs (98-slot)`), KPI summary cards, filter chips (`All Alts`, `Empty Slots`, `Small Bags (<10)`, `Bank Unscanned`), sorting, and a bottom slot inspector bar with upgrade hints.
 
-9. **Settings & Preferences (`/falts 8` or `/falts config`)**:
+9. **Consumables & Buffs (`/falts consumables` / `/falts potions` / `/falts 11`)**:
+   - 6 horizontal sub-tabs (**Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food**, **Weapon Imbues** — Sharpening Stones, Weightstones, Wizard Oils, Mana Oils) with live queued badges per sub-tab, in-game WoW icons, `GameTooltip` stats + live breakdown, visible `[-]` `Target` `[+]` stepper controls (`±1`, `Shift` `±5`, or click the number to type `0–60`), and `Optimize Class` (Click = active sub-tab, Shift+Click = all 6 categories).
+   - Compact active-sender banner showing which alt is balancing drops right now: each character's single target acts as both their request and their step-down keep-reserve when sending, so any class can mail surplus drops to higher-level alts first, route lowest surplus ranks to lowest-level eligible alts, liquidate outgrown lower ranks to your Bank Alt for sale, track sent-in-mail counts until looted, and attach exact splits via `[ BUFFS (N) ]` on `SendMailFrame`.
+
+10. **Settings & Preferences (`/falts 8` or `/falts config`)**:
    - Integrated configuration panel to adjust CRT themes, UI scaling, font sizes, alert digests, **Chat Layout Cloner & Auto-Sync to All Alts** (`/falts syncchat`), and the scrollable multi-version **What's New** history popup (`/falts whatsnew`).
 
 ---
@@ -133,8 +138,9 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | Command | Action |
 | :--- | :--- |
 | `/falts` | Toggle the main alt monitor dashboard |
-| `/falts [1-8|10]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings, Bags & Bank) |
+| `/falts [1-8|10|11]` | Switch directly to a specific tab (Overview, Route, Rested, Profs, Economy, CDs, Mail, Settings, Bags & Bank, Consumables) |
 | `/falts bags` | Open the Bags & Bank storage tracker tab (Tab 10) |
+| `/falts consumables [subtab\|fill\|optimize\|on\|off]` | Open Tab 11 on a sub-tab (`potions`, `elixirs`, `flasks`, `scrolls`, `food`, `imbues`), fill queued buff mail, reset defaults, or toggle auto-send |
 | `/falts view [gauges\|table]` | Toggle Overview between Circular Gauges and Table view |
 | `/falts config` | Open the integrated Settings & Preferences view (Tab 8) |
 | `/falts tour` | Launch the interactive first-run onboarding tour |
@@ -174,7 +180,7 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | `/falts prune <days>` | Scan and prompt to prune alts unseen for N days |
 | `/falts backup` / `restore` | Backup or restore character database snapshot |
 | `/falts export` | Open copyable CSV roster export modal |
-| `/falts reset` | Reset main window position to screen center |
+| `/falts reset` | Reset main window size (`1440×800`) and position to screen center |
 | `/falts perf` | Run active benchmark of `Render()` with `debugprofilestop()` and print memory usage |
 | `/falts save` | Force refresh of the current character's recorded information |
 | `/falts diagnostics [character]` | Show recorded character progress and troubleshooting details |
@@ -211,7 +217,8 @@ Choose your preferred retro visual aesthetic from `/falts config` or via `/falts
 <details>
 <summary><strong>Under the Hood (For Developers &amp; Power Users)</strong></summary>
 
-- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,270` core assertions in `tests/selftest.lua` and `32` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/falts selftest` live in-game.
+- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,907` core assertions in `tests/selftest.lua` and `38` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/falts selftest` live in-game.
+- **Resizable & Scrollable UI**: Drag the bottom-right corner grip to resize the dashboard (`1080×560` to `1920×1200`, double-click to reset to `1440×800`) with saved size & position across reloads, and scroll smoothly through full alt rosters on all tabs (Main, Bags & Bank, Consumables) inside clipped `ScrollFrame`s with slim theme-colored scrollbars.
 - **Built-in Profiler & Diagnostics**: Run `/falts perf` to benchmark `Render()` with `debugprofilestop()` and report live addon memory usage, or `/falts diagnostics [alt]` to inspect saved snapshots and bounded API/event traces.
 - **Zero-Taint Combat Safety**: ESC window dismissal uses Blizzard's native `UISpecialFrames` system (avoiding `ADDON_ACTION_BLOCKED` protected key overrides), and UI show/hide/layout changes defer safely while `InCombatLockdown()` is active.
 - **Modern WoW Forever APIs & Low GC**: Uses `C_Item`, `C_Spell`, `C_Container`, `BackdropTemplateMixin`, hardware-accelerated `CooldownFrameTemplate` radial gauges, reusable scratch buffers to minimize garbage collection churn, a reentrancy-guarded dedicated tooltip scanner (`CLIAltsScanTip`), and dual `ForeverAltsDB` / `CLIAltsDB` SavedVariables compatibility.
@@ -228,7 +235,7 @@ Choose your preferred retro visual aesthetic from `/falts config` or via `/falts
    World of Warcraft\_forever_\Interface\AddOns\ForeverAlts
    ```
    *(Or `World of Warcraft\_classic_beta_\Interface\AddOns\ForeverAlts` if running the legacy beta client folder.)*
-3. Ensure the folder is named `ForeverAlts` and contains `ForeverAlts.toc`, `data.lua`, `theme.lua`, `minimap.lua`, `ui.lua`, and `core.lua`.
+3. Ensure the folder is named `ForeverAlts` and contains `ForeverAlts.toc`, `data.lua`, `theme.lua`, `minimap.lua`, `ui.lua`, `core.lua`, and the `modules/` folder (including `modules/potions.lua`).
 4. Launch World of Warcraft, enable **ForeverAlts** in your AddOns menu, and log into any character.
 5. Type `/falts` or click the minimap button to launch your dashboard!
 

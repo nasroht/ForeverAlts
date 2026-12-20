@@ -1039,7 +1039,7 @@ function ForeverAlts:RunSelfTest()
 
         -- 4. Test Sidebar Nav Buttons Rendering
         self:Render()
-        Assert(mFrame.sidebarNavButtons ~= nil and #mFrame.sidebarNavButtons == 6, "Phase 5: 6 consolidated nav buttons exist")
+        Assert(mFrame.sidebarNavButtons ~= nil and #mFrame.sidebarNavButtons == 7, "Phase 5: 7 consolidated nav buttons exist")
         local navOverview, navCooldowns
         for _, btn in ipairs(mFrame.sidebarNavButtons or {}) do
             if btn.tabId == 1 then navOverview = btn end
@@ -1620,7 +1620,7 @@ function ForeverAlts:RunSelfTest()
         Assert(sd.btnSort ~= nil, "SettingsUI: Has Bag Sort Button toggle")
         Assert(sd.btnTip ~= nil, "SettingsUI: Has Cross-Alt Tooltip toggle")
         Assert(sd.btnMail ~= nil, "SettingsUI: Has Mail Auto-Fill toggle")
-        Assert(sd.btnCons ~= nil, "SettingsUI: Has Auto-Mail Consumables toggle")
+        Assert(sd.btnCons ~= nil, "SettingsUI: Has Consumables & Buffs router toggle")
         Assert(sd.btnAutoSend ~= nil, "SettingsUI: Has Auto-Fill On Mail Open toggle")
         Assert(sd.btnCenter ~= nil, "SettingsUI: Has Center Window action button")
         Assert(sd.btnReset ~= nil, "SettingsUI: Has Reset Defaults action button")
@@ -1661,6 +1661,25 @@ function ForeverAlts:RunSelfTest()
         -- Test Audio SFX toggle
         sd.btnAudio:GetScript("OnClick")(sd.btnAudio)
         Assert(ForeverAltsDB.settings.soundDisabled == true, "SettingsUI: Audio toggle disables sound")
+
+        -- Test Consumables & Buffs router toggle & text glitch fixes
+        local prevBuffsOn = (ForeverAltsDB.potions and ForeverAltsDB.potions.enabled)
+        sd.btnCons:GetScript("OnClick")(sd.btnCons)
+        Assert(ForeverAltsDB.potions and ForeverAltsDB.potions.enabled == false
+            and sd.btnCons.label:GetText():find("Consumables & Buffs:", 1, true) ~= nil,
+            "SettingsUI: Consumables & Buffs toggle pauses Tab 11 router")
+        sd.btnCons:GetScript("OnClick")(sd.btnCons)
+        Assert(ForeverAltsDB.potions and ForeverAltsDB.potions.enabled == true,
+            "SettingsUI: Consumables & Buffs toggle re-enables Tab 11 router")
+        if prevBuffsOn ~= nil then ForeverAltsDB.potions.enabled = prevBuffsOn end
+        Assert(sd.tip ~= nil and (sd.tip:GetText() or ""):find("|n", 1, true) == nil,
+            "SettingsUI: Tip text has no accidental |n WoW newline escape")
+        Assert((btnAmber.label:GetText() or ""):find("[*]", 1, true) ~= nil
+            and (btnAmber.label:GetText() or ""):find("●", 1, true) == nil,
+            "SettingsUI: Selected buttons use ASCII [*] instead of unsupported bullet glyph")
+        Assert((sd.btnChatSource.label:GetText() or ""):find("[v]", 1, true) ~= nil
+            and (sd.btnChatSource.label:GetText() or ""):find("▼", 1, true) == nil,
+            "SettingsUI: Chat source dropdown uses ASCII [v] instead of unsupported triangle glyph")
 
         -- Test Reset Defaults
         sd.btnReset:GetScript("OnClick")(sd.btnReset)
@@ -4991,7 +5010,7 @@ function ForeverAlts:RunSelfTest()
                "OptionC: Tab 6 columns match (fac, name, lvl, tradeCd, raidLocks, location, hearth)")
 
         -- 7. Sidebar Navigation Count
-        Assert(#mFrame.sidebarNavButtons == 6, "OptionC: Exactly 6 consolidated navigation buttons exist")
+        Assert(#mFrame.sidebarNavButtons == 7, "OptionC: Exactly 7 consolidated navigation buttons exist")
 
         -- 8. Right Dossier Panel: Avatar Level Square & Race/Class Only Subline
         local nasGuile = {
@@ -5931,18 +5950,19 @@ function ForeverAlts:RunSelfTest()
             and metrics.smallestBagSize == 6 and metrics.smallestBagOwner == "NoBankAlt",
             "Bags: GetRosterBagMetrics aggregates carried total, scanned banks, and smallest bag owner")
 
-        -- 44e. Sidebar placement between Mail Routing (7) and Settings (8)
+        -- 44e. Sidebar placement: Mail Routing (7) -> Bags & Bank (10) -> Potions (11) -> Settings (8)
         local mFrame = self:CreateMainFrame()
-        local idxMail, idxBags, idxSettings = nil, nil, nil
+        local idxMail, idxBags, idxPotions, idxSettings = nil, nil, nil, nil
         for i, btn in ipairs(mFrame.sidebarNavButtons or {}) do
             if btn.tabId == 7 then idxMail = i
             elseif btn.tabId == 10 then idxBags = i
+            elseif btn.tabId == 11 then idxPotions = i
             elseif btn.tabId == 8 then idxSettings = i
             end
         end
-        Assert(idxMail ~= nil and idxBags ~= nil and idxSettings ~= nil
-            and idxBags == idxMail + 1 and idxSettings == idxBags + 1,
-            "Bags: 'Bags & Bank' (Tab 10) sits directly after Mail Routing (7) and above Settings (8)")
+        Assert(idxMail ~= nil and idxBags ~= nil and idxPotions ~= nil and idxSettings ~= nil
+            and idxBags == idxMail + 1 and idxPotions == idxBags + 1 and idxSettings == idxPotions + 1,
+            "Bags: 'Bags & Bank' (Tab 10) sits after Mail Routing (7), followed by Potions (11) and Settings (8)")
 
         -- 44f. Tab 10 Switching, Bank Mode Switcher, Filters, Sort & Inspector
         self:SwitchTab(10)
@@ -6971,6 +6991,1241 @@ function ForeverAlts:RunSelfTest()
         ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
     end
 
+    do -- 24. Potion Routing Engine & Tab 11 Tests (Potions only, no flasks)
+        local prevDB = ForeverAltsDB
+        local prevPrimary = self.curPlayerPrimary
+        local prevName = self.curPlayerName
+        local prevFull = self.curPlayerFullName
+        local prevKey = self.curPlayerKey
+        local prevGetNumSlots = self.GetNumContainerSlots
+        local prevGetItemData = self.GetContainerItemData
+        local prevGetItemInfo = self.GetItemInfo
+        local prevUnitFaction = UnitFactionGroup
+        local prevGetSendMail = GetSendMailItem
+        local prevClickSendMail = ClickSendMailItemButton
+        local prevClearSendMail = ClearSendMail
+        local prevPickup = PickupContainerItem
+        local prevCPickup = C_Container and C_Container.PickupContainerItem
+        local prevCSplit = C_Container and C_Container.SplitContainerItem
+        local prevSplit = rawget(_G, "SplitContainerItem")
+        local prevGetCInfo = C_Container and C_Container.GetContainerItemInfo
+        local prevCGetNumFree = C_Container and C_Container.GetContainerNumFreeSlots
+        local prevGetNumFree = rawget(_G, "GetContainerNumFreeSlots")
+        local prevCursorHas = CursorHasItem
+        local prevGetInboxNum = GetInboxNumItems
+        local prevGetInboxHdr = GetInboxHeaderInfo
+
+        -- 24a. Catalog validation (8 families, 20 potions, zero flasks/elixirs)
+        local fams = self.POTION_FAMILIES or {}
+        Assert(#fams == 8, "Potions: Catalog has exactly 8 potion families")
+        local totalRanks = 0
+        local noFlaskOrElixir = true
+        for _, fam in ipairs(fams) do
+            local prevReq = 0
+            for _, r in ipairs(fam.ranks) do
+                totalRanks = totalRanks + 1
+                if r.name:lower():find("flask", 1, true) or r.name:lower():find("elixir", 1, true) then
+                    noFlaskOrElixir = false
+                end
+                Assert(r.itemID and r.itemID > 0, "Potions: Rank has valid itemID: " .. tostring(r.name))
+                Assert(r.icon and r.icon ~= "", "Potions: Rank has icon texture: " .. tostring(r.name))
+                Assert(r.req >= prevReq, "Potions: Monotonic level req for " .. tostring(r.name))
+                prevReq = r.req
+            end
+        end
+        Assert(totalRanks == 20, "Potions: Catalog contains exactly 20 potion items (got " .. tostring(totalRanks) .. ")")
+        Assert(noFlaskOrElixir == true, "Potions: Strictly excludes flasks and elixirs")
+        Assert(self:IsTrackedPotion(13446) == true and self:IsTrackedPotion(13444) == true, "Potions: IsTrackedPotion recognizes Major Heal/Mana")
+        Assert(self:IsTrackedPotion(13510) == false, "Potions: IsTrackedPotion rejects Flask of the Titans (13510)")
+
+        -- 24b. Class-optimized defaults & Bank Alt defaults
+        ForeverAltsDB = {
+            settings = { activeTab = 1, showMailAutoFillButton = true, autoFillMailOnSend = false },
+            potions = { enabled = true, bankAltKey = "Nasbank", targets = {}, log = {} },
+            characters = {
+                ["Nashew"] = {
+                    key = "Nashew", fullName = "Nashew", name = "Nashew", faction = "Alliance",
+                    class = "Paladin", classFile = "PALADIN", level = 60, ruleset = "NORMAL",
+                    inventory = {
+                        [118]   = { bag = 5 },   -- Minor Healing (outgrown by Lv 60, usable by Lv 10)
+                        [13446] = { bag = 20 },  -- Major Healing (target 10 -> surplus 10)
+                        [13444] = { bag = 10 },  -- Major Mana (target 10 -> EXACT reserve, 0 surplus!)
+                        [5634]  = { bag = 3 },   -- Free Action (target 10 -> BELOW reserve, locked!)
+                        [2459]  = { bag = 12 },  -- Swiftness (target 10 -> surplus 2)
+                    },
+                },
+                ["Nasguile"] = {
+                    key = "Nasguile", fullName = "Nasguile", name = "Nasguile", faction = "Alliance",
+                    class = "Rogue", classFile = "ROGUE", level = 58, ruleset = "NORMAL",
+                    inventory = { [13446] = { bag = 2 } },
+                },
+                ["Nasledger"] = {
+                    key = "Nasledger", fullName = "Nasledger", name = "Nasledger", faction = "Alliance",
+                    class = "Mage", classFile = "MAGE", level = 56, ruleset = "NORMAL",
+                    inventory = { [13446] = { bag = 0 } },
+                },
+                ["Nascrag"] = {
+                    key = "Nascrag", fullName = "Nascrag", name = "Nascrag", faction = "Alliance",
+                    class = "Shaman", classFile = "SHAMAN", level = 10, ruleset = "NORMAL",
+                    inventory = { [118] = { bag = 2 } },
+                },
+                ["Nasbank"] = {
+                    key = "Nasbank", fullName = "Nasbank", name = "Nasbank", faction = "Alliance",
+                    class = "Warrior", classFile = "WARRIOR", level = 1, tier = "BANK", ruleset = "NORMAL",
+                    inventory = {},
+                },
+                ["HordeAlt"] = {
+                    key = "HordeAlt", fullName = "HordeAlt", name = "HordeAlt", faction = "Horde",
+                    class = "Warrior", classFile = "WARRIOR", level = 60, ruleset = "NORMAL",
+                    inventory = {},
+                },
+                ["SelfFoundAlt"] = {
+                    key = "SelfFoundAlt", fullName = "SelfFoundAlt", name = "SelfFoundAlt", faction = "Alliance",
+                    class = "Mage", classFile = "MAGE", level = 60, ruleset = "NORMAL", isSelfFound = true,
+                    inventory = {},
+                },
+            },
+        }
+        CLIAltsDB = ForeverAltsDB
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+        UnitFactionGroup = function() return "Alliance", "Alliance" end
+
+        Assert(self:GetPotionTarget(ForeverAltsDB.characters["Nasguile"], "mana") == 0, "Potions: Rogue defaults to 0 Mana potions")
+        Assert(self:GetPotionTarget(ForeverAltsDB.characters["Nasguile"], "rage") == 0, "Potions: Rogue defaults to 0 Rage potions")
+        Assert(self:GetPotionTarget(ForeverAltsDB.characters["Nasledger"], "mana") == 10, "Potions: Mage defaults to 10 Mana potions")
+        Assert(self:GetPotionTarget(ForeverAltsDB.characters["Nasbank"], "healing") == 0, "Potions: Bank Alt defaults to 0 Healing potions")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "rage") == 10, "Potions: Warrior defaults to 10 Rage potions")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "mana") == 0, "Potions: Warrior defaults to 0 Mana potions")
+
+        -- 24c. Rules 1, 2, 3 on mixed-level roster
+        local dist = self:ComputePotionDistribution()
+        Assert(dist.senderTopStats["healing"].surplus == 15 and dist.senderTopStats["healing"].locked == false,
+            "Potions Rule 1: Healing 20 Major + 5 Minor with target 10 leaves 15 total surplus (10 Major + 5 Minor)")
+        Assert(dist.senderTopStats["healing"].reservedByRank[1] == 0 and dist.senderTopStats["healing"].reservedByRank[6] == 10,
+            "Potions Rule 1 (Step-Down): Lv 60 keeps 10 Major Healing and 0 Minor Healing")
+        Assert(dist.senderTopStats["mana"].surplus == 0 and dist.senderTopStats["mana"].locked == true,
+            "Potions Rule 1: Mana 10/10 is locked at exact reserve (0 surplus)")
+        Assert(dist.senderTopStats["fap"].surplus == 0 and dist.senderTopStats["fap"].locked == true,
+            "Potions Rule 1: FAP 3/10 is locked below reserve (0 surplus)")
+        Assert(dist.cellPlan["Nashew:fap"].status == "sender-low",
+            "Potions Rule 1: Sender FAP cell marked sender-low")
+        Assert(dist.cellPlan["Nashew:mana"].status == "sender-exact",
+            "Potions Rule 1: Sender Mana cell marked sender-exact")
+        Assert(dist.cellPlan["Nasguile:fap"].status == "locked" and dist.cellPlan["Nasguile:fap"].queued == 0,
+            "Potions Rule 1: Rogue FAP is locked when sender below reserve")
+        Assert(dist.cellPlan["Nasledger:mana"].queued == 0,
+            "Potions Rule 1: Mage Mana is NOT auto-sent when sender at exact reserve")
+
+        -- Sender-independent priority: lowest stock/target ratio first (Nasledger 0/10 < Nasguile 2/10)
+        Assert(dist.cellPlan["Nasledger:healing"].queued == 10,
+            "Potions Priority: Lv 56 Mage (0/10) receives full 10 Major Healing before Lv 58 Rogue (2/10)")
+        Assert(dist.cellPlan["Nasguile:healing"].queued == 0 and dist.cellPlan["Nasguile:healing"].remainingDeficit == 8,
+            "Potions Priority: Lv 58 Rogue (2/10) waits after lower-ratio alt takes the 10 surplus")
+
+        -- Rule 2: Minor Healing (5 in sender bags) goes to Lv 10 Shaman (target 10, bags 2 -> takes all 5)
+        Assert(dist.cellPlan["Nascrag:healing"].queued == 5,
+            "Potions Rule 2: Minor Healing routes to lowest eligible alt (Lv 10 Shaman)")
+        Assert(#dist.bankSaleItems == 0,
+            "Potions Rule 2: Zero Minor Healing sent to Bank Alt while Lv 10 Shaman still needs them")
+
+        -- Isolation: Horde & Self-Found excluded
+        Assert(dist.cellPlan["HordeAlt:healing"] == nil, "Potions Isolation: Cross-faction HordeAlt excluded")
+        Assert(dist.cellPlan["SelfFoundAlt:healing"] == nil, "Potions Isolation: SelfFoundAlt excluded")
+
+        -- 24d. Rule 2 Bank Alt Sale Liquidation when ALL alts outgrow lower rank
+        ForeverAltsDB.characters["Nascrag"].level = 55
+        local distMax = self:ComputePotionDistribution()
+        Assert(#distMax.bankSaleItems == 1 and distMax.bankSaleItems[1].itemID == 118 and distMax.bankSaleItems[1].qty == 5,
+            "Potions Rule 2: Outgrown Minor Healing (5) liquidates to Bank Alt when all alts are Lv 55+")
+        Assert(distMax.bankSaleItems[1].reason == "Outgrown by all alts",
+            "Potions Rule 2: Bank sale reason accurately says Outgrown by all alts")
+        ForeverAltsDB.characters["Nascrag"].level = 10
+
+        -- 24e. Bags + Sent tracking & Inbox Reconciliation
+        ForeverAltsDB.characters["Nasguile"].pendingPotionsInTransit = {
+            [13446] = { count = 5, sentAt = time() },
+        }
+        local distTransit = self:ComputePotionDistribution()
+        Assert(distTransit.cellPlan["Nasguile:healing"].sentUsable == 5 and distTransit.cellPlan["Nasguile:healing"].remainingDeficit == 3,
+            "Potions Tracking: 5 in transit reduces Rogue Major Healing remaining deficit from 8 to 3")
+        -- Clear via ScanMailInbox with 0 mail on Nasguile
+        self.curPlayerPrimary = "Nasguile"
+        self.curPlayerName = "Nasguile"
+        self.curPlayerFullName = "Nasguile"
+        self.curPlayerKey = "Nasguile"
+        GetInboxNumItems = function() return 0 end
+        GetInboxHeaderInfo = function() return nil end
+        self:ScanMailInbox()
+        Assert(ForeverAltsDB.characters["Nasguile"].pendingPotionsInTransit == nil,
+            "Potions Tracking: ScanMailInbox(0) clears pendingPotionsInTransit")
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+
+        -- 24f. GetMaterialDestination yields tracked potions to Potion Router
+        ForeverAltsDB.settings.autoMailConsumables = true
+        self.GetItemInfo = function(_, id)
+            if id == 13446 then
+                return "Major Healing Potion", "item:13446", 1, 55, 45, "Consumable", "Potion", 5, "", "", 500, 0, 1, 0
+            end
+            return nil
+        end
+        Assert(self:GetMaterialDestination(13446, nil, 0, 1, 1) == nil,
+            "Potions Integration: GetMaterialDestination yields tracked potion even with autoMailConsumables=true")
+        ForeverAltsDB.settings.autoMailConsumables = false
+
+        -- 24g. FillSendMailPotions TRUE two-step WoW bag split (never attaches direct split cursor!)
+        local mockBags = {
+            [0] = {
+                [1] = { itemID = 13446, count = 20 }, -- Single stack of 20; reserve 10, Nasguile needs 8 -> MUST split 8 to empty slot!
+                [2] = { itemID = 2459, count = 12 },  -- Reserve 10, surplus 2 -> MUST split 2 to empty slot!
+                -- slots 3 and 4 start empty
+            },
+        }
+        local function mockFreeSlots(bag)
+            local total = (self.GetNumContainerSlots and self:GetNumContainerSlots(bag)) or 0
+            local free = 0
+            local tbl = mockBags[bag] or {}
+            for s = 1, total do
+                if not tbl[s] then free = free + 1 end
+            end
+            return free, 0
+        end
+        self.GetNumContainerSlots = function(_, bag) return bag == 0 and 4 or 0 end
+        _G["GetContainerNumFreeSlots"] = mockFreeSlots
+        self.GetContainerItemData = function(_, bag, slot)
+            if mockBags[bag] and mockBags[bag][slot] then
+                return mockBags[bag][slot].itemID, mockBags[bag][slot].count, "item:" .. mockBags[bag][slot].itemID
+            end
+            return nil
+        end
+        local splitCalls = {}
+        local splitDropCalls = {}
+        local pickCalls = {}
+        local sendSlots = {}
+        local cursorPayload = nil
+        local mockSplit = function(bag, slot, qty)
+            local src = mockBags[bag] and mockBags[bag][slot]
+            if not src then return end
+            table.insert(splitCalls, { bag = bag, slot = slot, qty = qty })
+            cursorPayload = { srcBag = bag, srcSlot = slot, itemID = src.itemID, count = qty, isSplit = true }
+        end
+        local mockPickup = function(bag, slot)
+            mockBags[bag] = mockBags[bag] or {}
+            if cursorPayload and cursorPayload.isSplit then
+                -- Dropping split portion into an empty bag slot (real WoW two-step split)
+                if not mockBags[bag][slot] then
+                    local src = mockBags[cursorPayload.srcBag] and mockBags[cursorPayload.srcBag][cursorPayload.srcSlot]
+                    if src and src.count > cursorPayload.count then
+                        src.count = src.count - cursorPayload.count
+                        mockBags[bag][slot] = { itemID = cursorPayload.itemID, count = cursorPayload.count }
+                        table.insert(splitDropCalls, { bag = bag, slot = slot, itemID = cursorPayload.itemID, count = cursorPayload.count })
+                        cursorPayload = nil
+                    end
+                end
+            elseif not cursorPayload and mockBags[bag][slot] then
+                table.insert(pickCalls, { bag = bag, slot = slot, count = mockBags[bag][slot].count })
+                cursorPayload = { srcBag = bag, srcSlot = slot, itemID = mockBags[bag][slot].itemID, count = mockBags[bag][slot].count, isSplit = false }
+            end
+        end
+        PickupContainerItem = mockPickup
+        _G["SplitContainerItem"] = mockSplit
+        if C_Container then
+            C_Container.PickupContainerItem = mockPickup
+            C_Container.SplitContainerItem = mockSplit
+            C_Container.GetContainerNumFreeSlots = mockFreeSlots
+            C_Container.GetContainerItemInfo = function(bag, slot)
+                if mockBags[bag] and mockBags[bag][slot] then
+                    return { itemID = mockBags[bag][slot].itemID, stackCount = mockBags[bag][slot].count, isLocked = false }
+                end
+                return nil
+            end
+        end
+        CursorHasItem = function() return cursorPayload ~= nil end
+        GetSendMailItem = function(idx)
+            local s = sendSlots[idx]
+            if not s then return nil end
+            return "Potion", s.itemID, nil, s.count, 1
+        end
+        ClickSendMailItemButton = function(idx, clearItem)
+            if clearItem then
+                sendSlots[idx] = nil
+                return
+            end
+            if cursorPayload then
+                -- Enforce real WoW mail quirk: attaching a direct split cursor attaches the ENTIRE source stack!
+                local attachCount = cursorPayload.count
+                if cursorPayload.isSplit then
+                    local src = mockBags[cursorPayload.srcBag] and mockBags[cursorPayload.srcBag][cursorPayload.srcSlot]
+                    if src then attachCount = src.count end
+                end
+                sendSlots[idx] = { itemID = cursorPayload.itemID, count = attachCount }
+                cursorPayload = nil
+            end
+        end
+        ClearSendMail = function() sendSlots = {} end
+        SendMailFrame:Show()
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        self.activePotionAutoFillRecipient = nil
+        self.activePotionMailDraft = nil
+        self.pendingSendPotionDraft = nil
+        self._potionSplitPending = nil
+
+        -- Temporarily mark Nasledger stocked so Nasguile (2/10) is next under ratio priority
+        local prevNasledgerHealInv = ForeverAltsDB.characters["Nasledger"].inventory[13446]
+        ForeverAltsDB.characters["Nasledger"].inventory[13446] = { bag = 10 }
+        local okFill, whoFill, qtyFill, stackFill = self:FillSendMailPotions("Nasguile", false, false)
+        Assert(okFill == true and whoFill == "Nasguile" and qtyFill == 10 and stackFill == 2,
+            "Potions AutoFill: Attaches exact 10 potions (8 Major Heal + 2 Swiftness) across 2 split stacks for Nasguile")
+        Assert(#splitCalls == 2 and #splitDropCalls == 2 and #pickCalls == 2,
+            "Potions AutoFill: Splits into empty bag slots first, then attaches whole stacks (never direct split cursor)")
+        local splitBySlot = {}
+        for _, sc in ipairs(splitCalls) do splitBySlot[sc.slot] = sc.qty end
+        Assert(splitBySlot[1] == 8 and splitBySlot[2] == 2
+            and mockBags[0][1].count == 12 and mockBags[0][2].count == 10,
+            "Potions AutoFill: Exact split quantities (8 of 20 Heal -> 12 left, 2 of 12 Swiftness -> 10 left)")
+
+        -- Capture + Confirm sent draft records in transit & logs
+        local okCap = self:CaptureOutgoingPotionMailDraft("Nasguile")
+        Assert(okCap == true, "Potions Tracking: CaptureOutgoingPotionMailDraft captures attached potions")
+        local okConf = self:ConfirmSentPotionMail("Nasguile")
+        Assert(okConf == true and self:GetCharPotionSentCount(ForeverAltsDB.characters["Nasguile"], 13446) == 8,
+            "Potions Tracking: ConfirmSentPotionMail records 8 Major Healing in transit")
+        Assert(#ForeverAltsDB.potions.log >= 1, "Potions Tracking: ConfirmSentPotionMail appends to mail tracking log")
+        ForeverAltsDB.characters["Nasledger"].inventory[13446] = prevNasledgerHealInv
+
+        -- 24h. UI & Theme Smoke Tests (Tab 11 + Mailbox Potions Button)
+        local okSet, clamped = self:SetPotionTarget("Nasledger", "healing", 99)
+        Assert(okSet == true and clamped == 60, "Potions UI: SetPotionTarget clamps max to 60")
+        self:OptimizePotionsByClass()
+        Assert(self:GetPotionTarget("Nasledger", "healing") == 10, "Potions UI: OptimizePotionsByClass restores uniform default (10)")
+
+        self:SwitchTab(11)
+        local okCreate, pp = pcall(function() return self:CreatePotionsPanel() end)
+        Assert(okCreate == true and pp ~= nil, "Potions UI: CreatePotionsPanel succeeds without error")
+        local okRender = pcall(function() self:RenderPotionsPanel() end)
+        Assert(okRender == true, "Potions UI: RenderPotionsPanel succeeds without error")
+        local badges = self:GetSidebarBadgeCounts()
+        Assert(type(badges.potions) == "number" and badges.potions > 0, "Potions UI: Sidebar badge reflects queued potion count")
+        local okTheme = pcall(function() self:ApplyTheme() end)
+        Assert(okTheme == true, "Potions UI: ApplyTheme succeeds with Tab 11 visible")
+
+        -- 24i. Unified sender reserve, cross-class balancing & visible [-] [+] steppers
+        Assert(pp.senderBanner ~= nil, "Potions UI: Compact active sender banner exists")
+        local firstRowCell = pp.rows and pp.rows[1] and pp.rows[1].cells and pp.rows[1].cells[1]
+        Assert(firstRowCell ~= nil and firstRowCell.btnMinus ~= nil and firstRowCell.btnPlus ~= nil and firstRowCell.btnTarget ~= nil,
+            "Potions UI: Visible [-], [+], and target pill steppers exist on cells")
+        if firstRowCell and firstRowCell.btnPlus and firstRowCell.btnMinus then
+            local altK, famK = firstRowCell.altKey, firstRowCell.famId
+            local startT = self:GetPotionTarget(altK, famK)
+            firstRowCell.btnPlus:GetScript("OnClick")(firstRowCell.btnPlus)
+            Assert(self:GetPotionTarget(altK, famK) == startT + 1,
+                "Potions UI: Clicking [+] increases target by +1")
+            firstRowCell.btnMinus:GetScript("OnClick")(firstRowCell.btnMinus)
+            Assert(self:GetPotionTarget(altK, famK) == startT,
+                "Potions UI: Clicking [-] decreases target by -1")
+        end
+
+        -- Unified sender reserve: lowering sender's own target immediately unlocks surplus
+        local prevFapT = self:GetPotionTarget("Nashew", "fap")
+        self:SetPotionTarget("Nashew", "fap", 2)
+        local distUnified = self:ComputePotionDistribution()
+        Assert(distUnified.senderTopStats["fap"].reserve == 2 and distUnified.senderTopStats["fap"].surplus == 1,
+            "Potions Unified: Lowering sender FAP target (10->2) with 3 in bags immediately unlocks 1 surplus")
+        self:SetPotionTarget("Nashew", "fap", prevFapT)
+
+        -- 24j. Usable-Only Step-Down Sender Reserve:
+        -- Lv 20 Paladin has OUTGROWN Minor Mana (outgrown=18), so it does NOT count toward reserve
+        ForeverAltsDB.characters["Pal20"] = {
+            key = "Pal20", fullName = "Pal20", name = "Pal20", faction = "Alliance",
+            class = "Paladin", classFile = "PALADIN", level = 20, ruleset = "NORMAL",
+            inventory = { [2455] = { bag = 11 } }, -- 11 Minor Mana (outgrown at 18), 0 Lesser Mana
+        }
+        ForeverAltsDB.characters["Nascrag"].inventory = {}
+        self.curPlayerPrimary = "Pal20"
+        self.curPlayerName = "Pal20"
+        self.curPlayerFullName = "Pal20"
+        self.curPlayerKey = "Pal20"
+        local distPal20 = self:ComputePotionDistribution()
+        Assert(distPal20.senderTopStats["mana"].bags == 0
+            and distPal20.senderTopStats["mana"].reservedByRank[1] == 0
+            and distPal20.senderTopStats["mana"].surplusByRank[1] == 11,
+            "Potions Usable-Only: Lv 20 Paladin does NOT reserve outgrown Minor Mana (all 11 are surplus)")
+
+        -- Lv 16 Paladin can still use Minor Mana (req=5, outgrown=18) -> step-down reserve protects 10 of 11
+        ForeverAltsDB.characters["Pal20"].level = 16
+        local distPal16 = self:ComputePotionDistribution()
+        Assert(distPal16.senderTopStats["mana"].bags == 11 and distPal16.senderTopStats["mana"].reservedByRank[1] == 10,
+            "Potions StepDown: Lv 16 Paladin keeps 10 of 11 usable Minor Mana when lacking Lesser Mana")
+        Assert(distPal16.cellPlan["Nascrag:mana"].queued == 1,
+            "Potions StepDown: Lv 16 Paladin sends ONLY 1 Minor Mana (not all 11) to Lv 10 Shaman")
+        Assert(distPal16.cellPlan["Pal20:mana"].status == "sender-surplus" and distPal16.cellPlan["Pal20:mana"].bagsTop == 11,
+            "Potions StepDown: Sender cell shows 11 usable bags and sender-surplus")
+
+        -- Below reserve (9 Minor Mana, 0 Lesser Mana) -> locked, sends 0
+        ForeverAltsDB.characters["Pal20"].inventory = { [2455] = { bag = 9 } }
+        local distPalLow = self:ComputePotionDistribution()
+        Assert(distPalLow.senderTopStats["mana"].locked == true and distPalLow.cellPlan["Nascrag:mana"].queued == 0,
+            "Potions StepDown: Lv 16 Paladin with 9 Minor Mana locks and sends 0 to Shaman")
+
+        -- Mixed ranks (6 Lesser Mana + 11 Minor Mana) -> keeps 6 Lesser + 4 Minor = 10, sends 7 Minor
+        ForeverAltsDB.characters["Pal20"].inventory = { [3385] = { bag = 6 }, [2455] = { bag = 11 } }
+        local distPalMix = self:ComputePotionDistribution()
+        Assert(distPalMix.senderTopStats["mana"].reservedByRank[2] == 6
+            and distPalMix.senderTopStats["mana"].reservedByRank[1] == 4
+            and distPalMix.cellPlan["Nascrag:mana"].queued == 7,
+            "Potions StepDown: Lv 16 Paladin with 6 Lesser + 11 Minor keeps 6+4=10 and sends 7 Minor")
+
+        ForeverAltsDB.characters["Pal20"] = nil
+        ForeverAltsDB.characters["Nascrag"].inventory = { [118] = { bag = 2 } }
+
+        -- Cross-class balancing from any alt (Rogue carrying dropped Mana potions)
+        ForeverAltsDB.characters["Nasguile"].inventory[13444] = { bag = 6 } -- Major Mana drop
+        ForeverAltsDB.characters["Nasguile"].inventory[2455] = { bag = 4 }  -- Minor Mana drop (outgrown by all Lv 56+ mana alts)
+        ForeverAltsDB.characters["Nasguile"].inventory[13446] = { bag = 10 } -- Meets Rogue's own Healing target (10)
+        ForeverAltsDB.characters["Nascrag"].level = 55
+        self.curPlayerPrimary = "Nasguile"
+        self.curPlayerName = "Nasguile"
+        self.curPlayerFullName = "Nasguile"
+        self.curPlayerKey = "Nasguile"
+        local distRogue = self:ComputePotionDistribution()
+        Assert(distRogue.senderTopStats["healing"].locked == true and distRogue.senderTopStats["healing"].surplus == 0,
+            "Potions CrossClass: Rogue sender keeps own Healing target (10) as keep-reserve")
+        Assert(distRogue.cellPlan["Nasledger:mana"].queued == 6,
+            "Potions CrossClass: Rogue with Mana target 0 routes all 6 dropped Major Mana to Mage")
+        local minorManaToBank = 0
+        for _, bs in ipairs(distRogue.bankSaleItems) do
+            if bs.itemID == 2455 then minorManaToBank = minorManaToBank + bs.qty end
+        end
+        Assert(minorManaToBank == 4,
+            "Potions CrossClass: Rogue routes 4 outgrown Minor Mana drops to Bank Alt for sale")
+
+        -- Low-level non-mana alt drop liquidation (Lv 10 Warrior with Mana target 0 carrying Minor Mana)
+        ForeverAltsDB.characters["LowWar"] = {
+            key = "LowWar", fullName = "LowWar", name = "LowWar", faction = "Alliance",
+            class = "Warrior", classFile = "WARRIOR", level = 10, ruleset = "NORMAL",
+            inventory = { [2455] = { bag = 3 } },
+        }
+        ForeverAltsDB.characters["Nashew"].level = 60
+        ForeverAltsDB.characters["Nasguile"].level = 58
+        ForeverAltsDB.characters["Nasledger"].level = 56
+        self.curPlayerPrimary = "LowWar"
+        self.curPlayerName = "LowWar"
+        self.curPlayerFullName = "LowWar"
+        self.curPlayerKey = "LowWar"
+        local distLowWar = self:ComputePotionDistribution()
+        local lowWarBankMana = 0
+        for _, bs in ipairs(distLowWar.bankSaleItems) do
+            if bs.itemID == 2455 then lowWarBankMana = lowWarBankMana + bs.qty end
+        end
+        Assert(lowWarBankMana == 3,
+            "Potions CrossClass: Low-level Warrior (target 0) liquidates 3 Minor Mana to Bank Alt when all mana alts are Lv 55+")
+
+        ForeverAltsDB.characters["LowWar"] = nil
+        ForeverAltsDB.characters["Nascrag"].level = 10
+        ForeverAltsDB.characters["Nasguile"].inventory[13444] = nil
+        ForeverAltsDB.characters["Nasguile"].inventory[2455] = nil
+        ForeverAltsDB.characters["Nasguile"].inventory[13446] = { bag = 2 }
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+
+        if self.InitMailAutoFillButton then
+            self:InitMailAutoFillButton()
+            self:UpdateMailAutoFillButton()
+            Assert(self.mailPotionsButton ~= nil and self.mailPotionsButton:IsShown() == true,
+                "Potions UI: Mailbox [ BUFFS (N) ] button shown when packages queued")
+        end
+
+        -- 24k. Multi-Category Consumables (Elixirs, Flasks, Scrolls, Buff Food, Weapon Imbues)
+        local cats = self.CONSUMABLE_CATEGORIES or {}
+        Assert(#cats == 6, "Consumables: 6 categories registered (Potions, Elixirs, Flasks, Scrolls, Buff Food, Weapon Imbues)")
+        local expectedCounts = { potions = 8, elixirs = 8, flasks = 5, scrolls = 6, food = 6, imbues = 4 }
+        local seenIDs = {}
+        for _, cat in ipairs(cats) do
+            Assert(#cat.families == expectedCounts[cat.id],
+                "Consumables: Category " .. cat.id .. " has expected family count")
+            for _, fam in ipairs(cat.families) do
+                local prevReq = 0
+                for _, r in ipairs(fam.ranks) do
+                    Assert(r.itemID and r.itemID > 0 and not seenIDs[r.itemID],
+                        "Consumables: Unique valid itemID for " .. tostring(r.name))
+                    seenIDs[r.itemID] = true
+                    Assert(r.icon and r.icon ~= "", "Consumables: Valid icon for " .. tostring(r.name))
+                    Assert(r.req >= prevReq, "Consumables: Monotonic req level for " .. tostring(r.name))
+                    prevReq = r.req
+                end
+            end
+        end
+        Assert(self:IsTrackedConsumable(13510) == true and self:IsTrackedPotion(13510) == false,
+            "Consumables: Flask of the Titans is tracked consumable but NOT potion")
+        Assert(self:IsTrackedConsumable(2862) == true and self:IsTrackedConsumable(20749) == true,
+            "Consumables: Sharpening Stones and Wizard Oils tracked")
+        Assert(self:IsTrackedConsumable(20452) == true and self:IsTrackedConsumable(10309) == true,
+            "Consumables: Buff Food and Stat Scrolls tracked")
+        Assert(self:IsTrackedConsumable(159) == false, "Consumables: Plain Refreshing Spring Water (159) NOT tracked")
+
+        -- Category-smart defaults
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "elix_agi") == 5, "Consumables: Elixir default is 5 for Warrior")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "elix_arcane") == 0, "Consumables: Arcane Elixir is 0 for Warrior")
+        Assert(self:GetPotionDefaultTarget({ classFile = "MAGE", level = 60 }, "flask_power") == 2, "Consumables: Flask default is 2 for Mage")
+        Assert(self:GetPotionDefaultTarget({ classFile = "MAGE", level = 60 }, "flask_titans") == 0, "Consumables: Flask of the Titans is 0 for Mage")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "scroll_int") == 0, "Consumables: Scroll Int is 0 for Warrior")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "scroll_str") == 10, "Consumables: Scroll Str is 10 for Warrior")
+        Assert(self:GetPotionDefaultTarget({ classFile = "PALADIN", level = 60 }, "food_stam") == 10, "Consumables: Buff Food default is 10")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "imbue_sharp") == 5, "Consumables: Sharpening Stone default is 5 for Warrior")
+        Assert(self:GetPotionDefaultTarget({ classFile = "MAGE", level = 60 }, "imbue_sharp") == 0, "Consumables: Sharpening Stone is 0 for Mage")
+        Assert(self:GetPotionDefaultTarget({ classFile = "MAGE", level = 60 }, "imbue_wizo") == 5, "Consumables: Wizard Oil default is 5 for Mage")
+        Assert(self:GetPotionDefaultTarget({ classFile = "WARRIOR", level = 60 }, "imbue_wizo") == 0, "Consumables: Wizard Oil is 0 for Warrior")
+
+        -- Usable-only step-down reserve on Weapon Imbues (Rough Sharpening Stone)
+        ForeverAltsDB.characters["Pal20"] = {
+            key = "Pal20", fullName = "Pal20", name = "Pal20", faction = "Alliance",
+            class = "Paladin", classFile = "PALADIN", level = 10, ruleset = "NORMAL",
+            inventory = { [2862] = { bag = 6 } }, -- 6 usable Rough Sharpening Stones, target 5 -> keep 5, send 1
+        }
+        ForeverAltsDB.characters["Nascrag"].inventory = {}
+        self.curPlayerPrimary = "Pal20"
+        self.curPlayerName = "Pal20"
+        self.curPlayerFullName = "Pal20"
+        self.curPlayerKey = "Pal20"
+        local distImbue = self:ComputePotionDistribution()
+        Assert(distImbue.senderTopStats["imbue_sharp"].reservedByRank[1] == 5
+            and distImbue.cellPlan["Nascrag:imbue_sharp"].queued == 1,
+            "Consumables StepDown: Lv 10 Paladin keeps 5 of 6 usable Rough Sharpening Stones and sends 1")
+        ForeverAltsDB.characters["Pal20"].level = 20
+        local distImbueOutgrown = self:ComputePotionDistribution()
+        Assert(distImbueOutgrown.senderTopStats["imbue_sharp"].reservedByRank[1] == 0
+            and distImbueOutgrown.senderTopStats["imbue_sharp"].surplusByRank[1] == 6,
+            "Consumables Usable-Only: Lv 20 Paladin does NOT reserve outgrown Rough Sharpening Stones")
+        ForeverAltsDB.characters["Pal20"] = nil
+        ForeverAltsDB.characters["Nascrag"].inventory = { [118] = { bag = 2 } }
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+
+        -- Per-category OptimizePotionsByClass only clears that category
+        self:SetPotionTarget("Nasledger", "elix_int", 22)
+        self:SetPotionTarget("Nasledger", "healing", 22)
+        self:OptimizePotionsByClass(nil, "elixirs")
+        Assert(self:GetPotionTarget("Nasledger", "elix_int") == 5
+            and self:GetPotionTarget("Nasledger", "healing") == 22,
+            "Consumables: OptimizePotionsByClass(nil, 'elixirs') resets only Elixirs")
+        self:OptimizePotionsByClass()
+
+        -- UI sub-tab switching & dynamic column show/hide (8, 8, 5, 6, 6, 4)
+        for _, cat in ipairs(cats) do
+            self.consumablesSubTab = cat.id
+            local okSub = pcall(function() self:RenderPotionsPanel() end)
+            Assert(okSub == true, "Consumables UI: Sub-tab '" .. cat.id .. "' renders cleanly")
+            local visibleCols = 0
+            for i = 1, #(pp.colHeaders or {}) do
+                if pp.colHeaders[i]:IsShown() then visibleCols = visibleCols + 1 end
+            end
+            Assert(visibleCols == #cat.families,
+                string.format("Consumables UI: Sub-tab '%s' shows %d/%d columns", cat.id, visibleCols, #cat.families))
+        end
+        self.consumablesSubTab = "potions"
+        self:RenderPotionsPanel()
+
+        -- GetMaterialDestination yields Elixirs/Flasks/Scrolls/Food/Imbues to Consumables router
+        ForeverAltsDB.settings.autoMailConsumables = true
+        Assert(self:GetMaterialDestination(13510, nil, 0, 3, 1) == nil,
+            "Consumables Integration: GetMaterialDestination yields Flask of the Titans")
+        Assert(self:GetMaterialDestination(13452, nil, 0, 2, 1) == nil,
+            "Consumables Integration: GetMaterialDestination yields Elixir of the Mongoose")
+        Assert(self:GetMaterialDestination(18262, nil, 0, 8, 1) == nil,
+            "Consumables Integration: GetMaterialDestination yields Elemental Sharpening Stone")
+        ForeverAltsDB.settings.autoMailConsumables = false
+
+        -- 24l. Regression: Sequential sends & stale-cache live-bag reserve failsafe
+        -- (Lv 16 Paladin with 11 usable Minor Mana sends 6 to Shaman, MUST NOT send remaining 5 to Priest)
+        ForeverAltsDB.characters["Pal20"] = {
+            key = "Pal20", fullName = "Pal20", name = "Pal20", faction = "Alliance",
+            class = "Paladin", classFile = "PALADIN", level = 16, ruleset = "NORMAL",
+            inventory = { [2455] = { bag = 11 } },
+            inventoryContainers = { bags = { [0] = { [2455] = 11 } }, bank = { [6] = { [118] = 3 } } },
+        }
+        ForeverAltsDB.characters["Priest7"] = {
+            key = "Priest7", fullName = "Priest7", name = "Priest7", faction = "Alliance",
+            class = "Priest", classFile = "PRIEST", level = 7, ruleset = "NORMAL",
+            inventory = { [2455] = { bag = 5 } }, -- 5/10 (0.50 ratio) > Nascrag 4/10 (0.40 ratio), still needs 5
+        }
+        ForeverAltsDB.characters["Nascrag"].level = 6
+        ForeverAltsDB.characters["Nascrag"].inventory = { [2455] = { bag = 4 } } -- deficit 6
+        ForeverAltsDB.characters["Nascrag"].pendingPotionsInTransit = nil
+        -- Ensure no other alt competes for Minor Mana in this regression scenario
+        local prevNashewInv = ForeverAltsDB.characters["Nashew"].inventory
+        local prevNasguileInv = ForeverAltsDB.characters["Nasguile"].inventory
+        local prevNasledgerInv = ForeverAltsDB.characters["Nasledger"].inventory
+        ForeverAltsDB.characters["Nashew"].inventory = {}
+        ForeverAltsDB.characters["Nasguile"].inventory = {}
+        ForeverAltsDB.characters["Nasledger"].inventory = {}
+        self.curPlayerPrimary = "Pal20"
+        self.curPlayerName = "Pal20"
+        self.curPlayerFullName = "Pal20"
+        self.curPlayerKey = "Pal20"
+        self:SetPotionTarget("Pal20", "mana", 5)
+
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2455, count = 5 },
+                [2] = { itemID = 2455, count = 5 },
+                [3] = { itemID = 2455, count = 1 },
+            },
+        }
+        self.GetNumContainerSlots = function(_, bag) return bag == 0 and 3 or 0 end
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        pickCalls = {}
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        self.activePotionAutoFillRecipient = nil
+        self.activePotionMailDraft = nil
+        self.pendingSendPotionDraft = nil
+
+        local okS1, whoS1, qtyS1, stacksS1 = self:FillSendMailPotions(nil, false, false)
+        Assert(okS1 == true and whoS1 == "Nascrag" and qtyS1 == 6 and stacksS1 == 2,
+            "Potions Reserve Regression: First send attaches exact 6 Minor Mana (1+5) to Nascrag")
+        local okCapS1 = self:CaptureOutgoingPotionMailDraft("Nascrag")
+        local okConfS1 = self:ConfirmSentPotionMail("Nascrag")
+        Assert(okCapS1 == true and okConfS1 == true,
+            "Potions Reserve Regression: Capture + Confirm records first send")
+        Assert(ForeverAltsDB.characters["Pal20"].inventory[2455]
+            and ForeverAltsDB.characters["Pal20"].inventory[2455].bag == 5,
+            "Potions Reserve Regression: ConfirmSentPotionMail deducts 6 immediately (11 -> 5)")
+        Assert(ForeverAltsDB.characters["Pal20"].inventoryContainers.bags == nil
+            and ForeverAltsDB.characters["Pal20"].inventoryContainers.bank ~= nil,
+            "Potions Reserve Regression: ConfirmSentPotionMail invalidates cached bags while preserving bank")
+        local distAfterS1 = self:ComputePotionDistribution()
+        Assert(distAfterS1.totalPackages == 0,
+            "Potions Reserve Regression: After sending 6 of 11 (reserve 5), 0 packages remain queued")
+
+        -- Simulate stale cache (cached bag=11) when live bags only contain 5 left
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2455, count = 5 },
+            },
+        }
+        sendSlots = {}
+        cursorPayload = nil
+        pickCalls = {}
+        splitCalls = {}
+        ForeverAltsDB.characters["Pal20"].inventory = { [2455] = { bag = 11 } }
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okStale, errStale = self:FillSendMailPotions(nil, false, false)
+        Assert(okStale == false and errStale == "Protected by reserve" and #pickCalls == 0 and #splitCalls == 0,
+            "Potions Reserve Failsafe: Stale cache (11) with live bags (5) blocks second send and protects all 5")
+
+        -- Default target 10 with 11 Minor Mana ([5],[5],[1]) -> sends exact 1, deducts to 10, blocks second send
+        self:SetPotionTarget("Pal20", "mana", 10)
+        ForeverAltsDB.characters["Nascrag"].pendingPotionsInTransit = nil
+        ForeverAltsDB.characters["Nascrag"].inventory = { [2455] = { bag = 4 } }
+        ForeverAltsDB.characters["Pal20"].inventory = { [2455] = { bag = 11 } }
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2455, count = 5 },
+                [2] = { itemID = 2455, count = 5 },
+                [3] = { itemID = 2455, count = 1 },
+            },
+        }
+        sendSlots = {}
+        cursorPayload = nil
+        local okD1, whoD1, qtyD1 = self:FillSendMailPotions(nil, false, false)
+        Assert(okD1 == true and whoD1 == "Nascrag" and qtyD1 == 1,
+            "Potions Reserve Regression: Default target 10 with 11 Minor Mana sends exact 1")
+        self:CaptureOutgoingPotionMailDraft("Nascrag")
+        self:ConfirmSentPotionMail("Nascrag")
+        Assert(ForeverAltsDB.characters["Pal20"].inventory[2455].bag == 10
+            and self:ComputePotionDistribution().totalPackages == 0,
+            "Potions Reserve Regression: Deducts to 10 and blocks any second send")
+
+        -- Restore 24l roster fixtures
+        ForeverAltsDB.characters["Pal20"] = nil
+        ForeverAltsDB.characters["Priest7"] = nil
+        ForeverAltsDB.characters["Nascrag"].level = 10
+        ForeverAltsDB.characters["Nascrag"].inventory = { [118] = { bag = 2 } }
+        ForeverAltsDB.characters["Nascrag"].pendingPotionsInTransit = nil
+        ForeverAltsDB.characters["Nashew"].inventory = prevNashewInv
+        ForeverAltsDB.characters["Nasguile"].inventory = prevNasguileInv
+        ForeverAltsDB.characters["Nasledger"].inventory = prevNasledgerInv
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+
+        -- 24m. Exact User Bug Regression: 19x Elixir of Minor Fortitude in a single bag slot
+        -- Must split exact 5 into an empty normal bag slot (leaving 14) and NEVER attach all 19!
+        ForeverAltsDB.characters["Pal20"] = {
+            key = "Pal20", fullName = "Pal20", name = "Pal20", faction = "Alliance",
+            class = "Paladin", classFile = "PALADIN", level = 20, ruleset = "NORMAL",
+            inventory = { [2458] = { bag = 19 } },
+        }
+        ForeverAltsDB.characters["Nascana"] = {
+            key = "Nascana", fullName = "Nascana", name = "Nascana", faction = "Alliance",
+            class = "Mage", classFile = "MAGE", level = 9, ruleset = "NORMAL",
+            inventory = {},
+        }
+        ForeverAltsDB.characters["Nascrag"].level = 6
+        ForeverAltsDB.characters["Nascrag"].inventory = {}
+        ForeverAltsDB.characters["Nascrag"].pendingPotionsInTransit = nil
+        prevNashewInv = ForeverAltsDB.characters["Nashew"].inventory
+        prevNasguileInv = ForeverAltsDB.characters["Nasguile"].inventory
+        prevNasledgerInv = ForeverAltsDB.characters["Nasledger"].inventory
+        ForeverAltsDB.characters["Nashew"].inventory = {}
+        ForeverAltsDB.characters["Nasguile"].inventory = {}
+        ForeverAltsDB.characters["Nasledger"].inventory = {}
+        self.curPlayerPrimary = "Pal20"
+        self.curPlayerName = "Pal20"
+        self.curPlayerFullName = "Pal20"
+        self.curPlayerKey = "Pal20"
+
+        -- Case 1: 1 free normal bag slot -> splits 5 into slot 2, attaches EXACT 5 (not 19!)
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2458, count = 19 },
+            },
+        }
+        self.GetNumContainerSlots = function(_, bag) return bag == 0 and 2 or 0 end
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        splitDropCalls = {}
+        pickCalls = {}
+        self._potionSplitPending = nil
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okE1, whoE1, qtyE1, stacksE1 = self:FillSendMailPotions(nil, false, false)
+        Assert(okE1 == true and whoE1 == "Nascana" and qtyE1 == 5 and stacksE1 == 1,
+            "Elixir Split Regression: Splits and attaches exact 5 of 19 Elixir of Minor Fortitude to Nascana")
+        Assert(sendSlots[1] ~= nil and sendSlots[1].itemID == 2458 and sendSlots[1].count == 5,
+            "Elixir Split Regression: Mail slot 1 contains EXACT 5 elixirs (never all 19)")
+        Assert(mockBags[0][1] ~= nil and mockBags[0][1].count == 14 and #splitCalls == 1 and #splitDropCalls == 1,
+            "Elixir Split Regression: Source bag slot retains 14 elixirs after two-step split")
+
+        -- Case 2: 0 free normal bag slots (bags completely full) -> MUST refuse to attach oversized stack of 19!
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2458, count = 19 },
+            },
+        }
+        self.GetNumContainerSlots = function(_, bag) return bag == 0 and 1 or 0 end
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        splitDropCalls = {}
+        pickCalls = {}
+        self._potionSplitPending = nil
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okE2, errE2 = self:FillSendMailPotions(nil, false, false)
+        Assert(okE2 == false and errE2 == "No empty bag slot for split" and sendSlots[1] == nil,
+            "Elixir Split Safety: Full bags (0 free slots) skips oversized 19-stack instead of sending all 19")
+
+        -- 24n. Regression: Prevent smallest-first 5x single-item split cascade & minimize postage
+        -- Test 1: [6] stack with target 1 (need 5) + 6 empty slots -> EXACTLY 1 split, 1 mail slot of 5 (30c)
+        self.GetNumContainerSlots = function(_, bag) return bag == 0 and 7 or 0 end
+        self:SetPotionTarget("Pal20", "elix_fort", 1)
+        ForeverAltsDB.characters["Pal20"].inventory = { [2458] = { bag = 6 } }
+        ForeverAltsDB.characters["Nascana"].pendingPotionsInTransit = nil
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2458, count = 6 },
+            },
+        }
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        splitDropCalls = {}
+        pickCalls = {}
+        self._potionSplitPending = nil
+        self.activePotionAutoFillRecipient = nil
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okN1, whoN1, qtyN1, stacksN1 = self:FillSendMailPotions(nil, false, false)
+        Assert(okN1 == true and whoN1 == "Nascana" and qtyN1 == 5 and stacksN1 == 1
+            and #splitCalls == 1 and #splitDropCalls == 1
+            and sendSlots[1] ~= nil and sendSlots[1].count == 5
+            and mockBags[0][1] ~= nil and mockBags[0][1].count == 1,
+            "Elixir Cascade Regression: [6] needing 5 splits ONCE and sends 1 stack of 5 (not five 1s)")
+
+        -- Test 2: [1],[1],[10] with target 5 (need 5) -> splits 5 directly from [10], 1 mail slot (30c vs 90c)
+        self:SetPotionTarget("Pal20", "elix_fort", 5)
+        ForeverAltsDB.characters["Pal20"].inventory = { [2458] = { bag = 12 } }
+        ForeverAltsDB.characters["Nascana"].pendingPotionsInTransit = nil
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2458, count = 1 },
+                [2] = { itemID = 2458, count = 1 },
+                [3] = { itemID = 2458, count = 10 },
+            },
+        }
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        splitDropCalls = {}
+        pickCalls = {}
+        self._potionSplitPending = nil
+        self.activePotionAutoFillRecipient = nil
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okN2, whoN2, qtyN2, stacksN2 = self:FillSendMailPotions(nil, false, false)
+        Assert(okN2 == true and whoN2 == "Nascana" and qtyN2 == 5 and stacksN2 == 1
+            and #splitCalls == 1 and splitCalls[1].qty == 5
+            and sendSlots[1] ~= nil and sendSlots[1].count == 5,
+            "Elixir Postage Regression: [1],[1],[10] needing 5 splits 5 from [10] into 1 mail slot")
+
+        -- Test 3: [1],[1],[1],[1],[1],[5] with target 5 (need 5) -> picks [5] with 0 splits (30c vs 1s50c)
+        self:SetPotionTarget("Pal20", "elix_fort", 5)
+        ForeverAltsDB.characters["Pal20"].inventory = { [2458] = { bag = 10 } }
+        ForeverAltsDB.characters["Nascana"].pendingPotionsInTransit = nil
+        mockBags = {
+            [0] = {
+                [1] = { itemID = 2458, count = 1 },
+                [2] = { itemID = 2458, count = 1 },
+                [3] = { itemID = 2458, count = 1 },
+                [4] = { itemID = 2458, count = 1 },
+                [5] = { itemID = 2458, count = 1 },
+                [6] = { itemID = 2458, count = 5 },
+            },
+        }
+        sendSlots = {}
+        cursorPayload = nil
+        splitCalls = {}
+        splitDropCalls = {}
+        pickCalls = {}
+        self._potionSplitPending = nil
+        self.activePotionAutoFillRecipient = nil
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        local okN3, whoN3, qtyN3, stacksN3 = self:FillSendMailPotions(nil, false, false)
+        Assert(okN3 == true and whoN3 == "Nascana" and qtyN3 == 5 and stacksN3 == 1
+            and #splitCalls == 0
+            and sendSlots[1] ~= nil and sendSlots[1].count == 5,
+            "Elixir Postage Regression: [1x5],[5] needing 5 picks [5] directly with 0 splits (30c vs 1s50c)")
+
+        -- Restore 24m/24n roster fixtures
+        ForeverAltsDB.characters["Pal20"] = nil
+        ForeverAltsDB.characters["Nascana"] = nil
+        ForeverAltsDB.characters["Nascrag"].level = 10
+        ForeverAltsDB.characters["Nascrag"].inventory = { [118] = { bag = 2 } }
+        ForeverAltsDB.characters["Nascrag"].pendingPotionsInTransit = nil
+        ForeverAltsDB.characters["Nashew"].inventory = prevNashewInv
+        ForeverAltsDB.characters["Nasguile"].inventory = prevNasguileInv
+        ForeverAltsDB.characters["Nasledger"].inventory = prevNasledgerInv
+        self.curPlayerPrimary = "Nashew"
+        self.curPlayerName = "Nashew"
+        self.curPlayerFullName = "Nashew"
+        self.curPlayerKey = "Nashew"
+        self._potionSplitPending = nil
+
+        -- Restore mocks
+        if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText("") end
+        if SendMailSubjectEditBox and SendMailSubjectEditBox.SetText then SendMailSubjectEditBox:SetText("") end
+        GetSendMailItem = prevGetSendMail
+        ClickSendMailItemButton = prevClickSendMail
+        ClearSendMail = prevClearSendMail
+        PickupContainerItem = prevPickup
+        _G["SplitContainerItem"] = prevSplit
+        _G["GetContainerNumFreeSlots"] = prevGetNumFree
+        if C_Container then
+            C_Container.PickupContainerItem = prevCPickup
+            C_Container.SplitContainerItem = prevCSplit
+            C_Container.GetContainerNumFreeSlots = prevCGetNumFree
+            C_Container.GetContainerItemInfo = prevGetCInfo
+        end
+        CursorHasItem = prevCursorHas
+        GetInboxNumItems = prevGetInboxNum
+        GetInboxHeaderInfo = prevGetInboxHdr
+        UnitFactionGroup = prevUnitFaction
+        self.GetItemInfo = prevGetItemInfo
+        self.GetNumContainerSlots = prevGetNumSlots
+        self.GetContainerItemData = prevGetItemData
+        self.curPlayerPrimary = prevPrimary
+        self.curPlayerName = prevName
+        self.curPlayerFullName = prevFull
+        self.curPlayerKey = prevKey
+        self.activePotionAutoFillRecipient = nil
+        self.activePotionMailDraft = nil
+        self.pendingSendPotionDraft = nil
+        self._cachedPotionDist = nil
+        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+    end
+
+    do -- 25. Scrollable Lists & Resizable Window Persistence Tests
+        local prevDB = ForeverAltsDB
+        local mFrame = self:CreateMainFrame()
+        Assert(mFrame ~= nil, "ResizeScroll: Main frame exists")
+        Assert(mFrame.resizeGrip ~= nil, "ResizeScroll: Bottom-right resize grip exists")
+        Assert(mFrame.rowsContainer ~= nil and mFrame.rowsContainer.type == "ScrollFrame",
+            "ResizeScroll: rowsContainer is a clipped ScrollFrame")
+        Assert(mFrame.rowsScrollChild ~= nil and mFrame.rowsContainer:GetScrollChild() == mFrame.rowsScrollChild,
+            "ResizeScroll: rowsContainer has rowsScrollChild attached")
+        Assert(mFrame.rowsContainer.clipsChildren ~= true,
+            "ResizeScroll: rowsContainer uses native ScrollFrame clipping (no conflicting SetClipsChildren)")
+        Assert(mFrame.rowsContainer.scrollBar ~= nil and mFrame.rowsContainer.scrollThumb ~= nil,
+            "ResizeScroll: Slim scrollbar track and thumb attached to rowsContainer")
+
+        -- Build isolated 15-character roster (>12 initial pooled rows)
+        local testChars = {}
+        for i = 1, 15 do
+            local nm = string.format("ScrollAlt%02d", i)
+            testChars[nm] = {
+                key = nm, fullName = nm, name = nm, faction = "Alliance",
+                class = "Warrior", classFile = "WARRIOR", level = 20 + i,
+                ruleset = "NORMAL", money = 1000 * i,
+            }
+        end
+        ForeverAltsDB = {
+            settings = { activeTab = 7, sortBy = "name", sortAsc = true },
+            potions = { enabled = true, targets = {}, log = {} },
+            characters = testChars,
+        }
+        CLIAltsDB = ForeverAltsDB
+
+        -- Window size persistence & clamping
+        mFrame:SetSize(1220, 660)
+        self:SaveWindowSize(mFrame)
+        Assert(ForeverAltsDB.settings.windowSize ~= nil
+            and ForeverAltsDB.settings.windowSize.w == 1220
+            and ForeverAltsDB.settings.windowSize.h == 660,
+            "ResizeScroll: SaveWindowSize persists custom dimensions (1220x660)")
+
+        mFrame:SetSize(1440, 800)
+        self:RestoreWindowSize(mFrame)
+        Assert(mFrame:GetWidth() == 1220 and mFrame:GetHeight() == 660,
+            "ResizeScroll: RestoreWindowSize applies saved dimensions (1220x660)")
+
+        -- Clamping bounds
+        ForeverAltsDB.settings.windowSize = { w = 400, h = 200 }
+        self:RestoreWindowSize(mFrame)
+        Assert(mFrame:GetWidth() == 1080 and mFrame:GetHeight() == 560,
+            "ResizeScroll: RestoreWindowSize clamps undersized dimensions to 1080x560")
+
+        ForeverAltsDB.settings.windowSize = { w = 4000, h = 3000 }
+        self:RestoreWindowSize(mFrame)
+        Assert(mFrame:GetWidth() == 1920 and mFrame:GetHeight() == 1200,
+            "ResizeScroll: RestoreWindowSize clamps oversized dimensions to 1920x1200")
+
+        -- ResetWindowGeometry restores 1440x800 and clears saved pos/size
+        ForeverAltsDB.settings.windowPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 100, y = -100 }
+        self:ResetWindowGeometry(mFrame)
+        Assert(ForeverAltsDB.settings.windowPos == nil and ForeverAltsDB.settings.windowSize == nil,
+            "ResizeScroll: ResetWindowGeometry clears saved windowPos and windowSize")
+        Assert(mFrame:GetWidth() == 1440 and mFrame:GetHeight() == 800,
+            "ResizeScroll: ResetWindowGeometry restores default 1440x800")
+
+        -- Dynamic row pooling & scrolling on Tab 7 (>12 alts)
+        self:SwitchTab(7)
+        mFrame.rowsContainer:SetHeight(400)
+        local okMainRender = pcall(function() self:Render(true) end)
+        Assert(okMainRender == true, "ResizeScroll: Tab 7 renders 15 alts inside ScrollFrame cleanly")
+        Assert(#(mFrame.rowFrames or {}) >= 15, "ResizeScroll: Row pool grows dynamically for 15 alts")
+        Assert(mFrame.rowsContainer._maxScroll and mFrame.rowsContainer._maxScroll > 0,
+            "ResizeScroll: ScrollFrame computes positive maxScroll when 15 rows exceed 400px viewport")
+        Assert(mFrame.rowsContainer.scrollBar:IsShown() == true,
+            "ResizeScroll: Scrollbar displays when content exceeds viewport")
+        local mw = mFrame.rowsContainer:GetScript("OnMouseWheel")
+        Assert(mw ~= nil, "ResizeScroll: MouseWheel scroll handler attached")
+        if mw then
+            mw(mFrame.rowsContainer, -1)
+            Assert(mFrame.rowsContainer._scrollOffset == 62,
+                "ResizeScroll: MouseWheel scrolls down by 1 row (62px)")
+            mw(mFrame.rowsContainer, 1)
+            Assert(mFrame.rowsContainer._scrollOffset == 0,
+                "ResizeScroll: MouseWheel scrolls back up to 0")
+        end
+
+        -- Tab 10 (Bags & Bank) & Tab 11 (Potions) ScrollFrames render at smaller 1120x580 size
+        mFrame:SetSize(1120, 580)
+        self:SwitchTab(10)
+        local bp = mFrame.bagsPanel
+        Assert(bp ~= nil and bp.listContainer ~= nil and bp.listContainer.type == "ScrollFrame",
+            "ResizeScroll: Bags & Bank uses ScrollFrame for roster rows")
+        Assert(#(bp.rows or {}) >= 15, "ResizeScroll: Bags & Bank row pool grows dynamically for 15 alts")
+        self:SwitchTab(11)
+        local pp = mFrame.potionsPanel
+        Assert(pp ~= nil and pp.rowsWrap ~= nil and pp.rowsWrap.type == "ScrollFrame",
+            "ResizeScroll: Potions uses ScrollFrame for roster rows")
+        Assert(#(pp.rows or {}) >= 15, "ResizeScroll: Potions row pool grows dynamically for 15 alts")
+
+        -- Regression: Changing font size / scale in Settings (Tab 8) while Consumables (Tab 11) is hidden
+        -- must NOT blank out ScrollFrame rows when returning to Tab 11
+        self:SwitchTab(8)
+        self:SetFontSize(20)
+        self:SwitchTab(11)
+        Assert(pp.rowsWrap.clipsChildren ~= true
+            and pp.rowsWrap.RefreshScrollChild ~= nil
+            and pp.rowsWrap:GetScrollChild() == pp.scrollChild,
+            "ResizeScroll: Consumables ScrollFrame stays natively clipped and bound after SetFontSize(20)")
+        Assert((pp.scrollChild:GetWidth() or 0) > 0
+            and (pp.scrollChild:GetHeight() or 0) > 0
+            and pp.rows[1] ~= nil and pp.rows[1]:IsShown() == true,
+            "ResizeScroll: Consumables rows remain visible with valid scrollChild size after SetFontSize(20)")
+        self:SetFontSize(18)
+
+        -- Restore clean default 1440x800 size & DB
+        self:ResetWindowGeometry(mFrame)
+        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+    end
+
+    do -- 26. Consumables Routing Invariant Tests
+        local prevDB = ForeverAltsDB
+        local prevKey = self.curPlayerKey
+        local prevPrimary = self.curPlayerPrimary
+        local prevName = self.curPlayerName
+        local prevFull = self.curPlayerFullName
+        local prevUnitFaction = UnitFactionGroup
+        local prevGetItemInfo = self.GetItemInfo
+
+        UnitFactionGroup = function() return "Alliance", "Alliance" end
+        ForeverAltsDB = {
+            settings = { autoMailConsumables = true },
+            potions = { enabled = true, bankAltKey = "Banker", targets = {}, log = {}, kitPreset = "standard", charCatDisabled = {}, restockPct = 0.5, restockMinDeficit = 3 },
+            characters = {
+                ["Main60"] = {
+                    key = "Main60", fullName = "Main60", name = "Main60", faction = "Alliance",
+                    class = "Paladin", classFile = "PALADIN", level = 60, tier = "CORE", ruleset = "NORMAL",
+                    inventory = {
+                        [13446] = { bag = 3 },  -- Major Healing (usable)
+                        [118]   = { bag = 7 },  -- Minor Healing (outgrown at 12!)
+                    },
+                },
+                ["Alt41"] = {
+                    key = "Alt41", fullName = "Alt41", name = "Alt41", faction = "Alliance",
+                    class = "Warrior", classFile = "WARRIOR", level = 41, tier = "CORE", ruleset = "NORMAL",
+                    inventory = {
+                        [13446] = { bag = 10 }, -- Major Healing (req 45 -> NOT usable at Lv 41!)
+                    },
+                },
+                ["Alt20"] = {
+                    key = "Alt20", fullName = "Alt20", name = "Alt20", faction = "Alliance",
+                    class = "Mage", classFile = "MAGE", level = 20, tier = "RESERVE", ruleset = "NORMAL",
+                    inventory = {},
+                },
+                ["Banker"] = {
+                    key = "Banker", fullName = "Banker", name = "Banker", faction = "Alliance",
+                    class = "Warrior", classFile = "WARRIOR", level = 1, tier = "BANK", ruleset = "NORMAL",
+                    inventory = {},
+                },
+            },
+        }
+        CLIAltsDB = ForeverAltsDB
+        self.curPlayerKey = "Main60"
+        self.curPlayerPrimary = "Main60"
+        self.curPlayerName = "Main60"
+        self.curPlayerFullName = "Main60"
+
+        -- Invariant 1: Usable stock is IDENTICAL whether a character is sender or recipient
+        local dAsMain = self:ComputePotionDistribution({ senderKey = "Main60" })
+        local dAsAlt41 = self:ComputePotionDistribution({ senderKey = "Alt41" })
+        Assert(dAsMain.cellPlan["Main60:healing"].bagsUsable == 3
+            and dAsAlt41.cellPlan["Main60:healing"].bagsUsable == 3,
+            "Invariant 1a: Lv60 with 3 Major + 7 Minor (outgrown) has 3 usable stock as BOTH sender and recipient")
+        Assert(dAsMain.cellPlan["Alt41:healing"].bagsUsable == 0
+            and dAsAlt41.cellPlan["Alt41:healing"].bagsUsable == 0,
+            "Invariant 1b: Lv41 with 10 Major (req 45) has 0 usable stock as BOTH sender and recipient")
+
+        -- Invariant 2: Allocation order is IDENTICAL for every sender
+        local ord1 = table.concat(dAsMain.allocationOrder["healing"] or {}, ",")
+        local ord2 = table.concat(dAsAlt41.allocationOrder["healing"] or {}, ",")
+        Assert(ord1 ~= "" and ord1 == ord2,
+            "Invariant 2: Allocation order for healing is identical regardless of logged-in sender")
+
+        -- Invariant 3 & Best-rank-first: Lv60 with 10 Greater (1710, outgrown 42) + 10 Superior (3928, req 35)
+        -- + 10 Major (13446, reserve) -> Lv41 receives 10 Superior (NOT Greater), Greater goes to Bank Alt
+        ForeverAltsDB.characters["Main60"].inventory = {
+            [13446] = { bag = 10 }, -- reserve
+            [1710]  = { bag = 10 }, -- Greater Healing (outgrown at 42)
+            [3928]  = { bag = 10 }, -- Superior Healing (req 35, outgrown at 52)
+        }
+        ForeverAltsDB.characters["Alt41"].inventory = {}
+        ForeverAltsDB.characters["Alt20"].inventory = { [929] = { bag = 10 } } -- stocked
+        local dBest = self:ComputePotionDistribution({ senderKey = "Main60" })
+        local a41q = dBest.cellPlan["Alt41:healing"].breakdown
+        Assert(#a41q == 1 and a41q[1].rank.itemID == 3928 and a41q[1].qty == 10,
+            "BestRankFirst: Lv41 receives 10 Superior Healing (3928) instead of nearly-outgrown Greater (1710)")
+        Assert(#dBest.bankSaleItems == 1 and dBest.bankSaleItems[1].itemID == 1710 and dBest.bankSaleItems[1].qty == 10,
+            "BestRankFirst: Unneeded Greater Healing (1710) goes to Bank Alt sale AFTER allocation")
+
+        -- Invariant 4: Rank-mismatch status text (Lv20 whose sender only has Major Healing req 45)
+        ForeverAltsDB.characters["Main60"].inventory = { [13446] = { bag = 20 } }
+        ForeverAltsDB.characters["Alt41"].inventory = {}
+        ForeverAltsDB.characters["Alt20"].inventory = {}
+        local dMismatch = self:ComputePotionDistribution({ senderKey = "Main60" })
+        local mReason = dMismatch.cellPlan["Alt20:healing"].reason or ""
+        Assert(mReason:find("need Lv 45", 1, true) ~= nil,
+            "StatusText: Lv20 with only Major Healing surplus is told 'need Lv 45', got: " .. tostring(mReason))
+
+        -- Invariant 5: Restock trigger skips small deficits (9/10 healing) and triggers at <=50% or >=3
+        ForeverAltsDB.characters["Alt41"].inventory = { [3928] = { bag = 9 } }
+        local dSmall = self:ComputePotionDistribution({ senderKey = "Main60" })
+        Assert(dSmall.cellPlan["Alt41:healing"].queued == 0,
+            "RestockTrigger: Deficit of 1 (9/10) does not trigger wasteful mail")
+
+        -- Invariant 6: Tracked buff items never fall through to generic router even with potions.enabled=false
+        ForeverAltsDB.potions.enabled = false
+        ForeverAltsDB.settings.autoMailConsumables = true
+        self.GetItemInfo = function(_, id)
+            if id == 21217 then return "Sagefish Delight", "item:21217", 1, 35, 30, "Consumable", "Food & Drink", 20, "", "", 100, 0, 5, 0 end
+            if id == 13928 then return "Grilled Squid", "item:13928", 1, 40, 35, "Consumable", "Food & Drink", 20, "", "", 100, 0, 5, 0 end
+            return nil
+        end
+        Assert(self:GetMaterialDestination(21217, nil, 0, 5, 1) == nil,
+            "SwitchMerge: Sagefish Delight (21217) never falls through to generic router when potions.enabled=false")
+        Assert(self:GetMaterialDestination(13928, nil, 0, 5, 1) == nil,
+            "SwitchMerge: Grilled Squid (13928) never falls through to generic router when potions.enabled=false")
+        ForeverAltsDB.potions.enabled = true
+
+        -- Invariant 7: Kit preset & per-character category toggle
+        self:SetKitPreset("light")
+        Assert(self:GetPotionDefaultTarget(ForeverAltsDB.characters["Alt41"], "healing") == 5,
+            "KitPreset: Light preset scales Healing default 10 -> 5")
+        self:SetKitPreset("heavy")
+        Assert(self:GetPotionDefaultTarget(ForeverAltsDB.characters["Alt41"], "healing") == 15,
+            "KitPreset: Heavy preset scales Healing default 10 -> 15")
+        self:SetKitPreset("standard")
+        self:SetCharCategoryEnabled("Alt41", "potions", false)
+        Assert(self:GetPotionDefaultTarget(ForeverAltsDB.characters["Alt41"], "healing") == 0,
+            "CharCatToggle: Disabling 'potions' category on Alt41 zeroes Healing default")
+        self:SetCharCategoryEnabled("Alt41", "potions", true)
+
+        -- Invariant 8: Direct coverage for remaining Consumables/Potions API helpers
+        local pdb = self:EnsurePotionsDB()
+        Assert(type(pdb) == "table" and type(pdb.targets) == "table" and type(pdb.log) == "table",
+            "Potions API: EnsurePotionsDB initializes required tables")
+        Assert(self:IsCharCategoryEnabled("Alt41", "potions") == true,
+            "Potions API: IsCharCategoryEnabled returns true after re-enable")
+
+        -- GetKitPreset / CycleKitPreset
+        local pStart, pScale, pLabel = self:GetKitPreset()
+        Assert(pStart == "standard" and pScale == 1.0 and pLabel == "Standard",
+            "Potions API: GetKitPreset returns standard (1.0)")
+        local pNext = self:CycleKitPreset()
+        Assert(pNext == "heavy", "Potions API: CycleKitPreset advances standard -> heavy")
+        self:SetKitPreset("standard")
+
+        -- GetRestockTrigger / SetRestockTrigger
+        local prevPct, prevMin = self:GetRestockTrigger()
+        local okRT, newPct, newMin = self:SetRestockTrigger(0.25, 4)
+        local rPct, rMin = self:GetRestockTrigger()
+        Assert(okRT == true and newPct == 0.25 and newMin == 4 and rPct == 0.25 and rMin == 4,
+            "Potions API: SetRestockTrigger/GetRestockTrigger update and persist values")
+        self:SetRestockTrigger(1.5, 999)
+        local cPct, cMin = self:GetRestockTrigger()
+        Assert(cPct == 1 and cMin == 60, "Potions API: SetRestockTrigger clamps out-of-range values")
+        self:SetRestockTrigger(prevPct, prevMin)
+
+        -- GetPotionIcon / AddPotionLog / TogglePotionAutoSend
+        local iconPath = self:GetPotionIcon(118)
+        Assert(type(iconPath) == "string" and iconPath ~= "",
+            "Potions API: GetPotionIcon returns non-empty icon path")
+        local logCountBefore = #pdb.log
+        self:AddPotionLog("Unit test log entry")
+        Assert(#pdb.log == logCountBefore + 1 or #pdb.log == 25,
+            "Potions API: AddPotionLog appends (respecting cap)")
+        local prevEnabled = pdb.enabled
+        Assert(self:TogglePotionAutoSend(false) == false and self:TogglePotionAutoSend(true) == true,
+            "Potions API: TogglePotionAutoSend toggles enabled flag")
+        pdb.enabled = prevEnabled
+
+        -- Bank alt helpers (Get/Set/Cycle)
+        local okBank, bankChar = self:SetPotionBankAlt("Alt41")
+        Assert(okBank == true and bankChar ~= nil and self:GetPotionBankAlt(ForeverAltsDB.characters["Main60"]) ~= nil,
+            "Potions API: SetPotionBankAlt / GetPotionBankAlt persist selected bank alt")
+        local cycledBank = self:CyclePotionBankAlt()
+        Assert(cycledBank == nil or type(cycledBank) == "table",
+            "Potions API: CyclePotionBankAlt returns nil or character record")
+        self:SetPotionBankAlt(nil)
+
+        -- Bag/Bank/Usable stock helpers (Alt41 is Lv 41; Superior Healing 3928 is req=35, outgrown=52)
+        ForeverAltsDB.characters["Alt41"].inventory = { [3928] = { bag = 4, bank = 7 } }
+        Assert(self:GetCharPotionBagCount(ForeverAltsDB.characters["Alt41"], 3928) == 4,
+            "Potions API: GetCharPotionBagCount reads bag count")
+        Assert(self:GetCharPotionBankCount(ForeverAltsDB.characters["Alt41"], 3928) == 7,
+            "Potions API: GetCharPotionBankCount reads bank count")
+        Assert(self:GetPotionUsableStock("Alt41", "healing", false) == 4,
+            "Potions API: GetPotionUsableStock sums usable rank bag stock")
+
+        -- RecordSentPotions / ReconcilePotionsFromInbox
+        local okRec, recQty = self:RecordSentPotions("Alt41", { [929] = 3 })
+        Assert(okRec == true and recQty == 3 and self:GetCharPotionSentCount(ForeverAltsDB.characters["Alt41"], 929) == 3,
+            "Potions API: RecordSentPotions records in-transit quantity")
+        local prevGetInboxItem = rawget(_G, "GetInboxItem")
+        local prevGetInboxItemLink = rawget(_G, "GetInboxItemLink")
+        rawset(_G, "GetInboxItem", function(mIdx, aIdx)
+            if mIdx == 1 and aIdx == 1 then return "Healing Potion", 929, nil, 2 end
+            return nil
+        end)
+        rawset(_G, "GetInboxItemLink", function() return nil end)
+        self:ReconcilePotionsFromInbox(ForeverAltsDB.characters["Alt41"], 1)
+        Assert(self:GetCharPotionSentCount(ForeverAltsDB.characters["Alt41"], 929) == 2,
+            "Potions API: ReconcilePotionsFromInbox reconciles count from live inbox")
+        self:ReconcilePotionsFromInbox(ForeverAltsDB.characters["Alt41"], 0)
+        Assert(ForeverAltsDB.characters["Alt41"].pendingPotionsInTransit == nil,
+            "Potions API: ReconcilePotionsFromInbox clears transit map when inbox is empty")
+        rawset(_G, "GetInboxItem", prevGetInboxItem)
+        rawset(_G, "GetInboxItemLink", prevGetInboxItemLink)
+
+        -- GetNextConsumableSenderHint
+        local hint = self:GetNextConsumableSenderHint(nil, "potions")
+        Assert(hint == nil or (type(hint) == "table" and hint.senderKey ~= nil and hint.totalQty > 0),
+            "Potions API: GetNextConsumableSenderHint returns nil or valid sender hint")
+
+        -- Restore state
+        self.GetItemInfo = prevGetItemInfo
+        UnitFactionGroup = prevUnitFaction
+        self.curPlayerKey = prevKey
+        self.curPlayerPrimary = prevPrimary
+        self.curPlayerName = prevName
+        self.curPlayerFullName = prevFull
+        ForeverAltsDB = prevDB; CLIAltsDB = prevDB
+    end
+
+    -- 47. Theme, Minimap & UI Utility Coverage
+    do
+        -- theme.lua: Hex
+        local r, g, b, a = self:Hex("#ff8000", 0.5)
+        Assert(r == 1 and g > 0.49 and g < 0.51 and b == 0 and a == 0.5,
+            "Theme: Hex parses 6-digit hex string with alpha")
+        local r2, g2, b2, a2 = self:Hex({ r = 0.2, g = 0.4, b = 0.6, a = 0.8 })
+        Assert(r2 == 0.2 and g2 == 0.4 and b2 == 0.6 and a2 == 0.8,
+            "Theme: Hex accepts RGB table")
+        local r3, g3, b3, a3 = self:Hex("nonexistent_token_xyz")
+        Assert(r3 == 1 and g3 == 1 and b3 == 1 and a3 == 1,
+            "Theme: Hex falls back to white for unknown token")
+
+        -- minimap.lua: UpdateMinimapPosition, UpdateMinimapTheme, ToggleMinimap, InitLDB
+        local prevMinimapShow = ForeverAltsDB.settings.minimapShow
+        local okMM1 = pcall(function() self:ToggleMinimap(true) end)
+        Assert(okMM1 == true and ForeverAltsDB.settings.minimapShow == true,
+            "Minimap: ToggleMinimap(true) shows button and persists setting")
+        local okMM2 = pcall(function() self:ToggleMinimap(false) end)
+        Assert(okMM2 == true and ForeverAltsDB.settings.minimapShow == false,
+            "Minimap: ToggleMinimap(false) hides button and persists setting")
+        local okMM3 = pcall(function() self:UpdateMinimapPosition() end)
+        Assert(okMM3 == true, "Minimap: UpdateMinimapPosition runs cleanly")
+        local okMM4 = pcall(function() self:UpdateMinimapTheme() end)
+        Assert(okMM4 == true, "Minimap: UpdateMinimapTheme runs cleanly")
+        local okLDB = pcall(function() self:InitLDB() end)
+        Assert(okLDB == true, "Minimap: InitLDB returns safely with or without LibDataBroker")
+        ForeverAltsDB.settings.minimapShow = prevMinimapShow
+
+        -- ui.lua utility helpers: GetLineWidth, GetBorderLine, GetCustomRolePopup, SetMonoFont
+        local lw = self:GetLineWidth()
+        Assert(type(lw) == "number" and lw >= 20, "UI Utils: GetLineWidth returns valid column width")
+        local bl = self:GetBorderLine(false)
+        local dbl = self:GetBorderLine(true)
+        Assert(type(bl) == "string" and #bl > 0 and type(dbl) == "string" and #dbl > 0,
+            "UI Utils: GetBorderLine returns single and double border strings")
+        local crp = self:GetCustomRolePopup()
+        Assert(crp == nil or type(crp) == "table", "UI Utils: GetCustomRolePopup returns nil or frame")
+        local dummyFont = CreateFrame("Frame"):CreateFontString(nil, "OVERLAY")
+        local okFont = pcall(function() self:SetMonoFont(dummyFont, 12, "") end)
+        Assert(okFont == true, "UI Utils: SetMonoFont applies font cleanly")
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db; ForeverAltsDB = ForeverAltsDB
@@ -6991,7 +8246,7 @@ function ForeverAlts:RunSelfTest()
     end
 
     if failed == 0 then
-        self:Print(string.format("|cff00ff66Self-test passed: all %d assertions OK.|r (ProjectRested, GetRestedWaste, Calibration, Digest & Alerts, Leveling Plan, Notes, Lockouts, Watchlist, Stale/Prune, LibDataBroker, Colorblind/Compact, LivePath, Backup/Restore, UI/Slash, Cross-Character Inventory & Tooltips, WoW Forever Cohorts & Roles, Smart Rotation, Profession Milestones, Dashboard Roster Summary, Navigation & Context Menu, Dungeon Quest Tracker & Attunements, Supply Chain & Mail Router, Legacy Point Tracker, Bag Auto-Sort & Consolidation Engine, Mail Supply Chain Auto-Fill Engine, Consumable & Mail Ignore Filter Engine, Modern UI Layout & Compact Rested XP Monitor, Self-Mailing Prevention Guard, Account Liquid Wealth & Dynamic Trend Engine, Phase 5 Sidebar Badges & Filter Chips Engine, Phase 6 Detail Panel & Keyboard Navigation Engine, Phase 7 Command Bar & Onboarding Tour Engine, Phase 8 Settings & Preferences Dialog Engine, Chat Layout Cloner Engine, Secondary Professions & Container Scanning Engine, Consolidated Overview Dashboard & Rested XP Analysis Table, Tab 8 Embedded Settings Navigation Panel Engine, Performance Profiling & Event Coalescing)", passed))
+        self:Print(string.format("|cff00ff66Self-test passed: all %d assertions OK.|r (ProjectRested, GetRestedWaste, Calibration, Digest & Alerts, Leveling Plan, Notes, Lockouts, Watchlist, Stale/Prune, LibDataBroker, Colorblind/Compact, LivePath, Backup/Restore, UI/Slash, Cross-Character Inventory & Tooltips, WoW Forever Cohorts & Roles, Smart Rotation, Profession Milestones, Dashboard Roster Summary, Navigation & Context Menu, Dungeon Quest Tracker & Attunements, Supply Chain & Mail Router, Legacy Point Tracker, Bag Auto-Sort & Consolidation Engine, Mail Supply Chain Auto-Fill Engine, Consumable & Mail Ignore Filter Engine, Modern UI Layout & Compact Rested XP Monitor, Self-Mailing Prevention Guard, Account Liquid Wealth & Dynamic Trend Engine, Phase 5 Sidebar Badges & Filter Chips Engine, Phase 6 Detail Panel & Keyboard Navigation Engine, Phase 7 Command Bar & Onboarding Tour Engine, Phase 8 Settings & Preferences Dialog Engine, Chat Layout Cloner Engine, Secondary Professions & Container Scanning Engine, Consolidated Overview Dashboard & Rested XP Analysis Table, Tab 8 Embedded Settings Navigation Panel Engine, Performance Profiling & Event Coalescing, Potion Routing Engine & Tab 11, Scrollable Lists & Resizable Window Persistence)", passed))
     else
         self:Print(string.format("|cffff3333Self-test FAILED: %d passed, %d failed!|r", passed, failed))
         for _, err in ipairs(errors) do

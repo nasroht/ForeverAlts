@@ -32,21 +32,31 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.7.4"
+    or "1.8.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.7.4")
+    local ver = tostring(self.VERSION or "1.8.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.7.4",
-    title = "What's New in ForeverAlts v1.7.4",
+    version = "1.8.0",
+    title = "What's New in ForeverAlts v1.8.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.8.0",
+            date = "2026-12-20",
+            highlights = {
+                "Consumables & Buffs Router (Tab 11): Dedicated view (/falts consumables / /falts potions / /falts 11) with 6 horizontal sub-tabs — Potions, Elixirs, Flasks, Stat Scrolls, Buff Food, and Weapon Imbues — plus per-character targets (0-60), kit size presets (Light / Standard / Heavy), and per-character category toggles.",
+                "Usable-Only Step-Down Reserve & Smart Priority: Protects only usable ranks (outgrown ranks never block reserve), restocks on a configurable trigger (default 50% or deficit >= 3), prioritizes lowest stock/target ratio across the roster, and liquidates outgrown ranks to your Bank Alt.",
+                "Safe Stack Splitting & Live In-Transit Tracking: Exact two-step SplitContainerItem mailbox auto-fill (never dips below reserve), live inbox reconciliation, stale-cache failsafe, and scrollable/resizable Consumables UI.",
+                "Expanded Test & Client Sync Coverage: Added Lua 5.1 unit coverage for all 31 Consumables API methods plus theme, minimap, and UI utility helpers; removed dead empty CheckMailExpiryAlert stub.",
+            },
+        },
         {
             version = "1.7.4",
             date = "2026-12-18",
@@ -823,6 +833,9 @@ function ForeverAlts:InitDB()
     ForeverAltsDB.goldHistory = ForeverAltsDB.goldHistory or {}
     ForeverAltsDB.watchlist = ForeverAltsDB.watchlist or {}
     ForeverAltsDB.commandHistory = ForeverAltsDB.commandHistory or {}
+    if self.EnsurePotionsDB then
+        self:EnsurePotionsDB()
+    end
 
     -- Run one-time migration and repair only if dbVersion is older than CURRENT_DB_VERSION
     if (tonumber(ForeverAltsDB.dbVersion) or 0) < CURRENT_DB_VERSION then
@@ -1414,6 +1427,9 @@ function ForeverAlts:ScanMailInbox()
                     char.pendingGoldSentAt = livePendingGoldInTransit and liveMailCheckedTime or nil
                     if liveMailCount == 0 then
                         char.pendingBagsInTransit = nil
+                    end
+                    if self.ReconcilePotionsFromInbox then
+                        self:ReconcilePotionsFromInbox(char, liveMailCount)
                     end
                     char.sentMailPendingCount = nil
                     char.sentMailOldestAt = nil
@@ -7848,6 +7864,14 @@ function ForeverAlts:GetMaterialDestination(itemIdentifier, itemEquipLoc, itemCl
         return nil
     end
 
+    -- Tracked consumable buffs (Potions, Elixirs, Flasks, Stat Scrolls, Buff Food, Weapon Imbues)
+    -- are managed exclusively by the reserve-protected Consumables Router (Tab 11) and must
+    -- NEVER fall through to the generic router regardless of toggle states (e.g. Sagefish Delight / Grilled Squid).
+    if itemID and ((self.IsTrackedConsumable and self:IsTrackedConsumable(itemID))
+        or (self.IsTrackedPotion and self:IsTrackedPotion(itemID))) then
+        return nil
+    end
+
     -- Never auto-mail consumables (food, drink, potions, bandages) unless explicitly enabled
     if classID == 0 and not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoMailConsumables) then
         return nil
@@ -10043,10 +10067,6 @@ function ForeverAlts:CheckCappedAltsAlert(forceDetailed)
     else
         self:PrintLoginDigest(false)
     end
-end
-
-function ForeverAlts:CheckMailExpiryAlert()
-    -- Subsumed by PrintLoginDigest
 end
 
 -- ----------------------------------------------------------------------------

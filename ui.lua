@@ -754,6 +754,12 @@ end
 -- Rows Per Page Helper
 -- ----------------------------------------------------------------------------
 function ForeverAlts:GetRowsPerPage()
+    if mainFrame and mainFrame.rowsContainer and mainFrame.rowsContainer.GetHeight then
+        local h = mainFrame.rowsContainer:GetHeight()
+        if h and h > 80 then
+            return math.max(1, math.floor(h / 62))
+        end
+    end
     local activeTab = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
     if activeTab > 1 then
         return 10
@@ -970,6 +976,7 @@ function ForeverAlts:GetSidebarBadgeCounts(nowOverride)
     local chars = self.GetCharactersList and self:GetCharactersList() or {}
     local mailSummary = self._cachedMailReadySummary or (self.GetMailReadySummary and self:GetMailReadySummary())
     local bagMetrics = self.GetRosterBagMetrics and self:GetRosterBagMetrics(chars)
+    local potionDist = self._cachedPotionDist or (self.ComputePotionDistribution and self:ComputePotionDistribution())
     local visibleOverviewCount = 0
     for _, c in ipairs(chars) do
         if not c.hidden then
@@ -982,6 +989,7 @@ function ForeverAlts:GetSidebarBadgeCounts(nowOverride)
     sidebarBadgeScratch.cooldowns = (digest and ((digest.readyCooldowns or 0) + (digest.unlockedRaids or 0))) or 0
     sidebarBadgeScratch.mail = (mailSummary and mailSummary.totalPackages) or 0
     sidebarBadgeScratch.bags = (bagMetrics and bagMetrics.emptyBagSlots) or 0
+    sidebarBadgeScratch.potions = (potionDist and ((potionDist.totalAltQueued or 0) + (potionDist.totalBankQueued or 0))) or 0
     self._cachedSidebarBadges = sidebarBadgeScratch
     return sidebarBadgeScratch
 end
@@ -1154,8 +1162,281 @@ function ForeverAlts:UpdateFilterChips()
 end
 
 -- ----------------------------------------------------------------------------
--- Window Position Persistence
+-- Window Position & Size Persistence + Slim ScrollBar Helper
 -- ----------------------------------------------------------------------------
+local DEFAULT_WIN_W = 1440
+local DEFAULT_WIN_H = 800
+local MIN_WIN_W = 1080
+local MIN_WIN_H = 560
+local MAX_WIN_W = 1920
+local MAX_WIN_H = 1200
+
+local function ClampWindowSize(w, h)
+    w = tonumber(w) or DEFAULT_WIN_W
+    h = tonumber(h) or DEFAULT_WIN_H
+    if w ~= w then w = DEFAULT_WIN_W end
+    if h ~= h then h = DEFAULT_WIN_H end
+    if w < MIN_WIN_W then w = MIN_WIN_W end
+    if w > MAX_WIN_W then w = MAX_WIN_W end
+    if h < MIN_WIN_H then h = MIN_WIN_H end
+    if h > MAX_WIN_H then h = MAX_WIN_H end
+    return math.floor(w + 0.5), math.floor(h + 0.5)
+end
+
+local function AttachSlimScrollBar(scrollFrame, scrollChild, stepPx)
+    stepPx = stepPx or 62
+    -- Do NOT call SetClipsChildren(true) on a ScrollFrame: ScrollFrames clip
+    -- natively, and adding SetClipsChildren conflicts with the internal scissor
+    -- rect when mainFrame:SetScale() changes while a tab is hidden.
+    if scrollFrame.SetScrollChild then scrollFrame:SetScrollChild(scrollChild) end
+    scrollFrame:EnableMouseWheel(true)
+
+    local bar = CreateFrame("Frame", nil, scrollFrame)
+    bar:SetWidth(6)
+    bar:SetPoint("TOPRIGHT", scrollFrame, "TOPRIGHT", 0, -2)
+    bar:SetPoint("BOTTOMRIGHT", scrollFrame, "BOTTOMRIGHT", 0, 2)
+    local barBg = bar:CreateTexture(nil, "BACKGROUND")
+    barBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    barBg:SetAllPoints(bar)
+    barBg:SetVertexColor(0.08, 0.10, 0.14, 0.60)
+    bar.bg = barBg
+    bar:EnableMouse(true)
+
+    local thumb = CreateFrame("Button", nil, bar)
+    thumb:SetWidth(6)
+    thumb:SetHeight(40)
+    thumb:SetPoint("TOP", bar, "TOP", 0, 0)
+    local thumbBg = thumb:CreateTexture(nil, "ARTWORK")
+    thumbBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    thumbBg:SetAllPoints(thumb)
+    thumbBg:SetVertexColor(0.45, 0.55, 0.68, 0.72)
+    thumb.bg = thumbBg
+    thumb:EnableMouse(true)
+    thumb:SetScript("OnEnter", function()
+        local br, bg, bb = ForeverAlts:Hex("brand")
+        thumbBg:SetVertexColor(br, bg, bb, 0.95)
+    end)
+    thumb:SetScript("OnLeave", function()
+        local br, bg, bb = ForeverAlts:Hex("brand")
+        thumbBg:SetVertexColor(br, bg, bb, 0.72)
+    end)
+
+    bar.thumb = thumb
+    bar:Hide()
+    scrollFrame.scrollChild = scrollChild
+    scrollFrame.scrollBar = bar
+    scrollFrame.scrollThumb = thumb
+    scrollFrame._scrollStep = stepPx
+    scrollFrame._scrollOffset = 0
+    scrollFrame._scrollContentH = 0
+
+    local function UpdateScroll(resetToTop)
+        local viewH = scrollFrame:GetHeight() or 400
+        if viewH < 40 then viewH = 400 end
+        local viewW = scrollFrame:GetWidth() or 800
+        if viewW < 100 then viewW = 800 end
+        local contentH = math.max(viewH, scrollFrame._scrollContentH or 0)
+        local maxScroll = math.max(0, contentH - viewH)
+
+        if resetToTop then
+            scrollFrame._scrollOffset = 0
+        end
+        local cur = scrollFrame._scrollOffset or 0
+        if cur < 0 then cur = 0 end
+        if cur > maxScroll then cur = maxScroll end
+        scrollFrame._scrollOffset = cur
+        scrollFrame._maxScroll = maxScroll
+
+        if scrollChild then
+            scrollChild:SetHeight(contentH)
+            local childW = (maxScroll > 0) and math.max(100, viewW - 10) or math.max(100, viewW)
+            scrollChild:SetWidth(childW)
+        end
+        if scrollFrame.UpdateScrollChildRect then
+            scrollFrame:UpdateScrollChildRect()
+        end
+        if scrollFrame.SetVerticalScroll then
+            scrollFrame:SetVerticalScroll(cur)
+        end
+
+        if maxScroll <= 1 then
+            bar:Hide()
+        else
+            local barH = (bar:GetHeight() and bar:GetHeight() > 10) and bar:GetHeight() or math.max(20, viewH - 4)
+            local thumbH = math.max(24, math.floor(barH * (viewH / contentH)))
+            if thumbH > barH then thumbH = barH end
+            local trackRange = math.max(0, barH - thumbH)
+            local offsetY = (maxScroll > 0) and math.floor(trackRange * (cur / maxScroll)) or 0
+            thumb:SetHeight(thumbH)
+            thumb:ClearAllPoints()
+            thumb:SetPoint("TOP", bar, "TOP", 0, -offsetY)
+            local br, bg, bb = ForeverAlts:Hex("brand")
+            local lr, lg, lb = ForeverAlts:Hex("line")
+            if bar.bg and bar.bg.SetVertexColor then bar.bg:SetVertexColor(lr * 0.28, lg * 0.28, lb * 0.28, 0.55) end
+            if thumb.bg and thumb.bg.SetVertexColor then thumb.bg:SetVertexColor(br, bg, bb, 0.72) end
+            bar:Show()
+        end
+    end
+
+    scrollFrame.UpdateScrollLayout = function(_, contentH, resetToTop)
+        if contentH ~= nil then
+            scrollFrame._scrollContentH = contentH
+        end
+        UpdateScroll(resetToTop)
+    end
+
+    scrollFrame.RefreshScrollChild = function(_, resetToTop)
+        if scrollChild and scrollFrame.SetScrollChild then
+            scrollFrame:SetScrollChild(scrollChild)
+        end
+        UpdateScroll(resetToTop)
+    end
+
+    scrollFrame:HookScript("OnShow", function()
+        scrollFrame:RefreshScrollChild(false)
+        local safeAfter = ForeverAlts.SafeAfter or (C_Timer and C_Timer.After)
+        if safeAfter then
+            safeAfter(0, function()
+                if scrollFrame.IsShown and scrollFrame:IsShown() then
+                    scrollFrame:RefreshScrollChild(false)
+                end
+            end)
+        end
+    end)
+
+    scrollFrame:HookScript("OnSizeChanged", function()
+        UpdateScroll(false)
+    end)
+
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        local step = scrollFrame._scrollStep or 62
+        local cur = scrollFrame._scrollOffset or 0
+        scrollFrame._scrollOffset = cur - (delta * step)
+        UpdateScroll(false)
+    end)
+
+    bar:SetScript("OnMouseDown", function(bSelf)
+        local maxScroll = scrollFrame._maxScroll or 0
+        if maxScroll <= 0 or not GetCursorPosition then return end
+        local _, cy = GetCursorPosition()
+        local scale = (bSelf.GetEffectiveScale and bSelf:GetEffectiveScale()) or 1
+        local bTop = (bSelf.GetTop and bSelf:GetTop()) or 0
+        local bH = (bSelf.GetHeight and bSelf:GetHeight()) or 1
+        if bH > 0 then
+            local ratio = math.max(0, math.min(1, (bTop - (cy / scale)) / bH))
+            scrollFrame._scrollOffset = math.floor(maxScroll * ratio + 0.5)
+            UpdateScroll(false)
+        end
+    end)
+
+    thumb:SetScript("OnMouseDown", function(tSelf, button)
+        if button ~= "LeftButton" or not GetCursorPosition then return end
+        local _, startY = GetCursorPosition()
+        local startScroll = scrollFrame._scrollOffset or 0
+        local scale = (tSelf.GetEffectiveScale and tSelf:GetEffectiveScale()) or 1
+        tSelf:SetScript("OnUpdate", function()
+            local maxScroll = scrollFrame._maxScroll or 0
+            if maxScroll <= 0 then
+                tSelf:SetScript("OnUpdate", nil)
+                return
+            end
+            local _, curY = GetCursorPosition()
+            local barH = (bar.GetHeight and bar:GetHeight()) or 1
+            local thumbH = (tSelf.GetHeight and tSelf:GetHeight()) or 24
+            local range = math.max(1, barH - thumbH)
+            local dy = (startY - curY) / scale
+            scrollFrame._scrollOffset = startScroll + math.floor((dy / range) * maxScroll + 0.5)
+            UpdateScroll(false)
+        end)
+    end)
+    thumb:SetScript("OnMouseUp", function(tSelf)
+        tSelf:SetScript("OnUpdate", nil)
+    end)
+
+    return bar, thumb
+end
+
+function ForeverAlts:SaveWindowSize(frame)
+    frame = frame or mainFrame
+    if not frame or not ForeverAltsDB then return end
+    ForeverAltsDB.settings = ForeverAltsDB.settings or {}
+    local w = frame.GetWidth and frame:GetWidth()
+    local h = frame.GetHeight and frame:GetHeight()
+    if w and h and w > 100 and h > 100 then
+        local cw, ch = ClampWindowSize(w, h)
+        ForeverAltsDB.settings.windowSize = { w = cw, h = ch }
+    end
+end
+
+function ForeverAlts:RestoreWindowSize(frame)
+    frame = frame or mainFrame
+    if not frame then return end
+    local sz = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.windowSize
+    if sz and type(sz) == "table" and type(sz.w) == "number" and type(sz.h) == "number" then
+        local cw, ch = ClampWindowSize(sz.w, sz.h)
+        frame:SetSize(cw, ch)
+    else
+        frame:SetSize(DEFAULT_WIN_W, DEFAULT_WIN_H)
+    end
+end
+
+function ForeverAlts:ResetWindowGeometry(frame)
+    frame = frame or mainFrame
+    if ForeverAltsDB and ForeverAltsDB.settings then
+        ForeverAltsDB.settings.windowPos = nil
+        ForeverAltsDB.settings.windowSize = nil
+    end
+    if frame then
+        frame:SetSize(DEFAULT_WIN_W, DEFAULT_WIN_H)
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        if self.OnMainFrameResized then
+            self:OnMainFrameResized()
+        end
+    end
+end
+
+function ForeverAlts:UpdateRowsScrollLayout(resetToTop)
+    if not mainFrame or not mainFrame.rowsContainer then return end
+    local rc = mainFrame.rowsContainer
+    if rc.UpdateScrollLayout then
+        rc:UpdateScrollLayout(rc._scrollContentH, resetToTop)
+    end
+end
+
+function ForeverAlts:EnsureRowVisible(rowIdx)
+    if not mainFrame or not mainFrame.rowsContainer or not rowIdx or rowIdx < 1 then return end
+    local rc = mainFrame.rowsContainer
+    local viewH = (rc.GetHeight and rc:GetHeight()) or 400
+    if viewH < 62 then return end
+    local rowTop = (rowIdx - 1) * 62
+    local rowBottom = rowTop + 54
+    local cur = rc._scrollOffset or 0
+    if rowTop < cur then
+        rc._scrollOffset = rowTop
+        if rc.UpdateScrollLayout then rc:UpdateScrollLayout(rc._scrollContentH, false) end
+    elseif rowBottom > cur + viewH then
+        rc._scrollOffset = rowBottom - viewH + 8
+        if rc.UpdateScrollLayout then rc:UpdateScrollLayout(rc._scrollContentH, false) end
+    end
+end
+
+function ForeverAlts:OnMainFrameResized()
+    if not mainFrame then return end
+    if self.UpdatePlayNextBanner and mainFrame.nextBanner and mainFrame.nextBanner:IsShown() then
+        self:UpdatePlayNextBanner()
+    end
+    if self.UpdateRowsScrollLayout then
+        self:UpdateRowsScrollLayout(false)
+    end
+    if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() and self.RenderBagsPanel then
+        self:RenderBagsPanel()
+    end
+    if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() and self.RenderPotionsPanel then
+        self:RenderPotionsPanel()
+    end
+end
+
 function ForeverAlts:SaveWindowPosition(frame)
     frame = frame or mainFrame
     if not frame then return end
@@ -1260,6 +1541,24 @@ function ForeverAlts:SetScale(scale, skipFont)
         mainFrame:SetScale(scale)
         if mainFrame.btnScale and mainFrame.btnScale.label then
             mainFrame.btnScale.label:SetText(string.format("[ SCALE: %d%% ]", math.floor(scale * 100 + 0.5)))
+        end
+        local function RefreshAllScrollFrames()
+            local list = {
+                mainFrame and mainFrame.rowsContainer,
+                mainFrame and mainFrame.bagsPanel and mainFrame.bagsPanel.listContainer,
+                mainFrame and mainFrame.potionsPanel and mainFrame.potionsPanel.rowsWrap,
+            }
+            for i = 1, 3 do
+                local sf = list[i]
+                if sf and sf.RefreshScrollChild then
+                    sf:RefreshScrollChild(false)
+                end
+            end
+        end
+        RefreshAllScrollFrames()
+        local safeAfter = self.SafeAfter or (C_Timer and C_Timer.After)
+        if safeAfter then
+            safeAfter(0, RefreshAllScrollFrames)
         end
     end
 end
@@ -2093,6 +2392,7 @@ local COLS = {
     },
     [8] = {}, -- 8: SETTINGS & PREFERENCES (Embedded Panel)
     [10] = {}, -- 10: BAGS & BANK (Embedded Panel)
+    [11] = {}, -- 11: POTIONS (Embedded Panel)
 }
 
 local columnCache = {}
@@ -2185,7 +2485,7 @@ end
 -- ----------------------------------------------------------------------------
 function ForeverAlts:ApplyLayoutSize()
     if not mainFrame then return end
-    mainFrame:SetSize(1440, 800)
+    self:RestoreWindowSize(mainFrame)
 end
 
 -- ----------------------------------------------------------------------------
@@ -2308,8 +2608,15 @@ function ForeverAlts:CreateModernMainFrame()
     local frame = _G["ForeverAltsMainFrame"] or CreateFrame("Frame", "ForeverAltsMainFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     frame.isLegacyUI = false
     frame:Hide()
-    frame:SetSize(1440, 800)
+    frame:SetSize(DEFAULT_WIN_W, DEFAULT_WIN_H)
     frame:SetMovable(true)
+    if frame.SetResizable then frame:SetResizable(true) end
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(MIN_WIN_W, MIN_WIN_H, MAX_WIN_W, MAX_WIN_H)
+    elseif frame.SetMinResize and frame.SetMaxResize then
+        frame:SetMinResize(MIN_WIN_W, MIN_WIN_H)
+        frame:SetMaxResize(MAX_WIN_W, MAX_WIN_H)
+    end
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetClampedToScreen(true)
@@ -2327,15 +2634,21 @@ function ForeverAlts:CreateModernMainFrame()
         end
     end
 
-    -- Restore saved window scale & position
+    -- Restore saved window scale, size & position
     local s = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
     frame:SetScale(s)
+    self:RestoreWindowSize(frame)
     self:RestoreWindowPosition(frame)
 
     frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         ForeverAlts:SaveWindowPosition(self)
+    end)
+    frame:SetScript("OnSizeChanged", function()
+        if ForeverAlts.OnMainFrameResized then
+            ForeverAlts:OnMainFrameResized()
+        end
     end)
 
     -- Keyboard Navigation (Phase 6: Up/Down arrow selection, Enter and Escape)
@@ -2600,6 +2913,7 @@ function ForeverAlts:CreateModernMainFrame()
         { id = 6, text = "World & Locks", badge = "3", isWarn = true },
         { id = 7, text = "Mail Routing", badge = "0", isMail = true },
         { id = 10, text = "Bags & Bank", badge = "0", isBags = true },
+        { id = 11, text = "Consumables", badge = "0", isPotions = true },
         { id = 8, text = "Settings", badge = nil, isSettings = true },
     }
     frame.tabButtons = {}
@@ -2629,7 +2943,7 @@ function ForeverAlts:CreateModernMainFrame()
         navBtn.tabId = thisTabId
         navBtn.baseText = def.text
 
-        if def.badge or def.isMail or def.isBags then
+        if def.badge or def.isMail or def.isBags or def.isPotions then
             local badge = CreateFrame("Frame", nil, navBtn, BackdropTemplateMixin and "BackdropTemplate" or nil)
             local badgeW = math.max(24, (#(def.badge or "0") * 8) + 10)
             badge:SetSize(badgeW, 18)
@@ -2694,6 +3008,9 @@ function ForeverAlts:CreateModernMainFrame()
                 elseif self.tabId == 10 then
                     GameTooltip:AddLine(string.format("Bags & Bank (%s Empty Slots)", bCount or "0"), 1, 1, 1)
                     GameTooltip:AddLine("Inspect equipped carried bag sizes and bank storage slots across all alts.", 0.8, 0.8, 0.8, true)
+                elseif self.tabId == 11 then
+                    GameTooltip:AddLine(string.format("Consumables (%s Queued)", bCount or "0"), 1, 1, 1)
+                    GameTooltip:AddLine("Manage Potions, Elixirs, Flasks, Scrolls, Buff Food, and Weapon Imbues with step-down sender reserve and Bank Alt liquidation.", 0.8, 0.8, 0.8, true)
                 elseif self.tabId == 8 then
                     GameTooltip:AddLine("Settings & Preferences", 1, 1, 1)
                     GameTooltip:AddLine("Configure themes, display options, cohorts, and tracking filters.", 0.8, 0.8, 0.8, true)
@@ -2842,10 +3159,65 @@ function ForeverAlts:CreateModernMainFrame()
 
     local legendText = cmdBar:CreateFontString(nil, "OVERLAY")
     self:SetWidgetFont(legendText, 11, "")
-    legendText:SetPoint("RIGHT", cmdBar, "RIGHT", -14, 0)
+    legendText:SetPoint("RIGHT", cmdBar, "RIGHT", -26, 0)
     legendText:SetText("Capped means at the XP cap. Losing means XP is being wasted.")
     legendText:SetTextColor(mutedR, mutedG, mutedB)
     frame.legendText = legendText
+
+    -- Bottom-Right Resize Grip (remembers size & position; double-click resets to 1440x800)
+    local resizeGrip = CreateFrame("Button", "ForeverAltsResizeGrip", frame)
+    resizeGrip:SetSize(18, 18)
+    resizeGrip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+    resizeGrip:SetFrameLevel((cmdBar.GetFrameLevel and cmdBar:GetFrameLevel() or 10) + 10)
+    resizeGrip:EnableMouse(true)
+    if resizeGrip.SetNormalTexture then
+        resizeGrip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    end
+    if resizeGrip.SetHighlightTexture then
+        resizeGrip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    end
+    if resizeGrip.SetPushedTexture then
+        resizeGrip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    end
+    local lastGripClick = 0
+    resizeGrip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        if InCombatLockdown and InCombatLockdown() then return end
+        local now = (GetTime and GetTime()) or 0
+        if (now - lastGripClick) < 0.35 and now > 0 then
+            lastGripClick = 0
+            ForeverAlts:ResetWindowGeometry(frame)
+            ForeverAlts:Print("Window size & position reset to 1440x800.")
+            return
+        end
+        lastGripClick = now
+        if frame.StartSizing then
+            frame:StartSizing("BOTTOMRIGHT")
+        end
+    end)
+    resizeGrip:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then return end
+        if frame.StopMovingOrSizing then frame:StopMovingOrSizing() end
+        local cw, ch = ClampWindowSize(frame:GetWidth(), frame:GetHeight())
+        frame:SetSize(cw, ch)
+        ForeverAlts:SaveWindowSize(frame)
+        ForeverAlts:SaveWindowPosition(frame)
+        ForeverAlts:OnMainFrameResized()
+    end)
+    resizeGrip:SetScript("OnEnter", function(gSelf)
+        if GameTooltip then
+            GameTooltip:SetOwner(gSelf, "ANCHOR_LEFT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("Resize Window", 1, 0.82, 0)
+            GameTooltip:AddLine("Drag to resize (remembered across reloads).", 0.85, 0.85, 0.85)
+            GameTooltip:AddLine("Double-click to reset to 1440x800.", 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+        end
+    end)
+    resizeGrip:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    frame.resizeGrip = resizeGrip
 
     local promptBox = CreateFrame("EditBox", "ForeverAltsPromptEditBox", cmdBar, BackdropTemplateMixin and "BackdropTemplate" or nil)
     self:SetWidgetFont(promptBox, 13, "", "mono")
@@ -3996,7 +4368,7 @@ function ForeverAlts:CreateModernMainFrame()
     mailActionBar:Hide()
     frame.mailActionBar = mailActionBar
 
-    local btnConsumables = CreateRetroButton(mailActionBar, "Auto-Mail Consumables: ON", 185, 22, function()
+    local btnConsumables = CreateRetroButton(mailActionBar, "Other Consumables: ON", 185, 22, function()
         ForeverAlts:ToggleAutoMailConsumables()
         ForeverAlts:Render()
     end)
@@ -4061,27 +4433,15 @@ function ForeverAlts:CreateModernMainFrame()
         headerButtons[i] = btn
     end
 
-    -- Rows List Container
-    local rowsContainer = CreateFrame("Frame", "ForeverAltsRowsContainer", mainCol)
+    -- Rows List Container (Clipped ScrollFrame with slim scrollbar)
+    local rowsContainer = CreateFrame("ScrollFrame", "ForeverAltsRowsContainer", mainCol)
     rowsContainer:SetPoint("TOPLEFT", headerFrame, "BOTTOMLEFT", 0, -4)
     rowsContainer:SetPoint("BOTTOMRIGHT", mainCol, "BOTTOMRIGHT", 0, 0)
-    rowsContainer:EnableMouseWheel(true)
-    rowsContainer:SetScript("OnMouseWheel", function(self, delta)
-        if delta > 0 then
-            if currentPage > 1 then
-                currentPage = currentPage - 1
-                PlayRetroSound()
-                ForeverAlts:Render()
-            end
-        else
-            if currentPage < totalPages then
-                currentPage = currentPage + 1
-                PlayRetroSound()
-                ForeverAlts:Render()
-            end
-        end
-    end)
+    local rowsScrollChild = CreateFrame("Frame", "ForeverAltsRowsScrollChild", rowsContainer)
+    rowsScrollChild:SetSize(840, 400)
+    AttachSlimScrollBar(rowsContainer, rowsScrollChild, 62)
     frame.rowsContainer = rowsContainer
+    frame.rowsScrollChild = rowsScrollChild
 
     -- Hidden Button for Enter keyboard override (details on Enter)
     local btnFocusEnter = _G["ForeverAltsFocusEnterBtn"] or CreateFrame("Button", "ForeverAltsFocusEnterBtn", frame)
@@ -4139,13 +4499,12 @@ function ForeverAlts:CreateModernMainFrame()
         ForeverAlts:Toggle(false)
     end)
 
-    -- Initialize 12 pooled row frames for Modern UI (Phase 2: Row List)
-    local MODERN_ROWS_COUNT = 12
-    for i = 1, MODERN_ROWS_COUNT do
-        local row = CreateFrame("Button", "CLIAltsModernRow" .. i, rowsContainer, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    -- Dynamic pooled row factory for ScrollFrame (starts with 12, grows seamlessly for large rosters)
+    local function CreateModernRow(i)
+        local row = CreateFrame("Button", "CLIAltsModernRow" .. i, rowsScrollChild, BackdropTemplateMixin and "BackdropTemplate" or nil)
         row:SetHeight(54)
-        row:SetPoint("TOPLEFT", rowsContainer, "TOPLEFT", 0, -((i - 1) * 62))
-        row:SetPoint("RIGHT", rowsContainer, "RIGHT", 0, 0)
+        row:SetPoint("TOPLEFT", rowsScrollChild, "TOPLEFT", 0, -((i - 1) * 62))
+        row:SetPoint("RIGHT", rowsScrollChild, "RIGHT", 0, 0)
         row.rowIndex = i
         if row.SetClipsChildren then row:SetClipsChildren(true) end
         row:SetBackdrop({
@@ -4488,6 +4847,12 @@ function ForeverAlts:CreateModernMainFrame()
         end)
 
         rowFrames[i] = row
+        return row
+    end
+    frame.createModernRow = CreateModernRow
+    local MODERN_ROWS_COUNT = 12
+    for i = 1, MODERN_ROWS_COUNT do
+        CreateModernRow(i)
     end
     frame.rowFrames = rowFrames
 
@@ -4880,6 +5245,9 @@ function ForeverAlts:NavigateSelection(delta)
         end
         PlayRetroSound()
         self:Render()
+        if self.EnsureRowVisible then
+            self:EnsureRowVisible(newIndex)
+        end
     end
 end
 
@@ -5277,6 +5645,7 @@ function ForeverAlts:Render(force)
         [8] = "SETTINGS & PREFERENCES",
         [9] = "SETTINGS & PREFERENCES",
         [10] = "BAGS & BANK",
+        [11] = "CONSUMABLES & BUFFS",
     }
     local curTabTitle = tabTitles[activeTab] or "OVERVIEW"
     if mainFrame.titleText then
@@ -5296,6 +5665,8 @@ function ForeverAlts:Render(force)
             mainFrame.subViewFilters:SetText("CONFIGURATION · CRT THEMES · SCALE · CHAT CLONER")
         elseif activeTab == 10 then
             mainFrame.subViewFilters:SetText("EQUIPPED BAG SLOTS · BANK STORAGE · SLOT SIZES & UPGRADE CANDIDATES")
+        elseif activeTab == 11 then
+            mainFrame.subViewFilters:SetText("STRICT SENDER RESERVE · RANK-TIER ROUTING · BANK ALT LIQUIDATION · HIGHEST LEVEL PRIORITY")
         elseif activeTab == 6 then
             mainFrame.subViewFilters:SetText("COOLDOWNS · RAID LOCKOUTS · LAST ACTIVE ZONES · HEARTHSTONE BINDS")
         elseif activeTab == 4 then
@@ -5342,7 +5713,7 @@ function ForeverAlts:Render(force)
             mainFrame.mailActionBar:Show()
             local isCons = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoMailConsumables
             if mainFrame.mailActionBar.btnConsumables and mainFrame.mailActionBar.btnConsumables.label then
-                mainFrame.mailActionBar.btnConsumables.label:SetText(isCons and "Auto-Mail Consumables: ON" or "Auto-Mail Consumables: OFF")
+                mainFrame.mailActionBar.btnConsumables.label:SetText(isCons and "Other Consumables: ON" or "Other Consumables: OFF")
             end
         else
             mainFrame.mailActionBar:Hide()
@@ -5381,7 +5752,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.headerFrame and mainFrame.rowsContainer and mainFrame.filterBar and mainFrame.mainCol then
-        if activeTab == 8 or activeTab == 10 then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 then
             mainFrame.headerFrame:Hide()
             mainFrame.rowsContainer:Hide()
         else
@@ -5395,13 +5766,13 @@ function ForeverAlts:Render(force)
             mainFrame.rowsContainer:Show()
         end
     elseif mainFrame.headerFrame then
-        if activeTab == 8 or activeTab == 10 then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 then
             mainFrame.headerFrame:Hide()
         else
             mainFrame.headerFrame:Show()
         end
         if mainFrame.rowsContainer then
-            if activeTab == 8 or activeTab == 10 then
+            if activeTab == 8 or activeTab == 10 or activeTab == 11 then
                 mainFrame.rowsContainer:Hide()
             else
                 mainFrame.rowsContainer:Show()
@@ -5501,7 +5872,7 @@ function ForeverAlts:Render(force)
                 end
                 mainFrame.filterBar:Show()
             end
-        elseif activeTab == 8 or activeTab == 10 then
+        elseif activeTab == 8 or activeTab == 10 or activeTab == 11 then
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
@@ -5903,6 +6274,14 @@ function ForeverAlts:Render(force)
                     else
                         navBtn.badge:Hide()
                     end
+                elseif navBtn.tabId == 11 then
+                    local count = badgeCounts.potions or 0
+                    if count > 0 then
+                        SetBadgeCount(navBtn.badge, count)
+                        navBtn.badge:Show()
+                    else
+                        navBtn.badge:Hide()
+                    end
                 end
             end
         end
@@ -5910,6 +6289,37 @@ function ForeverAlts:Render(force)
 
     if self.UpdateFilterChips then
         self:UpdateFilterChips()
+    end
+
+    -- Tab 11: Potions Routing (Embedded Panel View)
+    if activeTab == 11 then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then
+            sd:Hide()
+        end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then
+            mainFrame.bagsPanel:Hide()
+        end
+        if mainFrame.detailPanel then
+            mainFrame.detailPanel:Hide()
+        end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        local pp = mainFrame.potionsPanel or (self.CreatePotionsPanel and self:CreatePotionsPanel())
+        if pp then
+            pp:Show()
+            if self.RenderPotionsPanel then
+                self:RenderPotionsPanel()
+            end
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then
+        mainFrame.potionsPanel:Hide()
     end
 
     -- Tab 10: Bags & Bank (Embedded Panel View)
@@ -5981,11 +6391,17 @@ function ForeverAlts:Render(force)
     local mutedR, mutedG, mutedB = self:Hex("muted")
     local dangerR, dangerG, dangerB = self:Hex("danger")
 
+    -- Ensure pooled rows cover ALL filtered characters inside the clipped ScrollFrame
+    if mainFrame.createModernRow and #chars > #rowFrames then
+        for i = #rowFrames + 1, #chars do
+            mainFrame.createModernRow(i)
+        end
+    end
+
     for rowIndex = 1, #rowFrames do
         local row = rowFrames[rowIndex]
-        if rowIndex <= numRows then
-            local charIndex = (currentPage - 1) * numRows + rowIndex
-            local char = chars[charIndex]
+        if rowIndex <= #chars then
+            local char = chars[rowIndex]
 
             if char then
                 row.charData = char
@@ -6192,6 +6608,16 @@ function ForeverAlts:Render(force)
             row:Hide()
         end
     end
+    if mainFrame.rowsContainer and mainFrame.rowsContainer.UpdateScrollLayout then
+        mainFrame.rowsContainer:UpdateScrollLayout(#chars * 62, false)
+    end
+    if mainFrame.btnPrev and mainFrame.btnNext and mainFrame.pageText then
+        mainFrame.btnPrev:Hide()
+        mainFrame.btnNext:Hide()
+        mainFrame.pageText:ClearAllPoints()
+        mainFrame.pageText:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOMLEFT", 18, 12)
+        mainFrame.pageText:SetText(string.format("TRACKED: %d ALTS%s", #chars, filterSuffix))
+    end
         self:UpdateDetailPanel()
         self._cachedPriorityList = nil
         self._cachedMailReadySummary = nil
@@ -6382,6 +6808,9 @@ function ForeverAlts:ApplyTheme()
     if mainFrame and mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() and self.RenderBagsPanel then
         self:RenderBagsPanel()
     end
+    if mainFrame and mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() and self.RenderPotionsPanel then
+        self:RenderPotionsPanel()
+    end
 end
 
 -- ----------------------------------------------------------------------------
@@ -6412,16 +6841,22 @@ function ForeverAlts:SwitchTab(tabId)
     if tabId == 2 or tabId == 3 then tabId = 1 end
     if tabId == 5 then tabId = 6 end
     if tabId == 9 then tabId = 8 end
-    if tabId ~= 10 and (tabId < 1 or tabId > 8) then return end
+    if tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then return end
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.activeTab = tabId
     end
     currentPage = 1
+    if self.UpdateRowsScrollLayout then
+        self:UpdateRowsScrollLayout(true)
+    end
     PlayRetroSound()
     self:Render()
 end
 
 function ForeverAlts:SetFilter(filterStr)
+    if self.UpdateRowsScrollLayout then
+        self:UpdateRowsScrollLayout(true)
+    end
     if not filterStr or filterStr == "" then
         self.activeFilter = nil
     else
@@ -6645,6 +7080,21 @@ function ForeverAlts:ExecutePromptCommand(input)
     elseif cmd == "bags" or cmd == "bag" then
         self:SwitchTab(10)
         self:SetPromptFeedback("Switched to Bags & Bank.")
+
+    elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot"
+        or cmd == "consumables" or cmd == "consumable" or cmd == "buffs" or cmd == "buff"
+        or cmd == "elixirs" or cmd == "elixir" or cmd == "flasks" or cmd == "flask"
+        or cmd == "buffscrolls" or cmd == "food" or cmd == "bufffood"
+        or cmd == "imbues" or cmd == "imbue" or cmd == "stones" or cmd == "oils" then
+        if cmd == "elixirs" or cmd == "elixir" then self.consumablesSubTab = "elixirs"
+        elseif cmd == "flasks" or cmd == "flask" then self.consumablesSubTab = "flasks"
+        elseif cmd == "buffscrolls" then self.consumablesSubTab = "scrolls"
+        elseif cmd == "food" or cmd == "bufffood" then self.consumablesSubTab = "food"
+        elseif cmd == "imbues" or cmd == "imbue" or cmd == "stones" or cmd == "oils" then self.consumablesSubTab = "imbues"
+        elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot" then self.consumablesSubTab = "potions"
+        end
+        self:SwitchTab(11)
+        self:SetPromptFeedback("Switched to Consumables & Buffs.")
 
     elseif cmd == "hide" or cmd == "unhide" then
         if args and args ~= "" then
@@ -8810,7 +9260,7 @@ function ForeverAlts:ToggleChatSourceDropdown()
 
             local isSelected = (sd.selectedChatSource == p.key)
             local tag = p.isCurrent and " (Current)" or ""
-            local labelTxt = string.format("%s%s (%d tabs)%s", isSelected and "● " or "  ", p.name, p.numWindows, tag)
+            local labelTxt = string.format("%s%s (%d tabs)%s", isSelected and "* " or "  ", p.name, p.numWindows, tag)
             btn.label:SetText(labelTxt)
             btn.label:SetJustifyH("LEFT")
             btn.label:ClearAllPoints()
@@ -8827,7 +9277,7 @@ function ForeverAlts:ToggleChatSourceDropdown()
 
             btn:SetScript("OnClick", function()
                 sd.selectedChatSource = p.key
-                sd.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) ▼", p.name, p.numWindows))
+                sd.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", p.name, p.numWindows))
                 if sd.chatStatus then
                     sd.chatStatus:SetText(string.format("Selected source: |cffffd700%s|r (%d windows). Click [ Copy Chat Layout ] to apply.", p.name, p.numWindows))
                 end
@@ -9006,12 +9456,30 @@ function ForeverAlts:CreateSettingsPanel()
         btnMail:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -306)
         sd.btnMail = btnMail
 
-        local btnCons = CreateRetroButton(sd, "Route Consumables: DISABLED", 310, 26, function()
-            ForeverAltsDB.settings = ForeverAltsDB.settings or {}
-            ForeverAltsDB.settings.autoMailConsumables = not ForeverAltsDB.settings.autoMailConsumables
+        local btnCons = CreateRetroButton(sd, "Consumables & Buffs: ENABLED", 310, 26, function()
+            if ForeverAlts.TogglePotionAutoSend then
+                ForeverAlts:TogglePotionAutoSend()
+            else
+                local pdb = ForeverAlts.EnsurePotionsDB and ForeverAlts:EnsurePotionsDB()
+                if pdb then pdb.enabled = (pdb.enabled == false) end
+            end
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnCons:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -336)
+        btnCons:HookScript("OnEnter", function(sSelf)
+            if GameTooltip then
+                GameTooltip:SetOwner(sSelf, "ANCHOR_TOP")
+                GameTooltip:ClearLines()
+                GameTooltip:AddLine("Consumables & Buffs Router (Tab 11)", 1, 0.82, 0)
+                GameTooltip:AddLine("Controls reserve-protected routing for Potions, Elixirs,", 0.88, 0.88, 0.88)
+                GameTooltip:AddLine("Flasks, Stat Scrolls, Buff Food, and Weapon Imbues.", 0.88, 0.88, 0.88)
+                GameTooltip:AddLine("Plain food/water/bandages stay protected in bags (/falts mailconsumables).", 0.65, 0.72, 0.82)
+                GameTooltip:Show()
+            end
+        end)
+        btnCons:HookScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
         sd.btnCons = btnCons
 
         local btnAutoSend = CreateRetroButton(sd, "Auto-Fill On Mail Open: ENABLED", 310, 26, function()
@@ -9049,7 +9517,7 @@ function ForeverAlts:CreateSettingsPanel()
         chatDesc:SetText("Clone chat windows, tabs, font sizes, message groups, channels, and positions from an alt to this character.")
         sd.chatDesc = chatDesc
 
-        local btnChatSource = CreateRetroButton(sd, "Source: [Select Alt] ▼", 260, 26, function()
+        local btnChatSource = CreateRetroButton(sd, "Source: [Select Alt] [v]", 260, 26, function()
             ForeverAlts:ToggleChatSourceDropdown()
         end, 11)
         btnChatSource:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -476)
@@ -9136,7 +9604,7 @@ function ForeverAlts:CreateSettingsPanel()
         local tip = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(tip, 11, "")
         tip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -558)
-        tip:SetText("Tip: Commands /falts copychat <alt>, /falts syncchat <alt|now|off>, /falts theme <name> also work.")
+        tip:SetText("Tip: Commands /falts copychat <alt>, /falts syncchat <alt / now / off>, /falts theme <name> also work.")
         sd.tip = tip
 
         -- Bottom utility buttons
@@ -9159,10 +9627,11 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAltsDB.settings.themeExplicit = true
             ForeverAlts:SetScale(1.0)
             ForeverAlts:SetFontSize(18)
+            ForeverAlts:ResetWindowGeometry(mainFrame)
             ForeverAlts:ApplyTheme()
             ForeverAlts:Render()
             ForeverAlts:UpdateSettingsDialog()
-            ForeverAlts:Print("Visual settings reset to defaults.")
+            ForeverAlts:Print("Visual settings, window size, and position reset to defaults.")
         end, 11)
         btnReset:SetPoint("LEFT", btnCenter, "RIGHT", 12, 0)
         sd.btnReset = btnReset
@@ -9215,7 +9684,7 @@ function ForeverAlts:UpdateSettingsDialog()
     for _, btn in ipairs(settingsDialog.themeButtons or {}) do
         local isSel = (btn.themeKey == curTheme)
         btn.isSelected = isSel
-        btn.label:SetText(string.format("%s %s", isSel and "[●]" or "[ ]", btn.themeName or ""))
+        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", btn.themeName or ""))
         if isSel then
             btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
             if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
@@ -9234,7 +9703,7 @@ function ForeverAlts:UpdateSettingsDialog()
         local isSel = (btn.fontSize == curFont)
         btn.isSelected = isSel
         local base = (btn.fontSize == 18) and string.format("%dpx*", btn.fontSize) or string.format("%dpx", btn.fontSize)
-        btn.label:SetText(string.format("%s %s", isSel and "[●]" or "[ ]", base))
+        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", base))
         if isSel then
             btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
             if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
@@ -9254,7 +9723,7 @@ function ForeverAlts:UpdateSettingsDialog()
         btn.isSelected = isSel
         local pct = math.floor(btn.scaleVal * 100 + 0.5)
         local base = (math.abs(btn.scaleVal - 1.0) < 0.05) and string.format("%d%%*", pct) or string.format("%d%%", pct)
-        btn.label:SetText(string.format("%s %s", isSel and "[●]" or "[ ]", base))
+        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", base))
         if isSel then
             btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
             if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
@@ -9310,9 +9779,9 @@ function ForeverAlts:UpdateSettingsDialog()
         settingsDialog.btnMail.label:SetText(string.format("Mail Auto-Fill: %s", mailOn and "|cff00ff66ENABLED|r" or "|cffff4444DISABLED|r"))
     end
 
-    local consOn = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoMailConsumables == true)
+    local buffsOn = not (ForeverAltsDB and ForeverAltsDB.potions and ForeverAltsDB.potions.enabled == false)
     if settingsDialog.btnCons then
-        settingsDialog.btnCons.label:SetText(string.format("Route Consumables: %s", consOn and "|cff00ff66ON (Active)|r" or "|cffffb033OFF (Protected)|r"))
+        settingsDialog.btnCons.label:SetText(string.format("Consumables & Buffs: %s", buffsOn and "|cff00ff66ENABLED|r" or "|cffffb033PAUSED|r"))
     end
 
     local autoSendOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoFillMailOnSend == false)
@@ -9368,13 +9837,13 @@ function ForeverAlts:UpdateSettingsDialog()
 
     if settingsDialog.btnChatSource then
         if selProfile then
-            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) ▼", selProfile.name, selProfile.numWindows))
+            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", selProfile.name, selProfile.numWindows))
         elseif #profiles > 0 then
-            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) ▼", profiles[1].name, profiles[1].numWindows))
+            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", profiles[1].name, profiles[1].numWindows))
             settingsDialog.selectedChatSource = profiles[1].key
             selProfile = profiles[1]
         else
-            settingsDialog.btnChatSource.label:SetText("Source: [No Alts Saved] ▼")
+            settingsDialog.btnChatSource.label:SetText("Source: [No Alts Saved] [v]")
         end
 
         settingsDialog.btnChatSource.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
@@ -10010,6 +10479,31 @@ function ForeverAlts:UpdateMailAutoFillButton()
             topBtn:Hide()
         end
     end
+
+    local potBtn = self.mailPotionsButton
+    if potBtn then
+        local enabled = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showMailAutoFillButton == false)
+            and not (ForeverAltsDB and ForeverAltsDB.potions and ForeverAltsDB.potions.enabled == false)
+        local pDist = (enabled and self.ComputePotionDistribution) and self:ComputePotionDistribution() or nil
+        local pCount = (pDist and pDist.totalPackages) or 0
+        if enabled and pCount > 0 then
+            if potBtn.label then
+                potBtn.label:SetText(string.format("|cff69ccf0[ BUFFS (%d) ]|r", pCount))
+            end
+            if potBtn.SetBackdropBorderColor then
+                potBtn:SetBackdropBorderColor(0.41, 0.80, 0.94, 0.9)
+            end
+            potBtn:ClearAllPoints()
+            if topBtn and topBtn:IsShown() then
+                potBtn:SetPoint("TOPLEFT", topBtn, "BOTTOMLEFT", 0, -4)
+            elseif btn then
+                potBtn:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -4)
+            end
+            potBtn:Show()
+        else
+            potBtn:Hide()
+        end
+    end
 end
 
 function ForeverAlts:InitMailAutoFillButton()
@@ -10172,6 +10666,67 @@ function ForeverAlts:InitMailAutoFillButton()
     end)
     topBtn:Hide()
     self.mailTopUpButton = topBtn
+
+    local potBtn = _G["ForeverAltsMailPotionsBtn"] or CreateFrame("Button", "ForeverAltsMailPotionsBtn", parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    potBtn:SetSize(115, 20)
+    potBtn:ClearAllPoints()
+    potBtn:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -4)
+    potBtn:SetFrameStrata("HIGH")
+    if potBtn.SetBackdrop then
+        potBtn:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            tile = false, tileSize = 0, edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 }
+        })
+        if potBtn.SetBackdropColor then
+            potBtn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
+        end
+        if potBtn.SetBackdropBorderColor then
+            potBtn:SetBackdropBorderColor(0.41, 0.80, 0.94, 0.9)
+        end
+    end
+    local potLabel = potBtn.label or potBtn:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(potLabel, 12, "OUTLINE")
+    potLabel:SetPoint("CENTER", potBtn, "CENTER", 0, 0)
+    potLabel:SetText("|cff69ccf0[ POTIONS ]|r")
+    potBtn.label = potLabel
+    potBtn:RegisterForClicks("LeftButtonUp")
+    potBtn:SetScript("OnEnter", function(s)
+        if GameTooltip then
+            GameTooltip:SetOwner(s, "ANCHOR_TOPRIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("|cff69ccf0ForeverAlts: Consumables & Buffs Router|r")
+            GameTooltip:AddLine("Left-Click: Attach queued potions with exact stack splitting (protects sender reserve).", 0.9, 0.9, 0.9, true)
+            local pDist = ForeverAlts.ComputePotionDistribution and ForeverAlts:ComputePotionDistribution() or nil
+            if pDist and pDist.packages then
+                local shownMax = math.min(#pDist.packages, 6)
+                for idx = 1, shownMax do
+                    local pkg = pDist.packages[idx]
+                    local tag = pkg.isBankSale and " |cffffb547[Bank Sale]|r" or string.format(" (#%d)", pkg.priority or idx)
+                    GameTooltip:AddLine(string.format("  * %s%s: %d pot(s)", pkg.destName, tag, pkg.totalQty or 0), 0.9, 0.9, 0.9)
+                end
+            end
+            GameTooltip:AddLine("|cffa9a08cConfigure in Tab 11 (/falts potions)|r", 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+        end
+        if s.SetBackdropColor then
+            s:SetBackdropColor(0.10, 0.16, 0.24, 0.95)
+        end
+    end)
+    potBtn:SetScript("OnLeave", function(s)
+        if GameTooltip then GameTooltip:Hide() end
+        if s.SetBackdropColor then
+            s:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
+        end
+    end)
+    potBtn:SetScript("OnClick", function()
+        if ForeverAlts.FillSendMailPotions then
+            ForeverAlts:FillSendMailPotions(nil, false, true)
+        end
+    end)
+    potBtn:Hide()
+    self.mailPotionsButton = potBtn
 
     if parent and parent.HookScript then
         pcall(parent.HookScript, parent, "OnShow", function()
@@ -10767,23 +11322,15 @@ function ForeverAlts:CreateBagsPanel()
     inspDetail:SetText("Displays bag name, slot capacity, used/free counts, and upgrade recommendations.")
     insp.detail = inspDetail
 
-    -- 6. Character Rows Container (8 rows)
-    local listContainer = CreateFrame("Frame", "ForeverAltsBagsList", bp)
+    -- 6. Character Rows Container (Clipped ScrollFrame with slim scrollbar)
+    local listContainer = CreateFrame("ScrollFrame", "ForeverAltsBagsList", bp)
     listContainer:SetPoint("TOPLEFT", colHdr, "BOTTOMLEFT", 0, -4)
     listContainer:SetPoint("BOTTOMRIGHT", insp, "TOPRIGHT", 0, 6)
-    listContainer:EnableMouseWheel(true)
-    listContainer:SetScript("OnMouseWheel", function(_, delta)
-        if delta > 0 and currentPage > 1 then
-            currentPage = currentPage - 1
-            PlayRetroSound()
-            ForeverAlts:RenderBagsPanel()
-        elseif delta < 0 and currentPage < (bp.totalPages or 1) then
-            currentPage = currentPage + 1
-            PlayRetroSound()
-            ForeverAlts:RenderBagsPanel()
-        end
-    end)
+    local bagsScrollChild = CreateFrame("Frame", "ForeverAltsBagsScrollChild", listContainer)
+    bagsScrollChild:SetSize(1180, 420)
+    AttachSlimScrollBar(listContainer, bagsScrollChild, 54)
     bp.listContainer = listContainer
+    bp.scrollChild = bagsScrollChild
 
     local emptyListMsg = listContainer:CreateFontString(nil, "OVERLAY")
     self:SetWidgetFont(emptyListMsg, 13, "OUTLINE")
@@ -10793,13 +11340,12 @@ function ForeverAlts:CreateBagsPanel()
     emptyListMsg:Hide()
     bp.emptyListMsg = emptyListMsg
 
-    local BAGS_ROWS_COUNT = 8
     bp.rows = {}
-    for i = 1, BAGS_ROWS_COUNT do
-        local row = CreateFrame("Button", "ForeverAltsBagsRow" .. i, listContainer, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    local function CreateBagsRow(i)
+        local row = CreateFrame("Button", "ForeverAltsBagsRow" .. i, bagsScrollChild, BackdropTemplateMixin and "BackdropTemplate" or nil)
         row:SetHeight(50)
-        row:SetPoint("TOPLEFT", listContainer, "TOPLEFT", 0, -((i - 1) * 54))
-        row:SetPoint("RIGHT", listContainer, "RIGHT", 0, 0)
+        row:SetPoint("TOPLEFT", bagsScrollChild, "TOPLEFT", 0, -((i - 1) * 54))
+        row:SetPoint("RIGHT", bagsScrollChild, "RIGHT", 0, 0)
         row:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -10928,6 +11474,11 @@ function ForeverAlts:CreateBagsPanel()
         row.bankNoticeBtn = bankNoticeBtn
 
         bp.rows[i] = row
+        return row
+    end
+    bp.createRow = CreateBagsRow
+    for i = 1, 8 do
+        CreateBagsRow(i)
     end
 
     self:UpdateBagsInspector(nil, nil, nil)
@@ -11094,24 +11645,20 @@ function ForeverAlts:RenderBagsPanel()
         return (a.name or "") < (b.name or "")
     end)
 
-    local rowsPerPage = #(bp.rows or {})
-    if rowsPerPage < 1 then rowsPerPage = 8 end
-    local tp = math.max(1, math.ceil(#filtered / rowsPerPage))
-    bp.totalPages = tp
-    totalPages = tp
-    if currentPage > tp then currentPage = tp end
-    if currentPage < 1 then currentPage = 1 end
+    bp.totalPages = 1
+    totalPages = 1
+    currentPage = 1
 
     if bp.pageLabel then
-        bp.pageLabel:SetText(string.format("%d/%d · %d Alts", currentPage, tp, #filtered))
+        bp.pageLabel:SetText(string.format("%d Alts", #filtered))
     end
-    if bp.btnPagePrev then
-        if tp > 1 then bp.btnPagePrev:Show() else bp.btnPagePrev:Hide() end
-        bp.btnPagePrev:SetEnabled(currentPage > 1)
-    end
-    if bp.btnPageNext then
-        if tp > 1 then bp.btnPageNext:Show() else bp.btnPageNext:Hide() end
-        bp.btnPageNext:SetEnabled(currentPage < tp)
+    if bp.btnPagePrev then bp.btnPagePrev:Hide() end
+    if bp.btnPageNext then bp.btnPageNext:Hide() end
+
+    if bp.createRow and #filtered > #(bp.rows or {}) then
+        for i = #(bp.rows or {}) + 1, #filtered do
+            bp.createRow(i)
+        end
     end
 
     if bp.emptyListMsg then
@@ -11119,7 +11666,7 @@ function ForeverAlts:RenderBagsPanel()
     end
 
     for rowIdx, row in ipairs(bp.rows or {}) do
-        local char = filtered[(currentPage - 1) * rowsPerPage + rowIdx]
+        local char = filtered[rowIdx]
         if char then
             local s = summaries[char]
             local isSelected = (ForeverAlts.selectedCharKey and (char.fullName == ForeverAlts.selectedCharKey or char.name == ForeverAlts.selectedCharKey))
@@ -11276,6 +11823,9 @@ function ForeverAlts:RenderBagsPanel()
             row:Hide()
         end
     end
+    if bp.listContainer and bp.listContainer.UpdateScrollLayout then
+        bp.listContainer:UpdateScrollLayout(#filtered * 54, false)
+    end
 
     if bp.inspector then
         if bp.inspector.SetBackdropColor then bp.inspector:SetBackdropColor(panelR, panelG, panelB, panelA) end
@@ -11285,6 +11835,1175 @@ function ForeverAlts:RenderBagsPanel()
             if bp.inspector.hintFrame.SetBackdropBorderColor then bp.inspector.hintFrame:SetBackdropBorderColor(lineR, lineG, lineB, 0.7) end
         end
     end
+end
+
+-- ----------------------------------------------------------------------------
+-- Tab 11: Potions Routing Panel (Embedded Panel)
+-- ----------------------------------------------------------------------------
+local POTIONS_ROWS_PER_PAGE = 8
+local POTIONS_LEFT_COL_W = 196
+local POTIONS_CELL_GAP = 4
+
+local function GetPotionStatusStyle(self, status)
+    local panelR, panelG, panelB = self:Hex("panel")
+    local lineR, lineG, lineB = self:Hex("line")
+    local mutedR, mutedG, mutedB = self:Hex("muted")
+    local readyR, readyG, readyB = self:Hex("ready")
+    local warnR, warnG, warnB = self:Hex("warn")
+    local dangerR, dangerG, dangerB = self:Hex("danger")
+
+    if status == "queued" then
+        return 0.18, 0.45, 0.65, 0.90, 0.08, 0.18, 0.28, 0.85, 0.45, 0.82, 1.0
+    elseif status == "partial" then
+        return warnR, warnG, warnB, 0.90, 0.26, 0.19, 0.06, 0.78, warnR, warnG, warnB
+    elseif status == "sender-low" or status == "locked" then
+        return dangerR, dangerG, dangerB, 0.90, 0.25, 0.08, 0.08, 0.75, 1.0, 0.48, 0.48
+    elseif status == "sender-exact" then
+        return warnR, warnG, warnB, 0.75, 0.20, 0.16, 0.06, 0.65, warnR, warnG, warnB
+    elseif status == "sender-surplus" or status == "ok" then
+        return readyR, readyG, readyB, 0.75, 0.07, 0.20, 0.12, 0.70, readyR, readyG, readyB
+    elseif status == "transit" then
+        return 0.35, 0.58, 0.95, 0.85, 0.09, 0.16, 0.30, 0.72, 0.58, 0.78, 1.0
+    elseif status == "empty-surplus" or status == "paused" then
+        return warnR, warnG, warnB, 0.65, panelR, panelG, panelB, 0.85, warnR, warnG, warnB
+    elseif status == "bank" then
+        return 0.65, 0.52, 0.18, 0.65, 0.18, 0.14, 0.06, 0.55, 0.92, 0.78, 0.35
+    else
+        return lineR, lineG, lineB, 0.35, panelR, panelG, panelB, 0.45, mutedR, mutedG, mutedB
+    end
+end
+
+local function ShowPotionItemTooltip(owner, fam, rank, cellInfo, altChar, priority, senderName)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    local setOk = false
+    if rank and rank.itemID and GameTooltip.SetItemByID then
+        setOk = pcall(GameTooltip.SetItemByID, GameTooltip, rank.itemID)
+    end
+    if not setOk or (GameTooltip.NumLines and GameTooltip:NumLines() == 0) then
+        if rank then
+            GameTooltip:AddLine(string.format("|cff%s%s|r", fam.colorHex or "ffffff", rank.name or fam.name), 1, 1, 1)
+            if rank.req then
+                GameTooltip:AddLine(string.format("Requires Level %d", rank.req), 0.9, 0.9, 0.9)
+            end
+            if rank.effect then
+                GameTooltip:AddLine("Use: " .. rank.effect, 0.12, 1.0, 0.25, true)
+            end
+        else
+            GameTooltip:AddLine(fam.name or "Potion", 1, 1, 1)
+        end
+    end
+    GameTooltip:AddLine(" ")
+    if fam.cd then
+        GameTooltip:AddDoubleLine(fam.name or fam.short, fam.cd, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75)
+    end
+    if fam.bestFor then
+        GameTooltip:AddLine("Best for: " .. fam.bestFor, 0.65, 0.75, 0.85, true)
+    end
+    if cellInfo and altChar then
+        local cHex = select(4, ForeverAlts:GetClassColor(altChar.classFile or altChar.class or "WARRIOR")) or "ffffff"
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(
+            string.format("|cff%s%s|r · Lv %d", cHex, altChar.name or "Alt", tonumber(altChar.level) or 1),
+            string.format("Priority #%d", priority or 1),
+            1, 1, 1, 0.7, 0.7, 0.7
+        )
+        local bagsLabel = cellInfo.isSender and string.format("%d (usable; keeps up to %d)", cellInfo.bagsTop or 0, cellInfo.target or 0) or tostring(cellInfo.bagsUsable or 0)
+        GameTooltip:AddDoubleLine("In Bags:", bagsLabel, 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine("Sent (In Mail):", tostring(cellInfo.sentUsable or 0), 0.8, 0.8, 0.8, 0.58, 0.78, 1.0)
+        GameTooltip:AddDoubleLine("Target:", tostring(cellInfo.target or 0), 0.8, 0.8, 0.8, 1, 0.85, 0.35)
+        GameTooltip:AddDoubleLine("Queued Send:", tostring(cellInfo.queued or 0), 0.8, 0.8, 0.8, 0.33, 0.89, 0.60)
+        local rColor = (cellInfo.status == "locked" or cellInfo.status == "sender-low") and { 1, 0.4, 0.4 }
+            or ((cellInfo.status == "partial" or cellInfo.status == "empty-surplus" or cellInfo.status == "sender-exact") and { 1, 0.75, 0.28 })
+            or { 0.33, 0.89, 0.60 }
+        GameTooltip:AddLine(cellInfo.reason or "", rColor[1], rColor[2], rColor[3], true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("|cff55e39a[-]/[+] buttons|r: ±1 (|cff55e39aShift|r ±5)  ·  |cff57d6e8Click number|r: type exact target", 0.75, 0.75, 0.75)
+        GameTooltip:AddLine("|cffa9a08cTarget = amount to receive from alts AND keep-reserve when sending.|r", 0.65, 0.65, 0.65, true)
+    elseif senderName and cellInfo then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine(senderName .. " (Top Rank):", string.format("%d / %d", cellInfo.bags or 0, cellInfo.reserve or 0), 0.8, 0.8, 0.8, 1, 1, 1)
+        if cellInfo.locked then
+            GameTooltip:AddLine("Auto-send LOCKED (at or below reserve).", 1, 0.45, 0.45)
+        else
+            GameTooltip:AddLine(string.format("Surplus ready to route: %d", cellInfo.surplus or 0), 0.33, 0.89, 0.60)
+        end
+    end
+    GameTooltip:Show()
+end
+
+local function OpenPotionTargetEditor(pp, cellBtn)
+    if not pp or not cellBtn or not cellBtn.altKey or not cellBtn.famId then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local ed = pp.targetEditor
+    if not ed then
+        ed = CreateFrame("EditBox", nil, pp, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        ed:SetFrameStrata("DIALOG")
+        ed:SetAutoFocus(true)
+        if ed.SetNumeric then ed:SetNumeric(true) end
+        if ed.SetMaxLetters then ed:SetMaxLetters(2) end
+        ed:SetTextInsets(4, 4, 2, 2)
+        if ed.SetBackdrop then
+            ed:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+        end
+        ForeverAlts:SetWidgetFont(ed, 12, "OUTLINE", "mono")
+        ed:SetScript("OnEnterPressed", function(selfEd)
+            local val = tonumber(selfEd:GetText()) or 0
+            if selfEd.altKey and selfEd.famId and ForeverAlts.SetPotionTarget then
+                ForeverAlts:SetPotionTarget(selfEd.altKey, selfEd.famId, val)
+                if ForeverAlts.UpdateMailAutoFillButton then ForeverAlts:UpdateMailAutoFillButton() end
+            end
+            selfEd:ClearFocus()
+            selfEd:Hide()
+            if ForeverAlts.RenderPotionsPanel then ForeverAlts:RenderPotionsPanel() end
+        end)
+        ed:SetScript("OnEscapePressed", function(selfEd)
+            selfEd:ClearFocus()
+            selfEd:Hide()
+        end)
+        ed:SetScript("OnEditFocusLost", function(selfEd)
+            selfEd:Hide()
+        end)
+        pp.targetEditor = ed
+    end
+
+    local raisedR, raisedG, raisedB = ForeverAlts:Hex("raised")
+    local brandR, brandG, brandB = ForeverAlts:Hex("brand")
+    if ed.SetBackdropColor then ed:SetBackdropColor(raisedR, raisedG, raisedB, 0.98) end
+    if ed.SetBackdropBorderColor then ed:SetBackdropBorderColor(brandR, brandG, brandB, 1.0) end
+    ed.altKey = cellBtn.altKey
+    ed.famId = cellBtn.famId
+    local anchor = cellBtn.btnTarget or cellBtn
+    ed:SetSize(math.max(44, (anchor.GetWidth and anchor:GetWidth()) or 48), math.max(18, (anchor.GetHeight and anchor:GetHeight()) or 18))
+    ed:ClearAllPoints()
+    ed:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+    ed:SetText(tostring(cellBtn.curTarget or 0))
+    ed:Show()
+    ed:SetFocus()
+    if ed.HighlightText then ed:HighlightText() end
+end
+
+function ForeverAlts:CreatePotionsPanel()
+    if not mainFrame then return nil end
+    if mainFrame.potionsPanel then return mainFrame.potionsPanel end
+
+    local panelR, panelG, panelB, panelA = self:Hex("panel")
+    local raisedR, raisedG, raisedB = self:Hex("raised")
+    local lineR, lineG, lineB, lineA = self:Hex("line")
+    local textR, textG, textB = self:Hex("text")
+    local mutedR, mutedG, mutedB = self:Hex("muted")
+    local brandR, brandG, brandB = self:Hex("brand")
+
+    local pp = CreateFrame("Frame", "ForeverAltsPotionsPanel", mainFrame)
+    pp:SetSize(1206, 702)
+    pp:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPRIGHT", 12, -8)
+    pp:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -12, 42)
+    pp:Hide()
+    mainFrame.potionsPanel = pp
+
+    -- 1. Header & Action Buttons
+    local hdr = CreateFrame("Frame", nil, pp)
+    hdr:SetPoint("TOPLEFT", pp, "TOPLEFT", 0, 0)
+    hdr:SetPoint("TOPRIGHT", pp, "TOPRIGHT", 0, 0)
+    hdr:SetHeight(38)
+    pp.headerBar = hdr
+
+    local hdrTitle = hdr:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(hdrTitle, 15, "OUTLINE")
+    hdrTitle:SetPoint("TOPLEFT", hdr, "TOPLEFT", 2, -2)
+    hdrTitle:SetText("CONSUMABLES & BUFFS")
+    hdrTitle:SetTextColor(brandR, brandG, brandB)
+    pp.hdrTitle = hdrTitle
+
+    local hdrSub = hdr:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(hdrSub, 11, "")
+    hdrSub:SetPoint("TOPLEFT", hdrTitle, "BOTTOMLEFT", 0, -2)
+    hdrSub:SetText("Potions · Elixirs · Flasks · Scrolls · Buff Food · Weapon Imbues (step-down sender reserve)")
+    hdrSub:SetTextColor(mutedR, mutedG, mutedB)
+    pp.hdrSub = hdrSub
+
+    local btnFillMail = CreateRetroButton(hdr, "Fill Mail (0)", 118, 22, function()
+        if ForeverAlts.FillSendMailPotions then
+            ForeverAlts:FillSendMailPotions(nil, false, true)
+        end
+        PlayRetroSound()
+    end, 11)
+    btnFillMail:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", 0, -6)
+    pp.btnFillMail = btnFillMail
+
+    local btnOptimize = CreateRetroButton(hdr, "Optimize Class", 112, 22, function()
+        if ForeverAlts.OptimizePotionsByClass then
+            local catId = (IsShiftKeyDown and IsShiftKeyDown()) and nil or (ForeverAlts.consumablesSubTab or "potions")
+            ForeverAlts:OptimizePotionsByClass(nil, catId)
+        end
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnOptimize:SetScript("OnEnter", function(bSelf)
+        if GameTooltip then
+            GameTooltip:SetOwner(bSelf, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("Reset Class Defaults", 1, 0.82, 0)
+            GameTooltip:AddLine("Click: reset active sub-tab to defaults.", 0.85, 0.85, 0.85)
+            GameTooltip:AddLine("Shift+Click: reset all 6 consumable categories.", 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+        end
+    end)
+    btnOptimize:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    btnOptimize:SetPoint("RIGHT", btnFillMail, "LEFT", -6, 0)
+    pp.btnOptimize = btnOptimize
+
+    local btnBankAlt = CreateRetroButton(hdr, "Bank: Auto", 132, 22, function()
+        if ForeverAlts.CyclePotionBankAlt then
+            ForeverAlts:CyclePotionBankAlt()
+        end
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnBankAlt:SetPoint("RIGHT", btnOptimize, "LEFT", -6, 0)
+    pp.btnBankAlt = btnBankAlt
+
+    local btnAutoSend = CreateRetroButton(hdr, "Auto-Send: ON", 110, 22, function()
+        if ForeverAlts.TogglePotionAutoSend then
+            ForeverAlts:TogglePotionAutoSend()
+        end
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnAutoSend:SetPoint("RIGHT", btnBankAlt, "LEFT", -6, 0)
+    pp.btnAutoSend = btnAutoSend
+
+    local btnKitPreset = CreateRetroButton(hdr, "Kit: Standard", 102, 22, function()
+        if ForeverAlts.CycleKitPreset then
+            ForeverAlts:CycleKitPreset()
+        end
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnKitPreset:SetPoint("RIGHT", btnAutoSend, "LEFT", -6, 0)
+    btnKitPreset:SetScript("OnEnter", function(bSelf)
+        if GameTooltip then
+            GameTooltip:SetOwner(bSelf, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("Kit Size Preset", 1, 0.82, 0)
+            GameTooltip:AddLine("Scales class default targets:", 0.85, 0.85, 0.85)
+            GameTooltip:AddLine("Light = 0.5x · Standard = 1.0x · Heavy = 1.5x", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine("Per-cell numbers remain explicit overrides.", 0.6, 0.8, 1.0)
+            GameTooltip:Show()
+        end
+    end)
+    btnKitPreset:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    pp.btnKitPreset = btnKitPreset
+
+    local btnPlanAs = CreateRetroButton(hdr, "Plan: You", 112, 22, function()
+        if ForeverAltsDB and ForeverAltsDB.characters then
+            local keys = { "" } -- "" means current logged-in player
+            for k, c in pairs(ForeverAltsDB.characters) do
+                if type(c) == "table" and not c.ignored then
+                    table.insert(keys, c.key or c.fullName or c.name or k)
+                end
+            end
+            table.sort(keys, function(a, b)
+                if a == "" then return true end
+                if b == "" then return false end
+                return tostring(a) < tostring(b)
+            end)
+            local cur = ForeverAlts.potionsPlanAsKey or ""
+            local idx = 1
+            for i, k in ipairs(keys) do
+                if k == cur then idx = i; break end
+            end
+            local nextKey = keys[(idx % #keys) + 1]
+            ForeverAlts.potionsPlanAsKey = (nextKey ~= "") and nextKey or nil
+        end
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnPlanAs:SetPoint("RIGHT", btnKitPreset, "LEFT", -6, 0)
+    btnPlanAs:SetScript("OnEnter", function(bSelf)
+        if GameTooltip then
+            GameTooltip:SetOwner(bSelf, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("What-If Sender Preview", 1, 0.82, 0)
+            GameTooltip:AddLine("Cycle through any alt to preview what they", 0.85, 0.85, 0.85)
+            GameTooltip:AddLine("would send without logging into them.", 0.85, 0.85, 0.85)
+            GameTooltip:Show()
+        end
+    end)
+    btnPlanAs:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    pp.btnPlanAs = btnPlanAs
+
+    hdrSub:SetPoint("RIGHT", btnPlanAs, "LEFT", -10, 0)
+    hdrSub:SetJustifyH("LEFT")
+    hdrSub:SetWordWrap(false)
+
+    -- 2. Horizontal Sub-Tab Bar (Potions | Elixirs | Flasks | Scrolls | Buff Food | Weapon Imbues)
+    local subTabBar = CreateFrame("Frame", nil, pp)
+    subTabBar:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
+    subTabBar:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -4)
+    subTabBar:SetHeight(24)
+    pp.subTabBar = subTabBar
+    pp.subTabButtons = {}
+
+    local categories = self.CONSUMABLE_CATEGORIES or { { id = "potions", label = "Potions", families = self.POTION_FAMILIES or {} } }
+    local prevSubTab = nil
+    for i, cat in ipairs(categories) do
+        local catId = cat.id
+        local btnW = math.max(88, (#cat.label * 7) + 40)
+        local sb = CreateRetroButton(subTabBar, cat.label, btnW, 22, function()
+            ForeverAlts.consumablesSubTab = catId
+            if pp.rowsWrap and pp.rowsWrap.UpdateScrollLayout then
+                pp.rowsWrap:UpdateScrollLayout(pp.rowsWrap._scrollContentH, true)
+            end
+            PlayRetroSound()
+            ForeverAlts:RenderPotionsPanel()
+        end, 11)
+        sb.categoryId = catId
+        sb.baseLabel = cat.label
+        if not prevSubTab then
+            sb:SetPoint("LEFT", subTabBar, "LEFT", 0, 0)
+        else
+            sb:SetPoint("LEFT", prevSubTab, "RIGHT", 6, 0)
+        end
+        pp.subTabButtons[i] = sb
+        prevSubTab = sb
+    end
+
+    -- 2b. Compact Active Sender Banner (replaces duplicate reserve strip)
+    local senderBanner = CreateFrame("Frame", nil, pp, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    senderBanner:SetPoint("TOPLEFT", subTabBar, "BOTTOMLEFT", 0, -6)
+    senderBanner:SetPoint("TOPRIGHT", subTabBar, "BOTTOMRIGHT", 0, -6)
+    senderBanner:SetHeight(32)
+    senderBanner:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 },
+    })
+    if senderBanner.SetBackdropColor then senderBanner:SetBackdropColor(panelR, panelG, panelB, panelA) end
+    if senderBanner.SetBackdropBorderColor then senderBanner:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+    pp.senderBanner = senderBanner
+
+    local sbStats = senderBanner:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(sbStats, 11, "OUTLINE", "mono")
+    sbStats:SetPoint("RIGHT", senderBanner, "RIGHT", -10, 0)
+    sbStats:SetText("To Alts: 0  ·  Bank Sale: 0  ·  Locked: 0")
+    sbStats:SetTextColor(textR, textG, textB)
+    pp.senderBannerStats = sbStats
+
+    local sbLeft = senderBanner:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(sbLeft, 11, "")
+    sbLeft:SetPoint("LEFT", senderBanner, "LEFT", 10, 0)
+    sbLeft:SetPoint("RIGHT", sbStats, "LEFT", -12, 0)
+    sbLeft:SetJustifyH("LEFT")
+    sbLeft:SetWordWrap(false)
+    sbLeft:SetText("Balancing from: -- · Keeps own Target below, mails surplus drops to alts & outgrown ranks to Bank Alt.")
+    sbLeft:SetTextColor(mutedR, mutedG, mutedB)
+    pp.senderBannerText = sbLeft
+
+    local fams = self.POTION_FAMILIES or {}
+
+    -- 3. Filter Chips & Summary Bar
+    local ctrlBar = CreateFrame("Frame", nil, pp)
+    ctrlBar:SetPoint("TOPLEFT", senderBanner, "BOTTOMLEFT", 0, -6)
+    ctrlBar:SetPoint("TOPRIGHT", senderBanner, "BOTTOMRIGHT", 0, -6)
+    ctrlBar:SetHeight(26)
+    pp.ctrlBar = ctrlBar
+
+    local chipDefs = {
+        { key = "all", label = "All Alts", w = 86 },
+        { key = "needs", label = "Needs Pots", w = 96 },
+        { key = "locked", label = "Reserve Locked", w = 122 },
+        { key = "transit", label = "In Mail", w = 82 },
+    }
+    pp.filterChips = {}
+    local prevChip = nil
+    for i, cdef in ipairs(chipDefs) do
+        local chip = CreateRetroButton(ctrlBar, cdef.label, cdef.w, 22, function()
+            ForeverAlts.potionsFilter = cdef.key
+            pp.page = 1
+            PlayRetroSound()
+            ForeverAlts:RenderPotionsPanel()
+        end, 11)
+        chip.filterKey = cdef.key
+        chip.baseLabel = cdef.label
+        if not prevChip then
+            chip:SetPoint("LEFT", ctrlBar, "LEFT", 0, 0)
+        else
+            chip:SetPoint("LEFT", prevChip, "RIGHT", 6, 0)
+        end
+        pp.filterChips[i] = chip
+        prevChip = chip
+    end
+
+    local btnPageNext = CreateRetroButton(ctrlBar, ">", 24, 20, function()
+        if (pp.page or 1) < (pp.totalPages or 1) then
+            pp.page = (pp.page or 1) + 1
+            PlayRetroSound()
+            ForeverAlts:RenderPotionsPanel()
+        end
+    end, 11)
+    btnPageNext:SetPoint("RIGHT", ctrlBar, "RIGHT", 0, 0)
+    pp.btnPageNext = btnPageNext
+
+    local pageLabel = ctrlBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(pageLabel, 11, "", "mono")
+    pageLabel:SetPoint("RIGHT", btnPageNext, "LEFT", -6, 0)
+    pageLabel:SetText("1 / 1")
+    pageLabel:SetTextColor(mutedR, mutedG, mutedB)
+    pp.pageLabel = pageLabel
+
+    local btnPagePrev = CreateRetroButton(ctrlBar, "<", 24, 20, function()
+        if (pp.page or 1) > 1 then
+            pp.page = (pp.page or 1) - 1
+            PlayRetroSound()
+            ForeverAlts:RenderPotionsPanel()
+        end
+    end, 11)
+    btnPagePrev:SetPoint("RIGHT", pageLabel, "LEFT", -6, 0)
+    pp.btnPagePrev = btnPagePrev
+
+    local summaryText = ctrlBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(summaryText, 11, "")
+    summaryText:SetPoint("RIGHT", btnPagePrev, "LEFT", -14, 0)
+    summaryText:SetText("Queued: 0 to Alts · 0 to Bank Sale")
+    summaryText:SetTextColor(mutedR, mutedG, mutedB)
+    pp.summaryText = summaryText
+
+    -- 4. Column Header Bar
+    local colHdr = CreateFrame("Frame", nil, pp, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    colHdr:SetPoint("TOPLEFT", ctrlBar, "BOTTOMLEFT", 0, -6)
+    colHdr:SetPoint("TOPRIGHT", ctrlBar, "BOTTOMRIGHT", 0, -6)
+    colHdr:SetHeight(26)
+    colHdr:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 },
+    })
+    if colHdr.SetBackdropColor then colHdr:SetBackdropColor(raisedR, raisedG, raisedB, 0.78) end
+    if colHdr.SetBackdropBorderColor then colHdr:SetBackdropBorderColor(lineR, lineG, lineB, 0.6) end
+    pp.colHdr = colHdr
+
+    local colAltLbl = colHdr:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(colAltLbl, 11, "OUTLINE")
+    colAltLbl:SetPoint("LEFT", colHdr, "LEFT", 10, 0)
+    colAltLbl:SetText("ALT (PRIORITY)")
+    colAltLbl:SetTextColor(brandR, brandG, brandB)
+    pp.colAltLbl = colAltLbl
+
+    local MAX_CONSUMABLE_COLS = 8
+    pp.colHeaders = {}
+    for i = 1, MAX_CONSUMABLE_COLS do
+        local hCell = CreateFrame("Frame", nil, colHdr)
+        hCell:SetSize(120, 22)
+        hCell:EnableMouse(true)
+
+        local hIcon = hCell:CreateTexture(nil, "ARTWORK")
+        hIcon:SetSize(16, 16)
+        hIcon:SetPoint("LEFT", hCell, "LEFT", 10, 0)
+        hIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        hCell.icon = hIcon
+
+        local hTxt = hCell:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(hTxt, 11, "OUTLINE")
+        hTxt:SetPoint("LEFT", hIcon, "RIGHT", 4, 0)
+        hTxt:SetText("")
+        hTxt:SetTextColor(brandR, brandG, brandB)
+        hCell.label = hTxt
+
+        local initFam = fams[i]
+        hCell.fam = initFam
+        if initFam then
+            local topRank = initFam.ranks[#initFam.ranks]
+            hIcon:SetTexture(self:GetPotionIcon(topRank and topRank.itemID, topRank and topRank.icon))
+            hTxt:SetText(initFam.short)
+        else
+            hCell:Hide()
+        end
+        hCell:SetScript("OnEnter", function(sSelf)
+            if not sSelf.fam then return end
+            local r = sSelf.fam.ranks[#sSelf.fam.ranks]
+            ShowPotionItemTooltip(sSelf, sSelf.fam, r, nil, nil, nil, nil)
+            if GameTooltip and sSelf.famSummary then
+                local fs = sSelf.famSummary
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(string.format("Account: %d/%d usable · %d spare · %d short",
+                    fs.usableStock or 0, fs.target or 0, fs.spare or 0, fs.shortfall or 0), 0.72, 0.88, 1.0)
+                GameTooltip:Show()
+            end
+        end)
+        hCell:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        pp.colHeaders[i] = hCell
+    end
+
+    -- 5. Bottom Outbound Queue & Mail Tracking Log Strip
+    local bottomBar = CreateFrame("Frame", nil, pp, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    bottomBar:SetPoint("BOTTOMLEFT", pp, "BOTTOMLEFT", 0, 0)
+    bottomBar:SetPoint("BOTTOMRIGHT", pp, "BOTTOMRIGHT", 0, 0)
+    bottomBar:SetHeight(62)
+    bottomBar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 },
+    })
+    if bottomBar.SetBackdropColor then bottomBar:SetBackdropColor(panelR, panelG, panelB, panelA) end
+    if bottomBar.SetBackdropBorderColor then bottomBar:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+    pp.bottomBar = bottomBar
+
+    local qTitle = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(qTitle, 11, "OUTLINE")
+    qTitle:SetPoint("TOPLEFT", bottomBar, "TOPLEFT", 10, -7)
+    qTitle:SetText("OUTBOUND MAIL QUEUE (PRIORITY ORDER)")
+    qTitle:SetTextColor(brandR, brandG, brandB)
+    pp.qTitle = qTitle
+
+    local qLine1 = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(qLine1, 11, "")
+    qLine1:SetPoint("TOPLEFT", qTitle, "BOTTOMLEFT", 0, -4)
+    qLine1:SetPoint("RIGHT", bottomBar, "CENTER", -12, 0)
+    qLine1:SetJustifyH("LEFT")
+    qLine1:SetWordWrap(false)
+    qLine1:SetText("No potion packages queued.")
+    qLine1:SetTextColor(textR, textG, textB)
+    pp.qLine1 = qLine1
+
+    local qLine2 = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(qLine2, 10, "")
+    qLine2:SetPoint("TOPLEFT", qLine1, "BOTTOMLEFT", 0, -3)
+    qLine2:SetPoint("RIGHT", bottomBar, "CENTER", -12, 0)
+    qLine2:SetJustifyH("LEFT")
+    qLine2:SetWordWrap(false)
+    qLine2:SetText("")
+    qLine2:SetTextColor(mutedR, mutedG, mutedB)
+    pp.qLine2 = qLine2
+
+    local logTitle = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(logTitle, 11, "OUTLINE")
+    logTitle:SetPoint("TOPLEFT", bottomBar, "TOP", 10, -7)
+    logTitle:SetText("MAIL TRACKING LOG")
+    logTitle:SetTextColor(brandR, brandG, brandB)
+    pp.logTitle = logTitle
+
+    local logLine1 = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(logLine1, 11, "")
+    logLine1:SetPoint("TOPLEFT", logTitle, "BOTTOMLEFT", 0, -4)
+    logLine1:SetPoint("RIGHT", bottomBar, "RIGHT", -10, 0)
+    logLine1:SetJustifyH("LEFT")
+    logLine1:SetWordWrap(false)
+    logLine1:SetText("No recent potion dispatches.")
+    logLine1:SetTextColor(textR, textG, textB)
+    pp.logLine1 = logLine1
+
+    local logLine2 = bottomBar:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(logLine2, 10, "")
+    logLine2:SetPoint("TOPLEFT", logLine1, "BOTTOMLEFT", 0, -3)
+    logLine2:SetPoint("RIGHT", bottomBar, "RIGHT", -10, 0)
+    logLine2:SetJustifyH("LEFT")
+    logLine2:SetWordWrap(false)
+    logLine2:SetText("")
+    logLine2:SetTextColor(mutedR, mutedG, mutedB)
+    pp.logLine2 = logLine2
+
+    -- 6. Roster Matrix Rows (Clipped ScrollFrame with slim scrollbar)
+    local rowsWrap = CreateFrame("ScrollFrame", "ForeverAltsPotionsList", pp)
+    rowsWrap:SetPoint("TOPLEFT", colHdr, "BOTTOMLEFT", 0, -4)
+    rowsWrap:SetPoint("BOTTOMRIGHT", bottomBar, "TOPRIGHT", 0, 6)
+    local potionsScrollChild = CreateFrame("Frame", "ForeverAltsPotionsScrollChild", rowsWrap)
+    potionsScrollChild:SetSize(1180, 460)
+    AttachSlimScrollBar(rowsWrap, potionsScrollChild, 60)
+    pp.rowsWrap = rowsWrap
+    pp.scrollChild = potionsScrollChild
+    pp.rows = {}
+
+    local function CreatePotionRow(r)
+        local row = CreateFrame("Frame", nil, potionsScrollChild, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        row:SetHeight(56)
+        row:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        if row.SetBackdropColor then row:SetBackdropColor(panelR, panelG, panelB, 0.72) end
+        if row.SetBackdropBorderColor then row:SetBackdropBorderColor(lineR, lineG, lineB, 0.45) end
+        row:SetPoint("TOPLEFT", potionsScrollChild, "TOPLEFT", 0, -((r - 1) * 60))
+        row:SetPoint("RIGHT", potionsScrollChild, "RIGHT", 0, 0)
+
+        local prioText = row:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(prioText, 11, "OUTLINE", "mono")
+        prioText:SetPoint("LEFT", row, "LEFT", 8, 6)
+        prioText:SetText("#1")
+        prioText:SetTextColor(mutedR, mutedG, mutedB)
+        row.prioText = prioText
+
+        local nameText = row:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(nameText, 12, "OUTLINE")
+        nameText:SetPoint("LEFT", prioText, "RIGHT", 6, 0)
+        nameText:SetText("Alt")
+        row.nameText = nameText
+
+        local subText = row:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(subText, 10, "")
+        subText:SetPoint("TOPLEFT", prioText, "BOTTOMLEFT", 0, -3)
+        subText:SetText("Lv 60")
+        subText:SetTextColor(mutedR, mutedG, mutedB)
+        row.subText = subText
+
+        row.cells = {}
+        local function StepCellTarget(cellRef, sign)
+            if not cellRef or not cellRef.altKey or not cellRef.famId then return end
+            local delta = (IsShiftKeyDown and IsShiftKeyDown()) and (sign * 5) or sign
+            local cur = tonumber(cellRef.curTarget) or 0
+            ForeverAlts:SetPotionTarget(cellRef.altKey, cellRef.famId, cur + delta)
+            PlayRetroSound()
+            if ForeverAlts.UpdateMailAutoFillButton then ForeverAlts:UpdateMailAutoFillButton() end
+            ForeverAlts:RenderPotionsPanel()
+        end
+        for c = 1, MAX_CONSUMABLE_COLS do
+            local cell = CreateFrame("Frame", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            cell:SetSize(120, 48)
+            cell:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            cell:EnableMouse(true)
+
+            local cIcon = cell:CreateTexture(nil, "ARTWORK")
+            cIcon:SetSize(20, 20)
+            cIcon:SetPoint("TOPLEFT", cell, "TOPLEFT", 5, -4)
+            cIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            cell.icon = cIcon
+
+            local cStock = cell:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(cStock, 10, "OUTLINE", "mono")
+            cStock:SetPoint("TOPLEFT", cIcon, "TOPRIGHT", 4, -1)
+            cStock:SetPoint("RIGHT", cell, "RIGHT", -4, 0)
+            cStock:SetJustifyH("LEFT")
+            cStock:SetWordWrap(false)
+            cStock:SetText("0")
+            cell.stockText = cStock
+
+            local cSub = cell:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(cSub, 9, "")
+            cSub:SetPoint("TOPLEFT", cStock, "BOTTOMLEFT", 0, 0)
+            cSub:SetPoint("RIGHT", cell, "RIGHT", -4, 0)
+            cSub:SetJustifyH("LEFT")
+            cSub:SetWordWrap(false)
+            cSub:SetText("")
+            cell.subText = cSub
+
+            -- Always-visible [-] [Target] [+] stepper controls
+            local btnMinus = CreateFrame("Button", nil, cell, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            btnMinus:SetSize(18, 16)
+            btnMinus:SetPoint("BOTTOMLEFT", cell, "BOTTOMLEFT", 4, 3)
+            btnMinus:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            if btnMinus.SetBackdropColor then btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
+            if btnMinus.SetBackdropBorderColor then btnMinus:SetBackdropBorderColor(lineR, lineG, lineB, 0.75) end
+            local minusLbl = btnMinus:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(minusLbl, 11, "OUTLINE", "mono")
+            minusLbl:SetPoint("CENTER", btnMinus, "CENTER", 0, 0)
+            minusLbl:SetText("-")
+            minusLbl:SetTextColor(textR, textG, textB)
+            btnMinus.label = minusLbl
+            btnMinus:SetScript("OnClick", function() StepCellTarget(cell, -1) end)
+            btnMinus:SetScript("OnEnter", function(bSelf)
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(brandR, brandG, brandB, 1.0) end
+                if GameTooltip then
+                    GameTooltip:SetOwner(bSelf, "ANCHOR_TOP")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine("Decrease Target", 1, 0.82, 0)
+                    GameTooltip:AddLine("Click: -1  ·  Shift+Click: -5", 0.85, 0.85, 0.85)
+                    GameTooltip:Show()
+                end
+            end)
+            btnMinus:SetScript("OnLeave", function(bSelf)
+                if GameTooltip then GameTooltip:Hide() end
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(lineR, lineG, lineB, 0.75) end
+            end)
+            cell.btnMinus = btnMinus
+
+            local btnPlus = CreateFrame("Button", nil, cell, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            btnPlus:SetSize(18, 16)
+            btnPlus:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -4, 3)
+            btnPlus:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            if btnPlus.SetBackdropColor then btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
+            if btnPlus.SetBackdropBorderColor then btnPlus:SetBackdropBorderColor(lineR, lineG, lineB, 0.75) end
+            local plusLbl = btnPlus:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(plusLbl, 11, "OUTLINE", "mono")
+            plusLbl:SetPoint("CENTER", btnPlus, "CENTER", 0, 0)
+            plusLbl:SetText("+")
+            plusLbl:SetTextColor(textR, textG, textB)
+            btnPlus.label = plusLbl
+            btnPlus:SetScript("OnClick", function() StepCellTarget(cell, 1) end)
+            btnPlus:SetScript("OnEnter", function(bSelf)
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(brandR, brandG, brandB, 1.0) end
+                if GameTooltip then
+                    GameTooltip:SetOwner(bSelf, "ANCHOR_TOP")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine("Increase Target", 1, 0.82, 0)
+                    GameTooltip:AddLine("Click: +1  ·  Shift+Click: +5", 0.85, 0.85, 0.85)
+                    GameTooltip:Show()
+                end
+            end)
+            btnPlus:SetScript("OnLeave", function(bSelf)
+                if GameTooltip then GameTooltip:Hide() end
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(lineR, lineG, lineB, 0.75) end
+            end)
+            cell.btnPlus = btnPlus
+
+            local btnTarget = CreateFrame("Button", nil, cell, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            btnTarget:SetHeight(16)
+            btnTarget:SetPoint("LEFT", btnMinus, "RIGHT", 2, 0)
+            btnTarget:SetPoint("RIGHT", btnPlus, "LEFT", -2, 0)
+            btnTarget:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            if btnTarget.SetBackdropColor then btnTarget:SetBackdropColor(0.05, 0.06, 0.09, 0.85) end
+            if btnTarget.SetBackdropBorderColor then btnTarget:SetBackdropBorderColor(lineR, lineG, lineB, 0.65) end
+            local targetLbl = btnTarget:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(targetLbl, 10, "OUTLINE", "mono")
+            targetLbl:SetPoint("CENTER", btnTarget, "CENTER", 0, 0)
+            targetLbl:SetText("0")
+            targetLbl:SetTextColor(textR, textG, textB)
+            btnTarget.label = targetLbl
+            btnTarget:SetScript("OnClick", function() OpenPotionTargetEditor(pp, cell) end)
+            btnTarget:SetScript("OnEnter", function(bSelf)
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(brandR, brandG, brandB, 1.0) end
+                if GameTooltip then
+                    GameTooltip:SetOwner(bSelf, "ANCHOR_TOP")
+                    GameTooltip:ClearLines()
+                    GameTooltip:AddLine("Edit Target Amount", 1, 0.82, 0)
+                    GameTooltip:AddLine("Click to type an exact target (0-60).", 0.85, 0.85, 0.85)
+                    GameTooltip:AddLine("Same value is kept as sender reserve.", 0.7, 0.7, 0.7)
+                    GameTooltip:Show()
+                end
+            end)
+            btnTarget:SetScript("OnLeave", function(bSelf)
+                if GameTooltip then GameTooltip:Hide() end
+                if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(lineR, lineG, lineB, 0.65) end
+            end)
+            cell.btnTarget = btnTarget
+
+            cell:SetScript("OnEnter", function(sSelf)
+                if sSelf.fam and sSelf.cellInfo then
+                    ShowPotionItemTooltip(sSelf, sSelf.fam, sSelf.cellInfo.activeRank, sSelf.cellInfo, sSelf.altChar, sSelf.priority, sSelf.senderName)
+                end
+            end)
+            cell:SetScript("OnLeave", function()
+                if GameTooltip then GameTooltip:Hide() end
+            end)
+
+            row.cells[c] = cell
+        end
+        row:Hide()
+        pp.rows[r] = row
+        return row
+    end
+    pp.createRow = CreatePotionRow
+    for r = 1, POTIONS_ROWS_PER_PAGE do
+        CreatePotionRow(r)
+    end
+
+    pp:SetScript("OnSizeChanged", function()
+        if pp:IsShown() and ForeverAlts.RenderPotionsPanel then
+            ForeverAlts:RenderPotionsPanel()
+        end
+    end)
+
+    pp.page = 1
+    pp.totalPages = 1
+    return pp
+end
+
+function ForeverAlts:RenderPotionsPanel()
+    local pp = (mainFrame and mainFrame.potionsPanel) or self:CreatePotionsPanel()
+    if not pp then return end
+
+    local ok = pcall(function()
+        local panelR, panelG, panelB, panelA = self:Hex("panel")
+        local raisedR, raisedG, raisedB = self:Hex("raised")
+        local lineR, lineG, lineB, lineA = self:Hex("line")
+        local textR, textG, textB = self:Hex("text")
+        local mutedR, mutedG, mutedB = self:Hex("muted")
+        local brandR, brandG, brandB = self:Hex("brand")
+
+        local planAsKey = self.potionsPlanAsKey
+        local dist = self.ComputePotionDistribution and self:ComputePotionDistribution(planAsKey and { senderKey = planAsKey } or nil) or nil
+        local activeCatId = self.consumablesSubTab or "potions"
+        local catById = self.CONSUMABLE_CATEGORY_BY_ID or {}
+        local activeCat = catById[activeCatId]
+        if not activeCat then
+            activeCatId = "potions"
+            self.consumablesSubTab = "potions"
+            activeCat = catById["potions"]
+        end
+        local fams = (activeCat and activeCat.families) or self.POTION_FAMILIES or {}
+        local numFams = math.max(1, #fams)
+        local maxCols = #(pp.colHeaders or {})
+        local panelW = pp:GetWidth() or 1206
+        if panelW < 900 then panelW = 1206 end
+        local cellW = math.floor((panelW - POTIONS_LEFT_COL_W - 12 - (numFams * POTIONS_CELL_GAP)) / numFams)
+        if cellW < 82 then cellW = 82 end
+
+        -- Header buttons
+        if pp.hdrTitle then pp.hdrTitle:SetTextColor(brandR, brandG, brandB) end
+        if pp.hdrSub then pp.hdrSub:SetTextColor(mutedR, mutedG, mutedB) end
+        if pp.btnAutoSend and pp.btnAutoSend.label then
+            local on = dist and dist.enabled
+            pp.btnAutoSend.label:SetText(on and "|cff55e39aAuto-Send: ON|r" or "|cffffb033Auto-Send: OFF|r")
+        end
+        if pp.btnKitPreset and pp.btnKitPreset.label and self.GetKitPreset then
+            local _, _, kLabel = self:GetKitPreset()
+            pp.btnKitPreset.label:SetText("Kit: " .. tostring(kLabel or "Standard"))
+        end
+        if pp.btnPlanAs and pp.btnPlanAs.label then
+            if planAsKey and dist and dist.sender then
+                pp.btnPlanAs.label:SetText("|cff69ccf0Plan: " .. tostring(dist.sender.name or planAsKey) .. "|r")
+            else
+                pp.btnPlanAs.label:SetText("Plan: You")
+            end
+        end
+        if pp.btnBankAlt and pp.btnBankAlt.label then
+            local bName = (dist and dist.bankAlt and dist.bankAlt.name) or "None"
+            pp.btnBankAlt.label:SetText("Bank: " .. bName)
+        end
+        if pp.btnFillMail and pp.btnFillMail.label then
+            local pkgCnt = (dist and dist.totalPackages) or 0
+            pp.btnFillMail.label:SetText(string.format("Fill Mail (%d)", pkgCnt))
+        end
+
+        -- Compact Active Sender Banner + Next-Action Hint
+        local senderChar = dist and dist.sender or nil
+        local senderName = (senderChar and senderChar.name) or "Sender"
+        if pp.senderBanner then
+            if pp.senderBanner.SetBackdropColor then pp.senderBanner:SetBackdropColor(panelR, panelG, panelB, panelA) end
+            if pp.senderBanner.SetBackdropBorderColor then pp.senderBanner:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+        end
+        if pp.senderBannerText then
+            local sHex = senderChar and select(4, self:GetClassColor(senderChar.classFile or senderChar.class or "WARRIOR")) or "ffd34e"
+            local sLvl = (senderChar and tonumber(senderChar.level)) or 1
+            local sCls = (senderChar and (senderChar.class or senderChar.classFile)) or ""
+            local prefix = planAsKey and "Previewing as" or "Balancing from"
+            local bannerMsg = string.format(
+                "%s: |cff%s%s|r (Lv %d %s) · Keeps own Target, sends best usable rank first.",
+                prefix, sHex, senderName, sLvl, sCls
+            )
+            if not planAsKey and dist and dist.enabled and (dist.totalPackages or 0) == 0 and self.GetNextConsumableSenderHint then
+                local hint = self:GetNextConsumableSenderHint(dist.senderKey, activeCatId)
+                if hint and hint.sender then
+                    local hName = hint.sender.name or hint.senderKey
+                    bannerMsg = string.format(
+                        "%s: |cff%s%s|r (0 to send) · |cff55e39aNext: log into %s -> %d pkg, %d items|r",
+                        prefix, sHex, senderName, hName, hint.packages or 0, hint.totalQty or 0
+                    )
+                end
+            end
+            pp.senderBannerText:SetText(bannerMsg)
+        end
+        -- Sub-tabs highlight & live queued counts
+        for _, sb in ipairs(pp.subTabButtons or {}) do
+            local isActive = (sb.categoryId == activeCatId)
+            local cs = dist and dist.byCategory and dist.byCategory[sb.categoryId] or nil
+            local catQueued = cs and ((cs.totalAltQueued or 0) + (cs.totalBankQueued or 0)) or 0
+            local lbl = (catQueued > 0) and string.format("%s (%d)", sb.baseLabel, catQueued) or sb.baseLabel
+            if sb.label then
+                sb.label:SetText(lbl)
+                sb.label:SetTextColor(isActive and brandR or mutedR, isActive and brandG or mutedG, isActive and brandB or mutedB)
+            end
+            if sb.SetBackdropColor then
+                sb:SetBackdropColor(isActive and raisedR or panelR, isActive and raisedG or panelG, isActive and raisedB or panelB, isActive and 0.94 or 0.72)
+            end
+            if sb.SetBackdropBorderColor then
+                sb:SetBackdropBorderColor(isActive and brandR or lineR, isActive and brandG or lineG, isActive and brandB or lineB, isActive and 0.95 or 0.55)
+            end
+        end
+
+        if pp.senderBannerStats then
+            local cs = dist and dist.byCategory and dist.byCategory[activeCatId] or nil
+            local toAlts = (cs and cs.totalAltQueued) or 0
+            local toBank = (cs and cs.totalBankQueued) or 0
+            local lockedCnt = (cs and cs.totalLockedCells) or 0
+            local totalPkgs = (dist and dist.totalPackages) or 0
+            pp.senderBannerStats:SetText(string.format("To Alts: |cff55e39a%d|r  ·  Bank Sale: |cffffb547%d|r  ·  Locked: |cffff6666%d|r  ·  Mail Pkgs: |cff69ccf0%d|r", toAlts, toBank, lockedCnt, totalPkgs))
+        end
+
+        -- Filter chips
+        local curFilter = self.potionsFilter or "all"
+        for _, chip in ipairs(pp.filterChips or {}) do
+            local active = (chip.filterKey == curFilter)
+            if chip.SetBackdropColor then chip:SetBackdropColor(active and raisedR or panelR, active and raisedG or panelG, active and raisedB or panelB, active and 0.92 or 0.7) end
+            if chip.SetBackdropBorderColor then chip:SetBackdropBorderColor(active and brandR or lineR, active and brandG or lineG, active and brandB or lineB, active and 0.95 or 0.55) end
+            if chip.label then chip.label:SetTextColor(active and brandR or mutedR, active and brandG or mutedG, active and brandB or mutedB) end
+        end
+
+        -- Right-side control tip + account-wide spare/shortfall summary for active category
+        if pp.summaryText then
+            local totSpare, totShort = 0, 0
+            if dist and dist.familySummary then
+                for _, fam in ipairs(fams) do
+                    local fs = dist.familySummary[fam.id]
+                    if fs then
+                        totSpare = totSpare + (fs.spare or 0)
+                        totShort = totShort + (fs.shortfall or 0)
+                    end
+                end
+            end
+            pp.summaryText:SetText(string.format(
+                "Account: |cff55e39a%d spare|r · |cffffb547%d short|r  |  [-] [+] (±1, Shift ±5) or click to override",
+                totSpare, totShort
+            ))
+        end
+
+        -- Column header positioning
+        if pp.colHdr then
+            if pp.colHdr.SetBackdropColor then pp.colHdr:SetBackdropColor(raisedR, raisedG, raisedB, 0.78) end
+            if pp.colHdr.SetBackdropBorderColor then pp.colHdr:SetBackdropBorderColor(lineR, lineG, lineB, 0.6) end
+        end
+        for i = 1, maxCols do
+            local hCell = pp.colHeaders[i]
+            local fam = fams[i]
+            if hCell and fam then
+                hCell.fam = fam
+                hCell.famSummary = dist and dist.familySummary and dist.familySummary[fam.id] or nil
+                hCell:SetWidth(cellW)
+                hCell:ClearAllPoints()
+                hCell:SetPoint("LEFT", pp.colHdr, "LEFT", POTIONS_LEFT_COL_W + ((i - 1) * (cellW + POTIONS_CELL_GAP)), 0)
+                local topRank = fam.ranks[#fam.ranks]
+                if hCell.icon then
+                    hCell.icon:SetTexture(self:GetPotionIcon(topRank and topRank.itemID, topRank and topRank.icon))
+                end
+                if hCell.label then
+                    hCell.label:SetText(fam.short)
+                    hCell.label:SetTextColor(brandR, brandG, brandB)
+                end
+                hCell:Show()
+            elseif hCell then
+                hCell.fam = nil
+                hCell:Hide()
+            end
+        end
+
+        -- Filter alts
+        local filteredAlts = {}
+        local allAlts = (dist and dist.rankedAlts) or {}
+        for _, char in ipairs(allAlts) do
+            local cKey = char.key or char.fullName or char.name
+            local keep = true
+            if curFilter ~= "all" and dist then
+                keep = false
+                for _, fam in ipairs(fams) do
+                    local info = dist.cellPlan[cKey .. ":" .. fam.id]
+                    if info then
+                        if curFilter == "needs" and (info.queued > 0 or info.preDeficit > 0) then
+                            keep = true; break
+                        elseif curFilter == "locked" and (info.status == "locked" or info.status == "sender-low" or info.status == "empty-surplus") then
+                            keep = true; break
+                        elseif curFilter == "transit" and (info.sentUsable or 0) > 0 then
+                            keep = true; break
+                        end
+                    end
+                end
+            end
+            if keep then
+                table.insert(filteredAlts, char)
+            end
+        end
+
+        pp.totalPages = 1
+        pp.page = 1
+        if pp.pageLabel then pp.pageLabel:SetText(string.format("%d Alts", #filteredAlts)) end
+        if pp.btnPagePrev then pp.btnPagePrev:Hide() end
+        if pp.btnPageNext then pp.btnPageNext:Hide() end
+
+        if pp.createRow and #filteredAlts > #(pp.rows or {}) then
+            for r = #(pp.rows or {}) + 1, #filteredAlts do
+                pp.createRow(r)
+            end
+        end
+
+        for r = 1, #(pp.rows or {}) do
+            local row = pp.rows[r]
+            local char = filteredAlts[r]
+            if row and char then
+                local cKey = char.key or char.fullName or char.name
+                local prio = (dist and dist.priorityOf and dist.priorityOf[cKey]) or r
+                local classFile = char.classFile or char.class or "WARRIOR"
+                local cr, cg, cb = self:GetClassColor(classFile)
+                local isSender = (dist and dist.senderKey == cKey)
+                local isBank = (dist and dist.bankAltKey == cKey) or (char.tier == "BANK")
+
+                if row.SetBackdropColor then
+                    row:SetBackdropColor(isSender and raisedR or panelR, isSender and raisedG or panelG, isSender and raisedB or panelB, isSender and 0.85 or 0.72)
+                end
+                if row.SetBackdropBorderColor then
+                    row:SetBackdropBorderColor(isSender and brandR or lineR, isSender and brandG or lineG, isSender and brandB or lineB, isSender and 0.65 or 0.42)
+                end
+
+                row.prioText:SetText("#" .. tostring(prio))
+                row.prioText:SetTextColor(isSender and brandR or mutedR, isSender and brandG or mutedG, isSender and brandB or mutedB)
+                row.nameText:SetText(char.name or cKey)
+                row.nameText:SetTextColor(cr, cg, cb)
+
+                local roleTag = isSender and " · |cff55e39aSENDER|r" or (isBank and " · |cffffd700BANK|r" or "")
+                row.subText:SetText(string.format("Lv %d %s%s", tonumber(char.level) or 1, char.class or classFile, roleTag))
+                row.subText:SetTextColor(mutedR, mutedG, mutedB)
+
+                for c = 1, maxCols do
+                    local fam = fams[c]
+                    local cell = row.cells[c]
+                    local info = fam and dist and dist.cellPlan[cKey .. ":" .. fam.id] or nil
+                    if cell and info and fam then
+                        cell:SetWidth(cellW)
+                        cell:ClearAllPoints()
+                        cell:SetPoint("LEFT", row, "LEFT", POTIONS_LEFT_COL_W + ((c - 1) * (cellW + POTIONS_CELL_GAP)), 0)
+
+                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetPotionStatusStyle(self, info.status)
+                        if cell.SetBackdropColor then cell:SetBackdropColor(fr, fg, fb, fa) end
+                        if cell.SetBackdropBorderColor then cell:SetBackdropBorderColor(br, bg, bb, ba) end
+
+                        local rank = info.activeRank or fam.ranks[#fam.ranks]
+                        cell.icon:SetTexture(self:GetPotionIcon(rank and rank.itemID, rank and rank.icon))
+                        local bagsDisp = info.isSender and (info.bagsTop or 0) or (info.bagsUsable or 0)
+                        local mailSuffix = ((info.sentUsable or 0) > 0) and string.format("+%dM", info.sentUsable) or ""
+                        if cell.stockText then
+                            cell.stockText:SetText(string.format("%d bag%s", bagsDisp, mailSuffix))
+                            cell.stockText:SetTextColor(tr, tg, tb)
+                        end
+                        if cell.btnTarget and cell.btnTarget.label then
+                            cell.btnTarget.label:SetText(tostring(info.target or 0))
+                            cell.btnTarget.label:SetTextColor(textR, textG, textB)
+                        end
+                        if cell.btnMinus and cell.btnMinus.SetBackdropColor then
+                            cell.btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        end
+                        if cell.btnPlus and cell.btnPlus.SetBackdropColor then
+                            cell.btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        end
+
+                        local subStr = ""
+                        if (info.target or 0) == 0 then
+                            subStr = info.isBank and "SALE" or (bagsDisp > 0 and "DROP" or "--")
+                        elseif info.isSender then
+                            if info.status == "sender-low" then
+                                subStr = "LOCK"
+                            elseif info.status == "sender-exact" then
+                                subStr = "HOLD"
+                            else
+                                subStr = "KEEP OK"
+                            end
+                        elseif (info.queued or 0) > 0 then
+                            subStr = "->" .. tostring(info.queued)
+                        elseif (info.sentUsable or 0) > 0 then
+                            subStr = "+" .. tostring(info.sentUsable) .. " mail"
+                        elseif info.status == "locked" then
+                            subStr = "LOCK"
+                        elseif info.status == "ok" then
+                            subStr = "OK"
+                        elseif info.status == "empty-surplus" then
+                            subStr = "WAIT"
+                        end
+                        cell.subText:SetText(subStr)
+                        cell.subText:SetTextColor(tr, tg, tb)
+
+                        cell.altKey = cKey
+                        cell.altChar = char
+                        cell.fam = fam
+                        cell.famId = fam.id
+                        cell.cellInfo = info
+                        cell.curTarget = info.target or 0
+                        cell.priority = prio
+                        cell.senderName = senderName
+                        cell:Show()
+                    elseif cell then
+                        cell.altKey = nil
+                        cell.fam = nil
+                        cell.famId = nil
+                        cell.cellInfo = nil
+                        cell:Hide()
+                    end
+                end
+                row:Show()
+            elseif row then
+                row:Hide()
+            end
+        end
+        if pp.rowsWrap and pp.rowsWrap.UpdateScrollLayout then
+            pp.rowsWrap:UpdateScrollLayout(#filteredAlts * 60, false)
+        end
+
+        -- Bottom Outbound Queue & Mail Log Strip
+        if pp.bottomBar then
+            if pp.bottomBar.SetBackdropColor then pp.bottomBar:SetBackdropColor(panelR, panelG, panelB, panelA) end
+            if pp.bottomBar.SetBackdropBorderColor then pp.bottomBar:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+        end
+        if pp.qTitle then pp.qTitle:SetTextColor(brandR, brandG, brandB) end
+        if pp.logTitle then pp.logTitle:SetTextColor(brandR, brandG, brandB) end
+
+        local pkgs = (dist and dist.packages) or {}
+        if #pkgs == 0 then
+            pp.qLine1:SetText("No potion packages queued (all alts stocked or sender at reserve).")
+            pp.qLine2:SetText("")
+        else
+            local parts = {}
+            for i = 1, math.min(#pkgs, 4) do
+                local p = pkgs[i]
+                local lbl = p.isBankSale and string.format("|cffffb547%s [SALE]|r", p.destName) or p.destName
+                table.insert(parts, string.format("%s: %d", lbl, p.totalQty or 0))
+            end
+            pp.qLine1:SetText(table.concat(parts, "  ·  "))
+            if #pkgs > 4 then
+                pp.qLine2:SetText(string.format("+%d more package(s) queued — click Fill Mail at mailbox.", #pkgs - 4))
+            else
+                pp.qLine2:SetText(string.format("%d package(s) ready — exact stack splitting protects reserve.", #pkgs))
+            end
+        end
+
+        local log = (ForeverAltsDB and ForeverAltsDB.potions and ForeverAltsDB.potions.log) or {}
+        if #log == 0 then
+            pp.logLine1:SetText("No recent potion dispatches yet.")
+            pp.logLine2:SetText("Click Fill Mail at mailbox or adjust targets directly in the grid.")
+        else
+            pp.logLine1:SetText(string.format("[%s] %s", log[1].timeStr or "--:--", log[1].text or ""))
+            if log[2] then
+                pp.logLine2:SetText(string.format("[%s] %s", log[2].timeStr or "--:--", log[2].text or ""))
+            else
+                pp.logLine2:SetText("")
+            end
+        end
+    end)
+
+    return ok
 end
 
 -- [Modularized] Onboarding Tour Engine moved to modules/tour.lua
