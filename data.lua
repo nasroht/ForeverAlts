@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.9.0"
+    or "1.9.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.9.0")
+    local ver = tostring(self.VERSION or "1.9.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.9.0",
-    title = "What's New in ForeverAlts v1.9.0",
+    version = "1.9.1",
+    title = "What's New in ForeverAlts v1.9.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.9.1",
+            date = "2026-12-21",
+            highlights = {
+                "Bound Gear Mail Safety Fix: Added IsBagSlotBound() checking C_Container.GetContainerItemInfo.isBound, C_Item.IsBound(ItemLocation), and a reentrancy-guarded tooltip scan fallback (Soulbound / Account bound / Warbound) so previously equipped BoE gear and other bound items are never routed or attached to mail.",
+            },
+        },
         {
             version = "1.9.0",
             date = "2026-12-20",
@@ -7774,6 +7781,91 @@ local TAILORING_BOLT_IDS = {
     [41511] = true, -- Bolt of Imbued Frostweave
 }
 
+function ForeverAlts:IsBagSlotBound(bagID, slot, itemID, itemLink)
+    if bagID == nil or slot == nil then
+        return false
+    end
+
+    -- 1. Container API isBound flag (fast path, covers soulbound/account-bound/equipped BoE)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local okC, cInfo = pcall(C_Container.GetContainerItemInfo, bagID, slot)
+        if okC and type(cInfo) == "table" and cInfo.isBound == true then
+            return true
+        end
+    end
+
+    -- 2. Modern ItemLocation + C_Item.IsBound API
+    local itemLocCls = rawget(_G, "ItemLocation")
+    if itemLocCls and itemLocCls.CreateFromBagAndSlot and C_Item and C_Item.IsBound then
+        local okL, loc = pcall(itemLocCls.CreateFromBagAndSlot, itemLocCls, bagID, slot)
+        if okL and loc then
+            local okB, bound = pcall(C_Item.IsBound, loc)
+            if okB and bound == true then
+                return true
+            end
+        end
+    end
+
+    -- 3. Tooltip fallback (reentrancy-guarded) for Soulbound / Account-bound / Warbound
+    if self._isScanningBoundTip then
+        return false
+    end
+    self._isScanningBoundTip = true
+    local isBound = false
+
+    local function LineIndicatesBound(text)
+        if type(text) ~= "string" or text == "" then return false end
+        local tl = text:lower()
+        return tl == "soulbound"
+            or tl:find("soulbound", 1, true) ~= nil
+            or tl:find("binds when picked up", 1, true) ~= nil
+            or tl:find("bind on pickup", 1, true) ~= nil
+            or tl:find("account bound", 1, true) ~= nil
+            or tl:find("warbound", 1, true) ~= nil
+            or tl:find("binds to battle.net account", 1, true) ~= nil
+            or tl:find("binds to blizzard account", 1, true) ~= nil
+            or tl:find("seelengebunden", 1, true) ~= nil
+            or tl:find("lié", 1, true) ~= nil
+    end
+
+    if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+        pcall(function()
+            local data = C_TooltipInfo.GetBagItem(bagID, slot)
+            if data and type(data.lines) == "table" then
+                for _, line in ipairs(data.lines) do
+                    if LineIndicatesBound(line.leftText) then
+                        isBound = true
+                        break
+                    end
+                end
+            end
+        end)
+    end
+
+    if not isBound and self.GetScanTooltip then
+        pcall(function()
+            local tip = self:GetScanTooltip()
+            if tip and tip.ClearLines and tip.SetBagItem then
+                tip:ClearLines()
+                tip:SetBagItem(bagID, slot)
+                if tip.NumLines then
+                    local numLines = tip:NumLines() or 0
+                    for i = 1, numLines do
+                        local fs = _G["CLIAltsScanTipTextLeft" .. i]
+                        if fs and fs.GetText and LineIndicatesBound(fs:GetText()) then
+                            isBound = true
+                            break
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    self._isScanningBoundTip = false
+    return isBound
+end
+
 function ForeverAlts:GetMaterialDestination(itemIdentifier, itemEquipLoc, itemClassID, itemSubClassID, itemQuality, itemLink, bagID, slot)
     local itemID = tonumber(itemIdentifier)
     local itemName = nil
@@ -7849,8 +7941,11 @@ function ForeverAlts:GetMaterialDestination(itemIdentifier, itemEquipLoc, itemCl
         itemName = itemLink:match("%[(.-)%]")
     end
 
-    -- Never auto-mail soulbound items (bindType == 1: Bind on Pickup)
+    -- Never auto-mail bound items (BoP template OR instance-bound in bag slot)
     if bindType == 1 then
+        return nil
+    end
+    if bagID ~= nil and slot ~= nil and self:IsBagSlotBound(bagID, slot, itemID, itemLink) then
         return nil
     end
 
@@ -8341,16 +8436,20 @@ function ForeverAlts:GetMailReadySummary(opts)
         local numSlots = self:GetNumContainerSlots(bagID)
         for slot = 1, numSlots do
             local isLocked = false
-            if not options.includeLocked then
-                if C_Container and C_Container.GetContainerItemInfo then
-                    local cInfo = C_Container.GetContainerItemInfo(bagID, slot)
-                    isLocked = cInfo and (cInfo.isLocked == true) or false
-                elseif GetContainerItemInfo then
-                    local raw = { GetContainerItemInfo(bagID, slot) }
-                    isLocked = (raw[3] == true)
+            local isBound = false
+            if C_Container and C_Container.GetContainerItemInfo then
+                local cInfo = C_Container.GetContainerItemInfo(bagID, slot)
+                if cInfo then
+                    if not options.includeLocked then
+                        isLocked = (cInfo.isLocked == true)
+                    end
+                    isBound = (cInfo.isBound == true)
                 end
+            elseif not options.includeLocked and GetContainerItemInfo then
+                local raw = { GetContainerItemInfo(bagID, slot) }
+                isLocked = (raw[3] == true)
             end
-            if not isLocked then
+            if not isLocked and not isBound then
                 local itemID, count, itemLink = self:GetContainerItemData(bagID, slot)
                 if itemID and itemID > 0 and (count or 0) > 0 then
                     local bagInfo = self:GetBagItemInfo(itemID, nil, nil, nil, nil, itemLink, bagID, slot, nil)

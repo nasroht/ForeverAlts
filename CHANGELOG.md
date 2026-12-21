@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.1] - 2026-12-21
+
+### Fixed
+- **Bound Gear Mail Safety (`data.lua`)**: Added `ForeverAlts:IsBagSlotBound(bagID, slot, itemID, itemLink)` checking `C_Container.GetContainerItemInfo.isBound`, `C_Item.IsBound(ItemLocation:CreateFromBagAndSlot(...))`, and a reentrancy-guarded tooltip fallback (`Soulbound`, `Binds when picked up`, `Bind on pickup`, `Account bound`, `Warbound`, `Binds to Battle.net/Blizzard account`, `Seelengebunden`, `Lié`). Wired into `GetMaterialDestination` and `GetMailReadySummary` so previously equipped BoE (`bindType == 2`) gear and other instance-bound items are never routed or attached to Send Mail.
+
 ## [1.9.0] - 2026-12-20
 
 ### Added

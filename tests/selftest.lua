@@ -8398,6 +8398,44 @@ function ForeverAlts:RunSelfTest()
         Assert(scanned == preserved and scanned[5].itemLevel == 42,
             "BoE Scanner: Preserves existing gear on empty API read")
 
+        -- Bound instance safety: BoE (bindType == 2) gear that is already bound in bags must NEVER route
+        local prevCContainer = rawget(_G, "C_Container")
+        local boundMockC = {
+            GetContainerItemInfo = function(b, s)
+                if b == 0 and s == 1 then
+                    return { itemID = 90001, stackCount = 1, isLocked = false, isBound = true }
+                elseif b == 0 and s == 2 then
+                    return { itemID = 90001, stackCount = 1, isLocked = false, isBound = false }
+                end
+                return nil
+            end,
+        }
+        rawset(_G, "C_Container", boundMockC)
+        Assert(self:IsBagSlotBound(0, 1, 90001) == true, "BoE Bound Guard: C_Container.isBound == true detected")
+        Assert(self:IsBagSlotBound(0, 2, 90001) == false, "BoE Bound Guard: C_Container.isBound == false allowed")
+        Assert(self:GetMaterialDestination(90001, nil, nil, nil, nil, nil, 0, 1) == nil,
+            "BoE Bound Guard: Bound BoE cloth item in bag 0 slot 1 is NOT routed")
+        local dUnbound = self:GetMaterialDestination(90001, nil, nil, nil, nil, nil, 0, 2)
+        Assert(dUnbound ~= nil and dUnbound.destName ~= nil,
+            "BoE Bound Guard: Unbound BoE cloth item in bag 0 slot 2 still routes")
+        -- Tooltip fallback when container API does not report isBound
+        local prevTipInfo = rawget(_G, "C_TooltipInfo")
+        rawset(_G, "C_Container", nil)
+        rawset(_G, "C_TooltipInfo", {
+            GetBagItem = function(b, s)
+                if b == 0 and s == 3 then
+                    return { lines = { { leftText = "Sturdy Cloth Robe" }, { leftText = "Soulbound" } } }
+                end
+                return { lines = { { leftText = "Sturdy Cloth Robe" }, { leftText = "Binds when equipped" } } }
+            end,
+        })
+        Assert(self:IsBagSlotBound(0, 3, 90001) == true, "BoE Bound Guard: Tooltip 'Soulbound' detected")
+        Assert(self:GetMaterialDestination(90001, nil, nil, nil, nil, nil, 0, 3) == nil,
+            "BoE Bound Guard: Tooltip-Soulbound BoE item is NOT routed")
+        Assert(self:IsBagSlotBound(0, 4, 90001) == false, "BoE Bound Guard: Tooltip 'Binds when equipped' is NOT bound")
+        rawset(_G, "C_TooltipInfo", prevTipInfo)
+        rawset(_G, "C_Container", prevCContainer)
+
         -- Restore
         rawset(_G, "GetInventoryItemLink", prevGetInvLink)
         rawset(_G, "GetItemStats", prevGetItemStats)
