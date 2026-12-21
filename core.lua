@@ -796,6 +796,11 @@ local function SlashHandler(msg)
             ForeverAlts:SwitchTab(10)
         end
 
+    elseif cmd == "whoneedsbag" or cmd == "bagneed" or cmd == "bagneeds" or cmd == "needbag" then
+        if ForeverAlts.PrintWhoNeedsBag then
+            ForeverAlts:PrintWhoNeedsBag(arg)
+        end
+
     elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot"
         or cmd == "consumables" or cmd == "consumable" or cmd == "buffs" or cmd == "buff"
         or cmd == "elixirs" or cmd == "elixir" or cmd == "flasks" or cmd == "flask"

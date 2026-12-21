@@ -5983,7 +5983,7 @@ function ForeverAlts:RunSelfTest()
         Assert(self:GetBagBankMode() == "tabs", "Bags: Bank Mode switcher switches back to 'tabs'")
 
         -- Filter chip & slot inspector interaction
-        mFrame.bagsPanel.filterChips[4]:GetScript("OnClick")(mFrame.bagsPanel.filterChips[4]) -- Bank Unscanned
+        mFrame.bagsPanel.filterChips[5]:GetScript("OnClick")(mFrame.bagsPanel.filterChips[5]) -- Bank Unscanned
         Assert(self.bagsFilter == "unscanned" and mFrame.bagsPanel.rows[1].charData.name == "NoBankAlt"
             and mFrame.bagsPanel.rows[2]:IsShown() == false,
             "Bags: 'Bank Unscanned' filter shows only unscanned alts")
@@ -8435,6 +8435,56 @@ function ForeverAlts:RunSelfTest()
         Assert(self:IsBagSlotBound(0, 4, 90001) == false, "BoE Bound Guard: Tooltip 'Binds when equipped' is NOT bound")
         rawset(_G, "C_TooltipInfo", prevTipInfo)
         rawset(_G, "C_Container", prevCContainer)
+
+        -- Who Needs Bag (v1.10.0) — priority list, cohort toggle, tooltip lines, and in-transit count
+        local wnbDB = {
+            settings = { bagPreferCohort = false },
+            characters = {
+                ["Self-Realm"] = {
+                    name = "Self", level = 20, faction = "Alliance", tier = "CORE",
+                    bags = { carried = { { tag = "BP", size = 20 }, { tag = "1", size = 6 }, { tag = "2", size = 10 }, { tag = "3", size = 10 }, { tag = "4", size = 10 } } },
+                },
+                ["CoreLow-Realm"] = {
+                    name = "CoreLow", level = 8, faction = "Alliance", tier = "CORE",
+                    bags = { carried = { { tag = "BP", size = 20 }, { tag = "1", size = 6 }, { tag = "2", size = 6 }, { tag = "3", size = 6 }, { tag = "4", size = 6 } } },
+                },
+                ["BankHigh-Realm"] = {
+                    name = "BankHigh", level = 15, faction = "Alliance", tier = "BANK",
+                    bags = { carried = { { tag = "BP", size = 20 }, { tag = "1", size = 6 }, { tag = "2", size = 6 }, { tag = "3", size = 6 }, { tag = "4", size = 6 } } },
+                    pendingBagsInTransit = { { bagKind = "standard", slotSize = 10, sentAt = time() } },
+                },
+            },
+        }
+        local savedDBWnb = ForeverAltsDB
+        ForeverAltsDB = wnbDB; CLIAltsDB = wnbDB
+        self.curPlayerKey, self.curPlayerName, self.curPlayerFullName = "Self-Realm", "Self", "Self-Realm"
+        self.curPlayerPrimary = "Self"
+
+        Assert(self:GetPendingBagTransitSummary(wnbDB.characters["BankHigh-Realm"]) == 1,
+            "WhoNeedsBag: GetPendingBagTransitSummary counts unexpired transit bags")
+        local wnbLvl = self:GetWhoNeedsBagList(10)
+        Assert(wnbLvl.selfUpgrade ~= nil and wnbLvl.selfUpgrade.label == "6->10",
+            "WhoNeedsBag: Detects self upgrade (6->10)")
+        Assert(#wnbLvl.alts == 2 and wnbLvl.alts[1].name == "BankHigh",
+            "WhoNeedsBag: Level-first puts Lv 15 BankHigh ahead of Lv 8 CoreLow")
+
+        self:ToggleBagPreferCohort(true)
+        local wnbCohort = self:GetWhoNeedsBagList(10)
+        Assert(wnbCohort.alts[1].name == "CoreLow",
+            "WhoNeedsBag: Cohort priority puts CORE CoreLow ahead of BANK BankHigh")
+        self:ToggleBagPreferCohort(false)
+
+        local wnbLines = {}
+        local wnbTip = {
+            AddLine = function(_, l) table.insert(wnbLines, l or "") end,
+            AddDoubleLine = function(_, l, r) table.insert(wnbLines, tostring(l or "") .. " " .. tostring(r or "")) end,
+        }
+        mockItems[4245] = { "Small Silk Pack", "|cffffffff|Hitem:4245|h[Small Silk Pack]|h|r", 1, 20, 0, "INVTYPE_BAG", 1, 0, 0 }
+        local didWnbTip = self:AddWhoNeedsBagInfoToTooltip(wnbTip, 4245) -- 10-slot bag
+        Assert(didWnbTip == true and #wnbLines >= 1 and wnbLines[1]:find("Who Needs Bag", 1, true) ~= nil,
+            "WhoNeedsBag: Tooltip renders [Who Needs Bag] self-upgrade line")
+
+        ForeverAltsDB = savedDBWnb; CLIAltsDB = savedDBWnb
 
         -- Restore
         rawset(_G, "GetInventoryItemLink", prevGetInvLink)

@@ -32,21 +32,31 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.9.1"
+    or "1.10.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.9.1")
+    local ver = tostring(self.VERSION or "1.10.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.9.1",
-    title = "What's New in ForeverAlts v1.9.1",
+    version = "1.10.0",
+    title = "What's New in ForeverAlts v1.10.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.10.0",
+            date = "2026-12-21",
+            highlights = {
+                "Thanks to Raza (guild has-epix) for suggesting a clearer, more intuitive bag upgrade workflow!",
+                "Who Needs Bag (Renamed & Clearer Tooltips): Bag upgrade routing is now called 'Who Needs Bag'. Hovering any tradeable bag now shows 'Keep for: You (X->Y) — held by Auto-Fill' when it upgrades your current character, 'Send to: Alt (empty slot · +N more)' with runner-ups, or 'Bank Sale' when every alt already has that size.",
+                "Bags & Bank Tab Enhancements (Tab 10): Added a 'Needs Bags' filter chip (empty + small <10 bags), live '+N in mail' badges for bags already in transit, and a default bottom-bar summary showing who is next in line for a bag upgrade.",
+                "Slash Command & Cohort Priority: Added /falts whoneedsbag [size] (alias /falts bagneed) to list who needs a given bag size, plus /falts whoneedsbag cohort [on|off] to optionally prioritize CORE > RESERVE > BANK over character level.",
+            },
+        },
         {
             version = "1.9.1",
             date = "2026-12-21",
@@ -7146,6 +7156,13 @@ local function FindSmallestUpgradeSlot(slots, specs, bagSize)
     return emptyIdx ~= nil, minSize
 end
 
+local function GetCohortSortRank(tier)
+    if tier == "CORE" then return 1 end
+    if tier == "RESERVE" then return 2 end
+    if tier == "BANK" then return 4 end
+    return 3
+end
+
 function ForeverAlts:ResolveBagDestination(bagInfo, virtualStates, mutate)
     if not bagInfo or bagInfo.isBound or not bagInfo.slotSize or bagInfo.slotSize <= 0 then
         return nil
@@ -7177,8 +7194,15 @@ function ForeverAlts:ResolveBagDestination(bagInfo, virtualStates, mutate)
         return out
     end
 
+    -- Prefer CORE > RESERVE > BANK when enabled via /falts whoneedsbag cohort on
+    local preferCohort = self:IsBagPreferCohortEnabled()
     local function SortMatches(matches)
         table.sort(matches, function(a, b)
+            if preferCohort then
+                local ca = GetCohortSortRank(a.char.tier)
+                local cb = GetCohortSortRank(b.char.tier)
+                if ca ~= cb then return ca < cb end
+            end
             local lvlA = tonumber(a.char.level) or 1
             local lvlB = tonumber(b.char.level) or 1
             if lvlA ~= lvlB then return lvlA > lvlB end
@@ -7347,6 +7371,284 @@ function ForeverAlts:ResolveBagDestination(bagInfo, virtualStates, mutate)
     end
 
     return FallbackToBankMule()
+end
+
+function ForeverAlts:IsBagPreferCohortEnabled()
+    return (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.bagPreferCohort == true) or false
+end
+
+function ForeverAlts:ToggleBagPreferCohort(enable)
+    if not ForeverAltsDB then ForeverAltsDB = {} end
+    if not ForeverAltsDB.settings then ForeverAltsDB.settings = {} end
+    if enable == nil then
+        ForeverAltsDB.settings.bagPreferCohort = not self:IsBagPreferCohortEnabled()
+    else
+        ForeverAltsDB.settings.bagPreferCohort = (enable == true)
+    end
+    return ForeverAltsDB.settings.bagPreferCohort
+end
+
+function ForeverAlts:GetPendingBagTransitSummary(char)
+    if not char or type(char.pendingBagsInTransit) ~= "table" then
+        return 0, {}
+    end
+    local nowTs = time()
+    local items = {}
+    for _, entry in ipairs(char.pendingBagsInTransit) do
+        if type(entry) == "table" and (not entry.sentAt or (nowTs - (tonumber(entry.sentAt) or 0)) <= (30 * 86400)) then
+            table.insert(items, entry)
+        end
+    end
+    return #items, items
+end
+
+function ForeverAlts:GetWhoNeedsBagList(sizeOrBagInfo, opts)
+    local options = opts or {}
+    local bagInfo
+    if type(sizeOrBagInfo) == "table" then
+        bagInfo = sizeOrBagInfo
+    else
+        local sz = tonumber(sizeOrBagInfo)
+        if not sz or sz <= 0 then
+            sz = 10
+        end
+        bagInfo = { bagKind = "standard", slotSize = sz }
+    end
+
+    local S = tonumber(bagInfo.slotSize) or 0
+    if S <= 0 then return { selfUpgrade = nil, alts = {}, fallbackMule = nil, slotSize = 0 } end
+
+    local states = options.virtualStates or self:CreateVirtualBagStates()
+    local preferCohort = (options.preferCohort ~= nil) and options.preferCohort or self:IsBagPreferCohortEnabled()
+
+    local selfState = nil
+    for k, st in pairs(states) do
+        if self:IsCurrentPlayer(k) or self:IsCurrentPlayer(st.char) then
+            selfState = st
+            break
+        end
+    end
+    if not selfState and self.CollectBagMetadata then
+        selfState = BuildSingleVirtualBagState(self, nil, self:CollectBagMetadata(nil, false))
+    end
+
+    local selfUpgrade = nil
+    if selfState and selfState.carriedScanned then
+        if bagInfo.bagKind == "reagent" then
+            if selfState.hasReagentSlot and (selfState.reagent or 0) < S then
+                selfUpgrade = { curSize = selfState.reagent or 0, newSize = S, label = (selfState.reagent or 0) == 0 and "Empty Reagent" or string.format("Reagent %d->%d", selfState.reagent, S) }
+            end
+        elseif bagInfo.bagKind == "specialty" and bagInfo.specKey then
+            if IsCharEligibleForSpecialty(self, selfState.char, bagInfo.reqType, bagInfo.reqValue) then
+                local curSz = selfState.specialties[bagInfo.specKey] or 0
+                if curSz < S then
+                    selfUpgrade = { curSize = curSz, newSize = S, label = curSz == 0 and ("Empty " .. (bagInfo.specLabel or "Specialty")) or string.format("%s %d->%d", bagInfo.specLabel or "Specialty", curSz, S) }
+                end
+            end
+        else
+            local selfMissing, selfMinCarried = FindSmallestUpgradeSlot(selfState.carried, selfState.carriedSpecs, S)
+            if selfMissing then
+                selfUpgrade = { curSize = 0, newSize = S, label = string.format("Empty->%d", S) }
+            elseif selfMinCarried then
+                selfUpgrade = { curSize = selfMinCarried, newSize = S, label = string.format("%d->%d", selfMinCarried, S) }
+            elseif #selfState.bankBags > 0 then
+                local selfBankMissing, selfMinBank = FindSmallestUpgradeSlot(selfState.bankBags, selfState.bankSpecs, S)
+                if selfBankMissing then
+                    selfUpgrade = { curSize = 0, newSize = S, label = string.format("Bank Empty->%d", S) }
+                elseif selfMinBank then
+                    selfUpgrade = { curSize = selfMinBank, newSize = S, label = string.format("Bank %d->%d", selfMinBank, S) }
+                end
+            end
+        end
+    end
+
+    local matches = {}
+    for k, st in pairs(states) do
+        local c = st.char
+        if c and st ~= selfState and not c.hidden and st.carriedScanned and self:IsMailCandidate(c) then
+            local bucket = nil
+            local curSize = nil
+            local label = nil
+            if bagInfo.bagKind == "reagent" then
+                if st.hasReagentSlot then
+                    local rSz = st.reagent or 0
+                    if rSz == 0 then
+                        bucket, curSize, label = 1, 0, "empty reagent slot"
+                    elseif rSz < S then
+                        bucket, curSize, label = 2, rSz, string.format("Reagent %d->%d", rSz, S)
+                    end
+                end
+            elseif bagInfo.bagKind == "specialty" and bagInfo.specKey then
+                if IsCharEligibleForSpecialty(self, c, bagInfo.reqType, bagInfo.reqValue) then
+                    local sSz = st.specialties[bagInfo.specKey]
+                    local sName = bagInfo.specLabel or "Specialty"
+                    if not sSz then
+                        bucket, curSize, label = 1, 0, "missing " .. sName
+                    elseif sSz < S then
+                        bucket, curSize, label = 2, sSz, string.format("%s %d->%d", sName, sSz, S)
+                    end
+                end
+            else
+                local hasMissing, minSz = FindSmallestUpgradeSlot(st.carried, st.carriedSpecs, S)
+                if hasMissing then
+                    bucket, curSize, label = 1, 0, "empty slot"
+                elseif minSz then
+                    bucket, curSize, label = 2, minSz, string.format("%d->%d", minSz, S)
+                elseif #st.bankBags > 0 then
+                    local bMissing, bMin = FindSmallestUpgradeSlot(st.bankBags, st.bankSpecs, S)
+                    if bMissing then
+                        bucket, curSize, label = 3, 0, "empty bank slot"
+                    elseif bMin then
+                        bucket, curSize, label = 4, bMin, string.format("bank %d->%d", bMin, S)
+                    end
+                end
+            end
+
+            if bucket then
+                table.insert(matches, {
+                    key = k,
+                    char = c,
+                    name = c.name or "Unknown",
+                    classFile = c.classFile,
+                    tier = c.tier or "UNASSIGNED",
+                    bucket = bucket,
+                    curSize = curSize or 0,
+                    newSize = S,
+                    label = label,
+                })
+            end
+        end
+    end
+
+    table.sort(matches, function(a, b)
+        if a.bucket ~= b.bucket then return a.bucket < b.bucket end
+        if preferCohort then
+            local ca = GetCohortSortRank(a.tier)
+            local cb = GetCohortSortRank(b.tier)
+            if ca ~= cb then return ca < cb end
+        end
+        local lvlA = tonumber(a.char.level) or 1
+        local lvlB = tonumber(b.char.level) or 1
+        if lvlA ~= lvlB then return lvlA > lvlB end
+        if a.curSize ~= b.curSize then return a.curSize < b.curSize end
+        return a.name < b.name
+    end)
+
+    local mule = self:FindBankMule()
+    if mule and not self:IsMailCandidate(mule) then
+        mule = nil
+    end
+
+    return {
+        slotSize = S,
+        selfUpgrade = selfUpgrade,
+        alts = matches,
+        fallbackMule = mule,
+    }
+end
+
+function ForeverAlts:AddWhoNeedsBagInfoToTooltip(tooltip, itemIdentifier, itemLink, bagID, slot)
+    if not tooltip or not tooltip.AddLine or not tooltip.AddDoubleLine then
+        return false
+    end
+    local bagInfo = self:GetBagItemInfo(itemIdentifier, nil, nil, nil, nil, itemLink, bagID, slot, nil)
+    if not bagInfo or bagInfo.isBound or not bagInfo.slotSize or bagInfo.slotSize <= 0 then
+        return false
+    end
+
+    local res = self:GetWhoNeedsBagList(bagInfo)
+    if not res then return false end
+
+    if res.selfUpgrade then
+        tooltip:AddDoubleLine("|cff57d6e8[Who Needs Bag]|r Keep for:", string.format("|cff00ff66You (%s) — held by Auto-Fill|r", res.selfUpgrade.label))
+        if #res.alts > 0 then
+            local top = res.alts[1]
+            local extra = (#res.alts > 1) and string.format(" +%d more", #res.alts - 1) or ""
+            tooltip:AddDoubleLine(" ", string.format("|cff8896abNext alt: %s (%s)%s|r", top.name, top.label, extra))
+        end
+        return true
+    end
+
+    if #res.alts > 0 then
+        local winner = res.alts[1]
+        local _, _, _, cHex = self:GetClassColor(winner.classFile)
+        cHex = cHex or "55e39a"
+        local moreStr = (#res.alts > 1) and string.format(" · +%d more", #res.alts - 1) or ""
+        tooltip:AddDoubleLine(
+            "|cff57d6e8[Who Needs Bag]|r Send to:",
+            string.format("|cff%s%s|r (|cffffd700%s|r%s)", cHex, winner.name, winner.label, moreStr)
+        )
+        if #res.alts > 1 then
+            local nextNames = {}
+            for i = 2, math.min(#res.alts, 4) do
+                table.insert(nextNames, res.alts[i].name)
+            end
+            if #res.alts > 4 then
+                table.insert(nextNames, "+" .. (#res.alts - 4))
+            end
+            tooltip:AddDoubleLine(" ", "|cff8896abAlso needs: " .. table.concat(nextNames, ", ") .. "|r")
+        end
+        return true
+    end
+
+    if res.fallbackMule then
+        local _, _, _, cHex = self:GetClassColor(res.fallbackMule.classFile)
+        cHex = cHex or "55e39a"
+        tooltip:AddDoubleLine(
+            "|cff57d6e8[Who Needs Bag]|r Bank Sale:",
+            string.format("|cff%s%s|r (|cff8896aball alts %d+|r)", cHex, res.fallbackMule.name or "Bank", res.slotSize)
+        )
+        return true
+    end
+
+    return false
+end
+
+function ForeverAlts:PrintWhoNeedsBag(arg)
+    local trimmed = (arg or ""):match("^%s*(.-)%s*$")
+    local lower = trimmed:lower()
+
+    if lower == "cohort" or lower:match("^cohort%s+") then
+        local sub = lower:match("^cohort%s+(%S+)")
+        local enabled
+        if sub == "on" or sub == "1" or sub == "true" then
+            enabled = self:ToggleBagPreferCohort(true)
+        elseif sub == "off" or sub == "0" or sub == "false" then
+            enabled = self:ToggleBagPreferCohort(false)
+        else
+            enabled = self:ToggleBagPreferCohort()
+        end
+        self:Print(string.format("|cff57d6e8[Who Needs Bag]|r Prefer CORE > RESERVE > BANK cohort priority: %s.",
+            enabled and "|cff00ff66ON|r" or "|cffffb547OFF (level first)|r"))
+        if self.RenderBagsPanel then self:RenderBagsPanel() end
+        return enabled
+    end
+
+    local sz = tonumber(lower) or 10
+    if sz < 4 then sz = 4 elseif sz > 64 then sz = 64 end
+    local res = self:GetWhoNeedsBagList(sz)
+    self:Print(string.format("|cff57d6e8[Who Needs Bag]|r Priority for a |cffffd700%d-slot bag|r%s:",
+        sz, self:IsBagPreferCohortEnabled() and " (cohort priority)" or " (level first)"))
+
+    if res.selfUpgrade then
+        self:Print(string.format("  |cff00ff66You|r — %s (held by Auto-Fill)", res.selfUpgrade.label))
+    end
+    if #res.alts == 0 and not res.selfUpgrade then
+        if res.fallbackMule then
+            self:Print(string.format("  No alts need a %d-slot bag. Excess routes to |cffffd700%s|r for sale.", sz, res.fallbackMule.name or "Bank"))
+        else
+            self:Print(string.format("  No scanned alts need a %d-slot bag.", sz))
+        end
+        return res
+    end
+    for i = 1, math.min(#res.alts, 10) do
+        local m = res.alts[i]
+        local cName = self.ColorizePlayerName and self:ColorizePlayerName(m.name, m.classFile) or m.name
+        local inMail = self:GetPendingBagTransitSummary(m.char)
+        local mailTag = (inMail > 0) and string.format(" |cff57d6e8(+%d in mail)|r", inMail) or ""
+        self:Print(string.format("  %d. %s (Lv %d) — %s%s", i, cName, tonumber(m.char.level) or 1, m.label, mailTag))
+    end
+    return res
 end
 
 function ForeverAlts:HasAnySendMailAttachment()

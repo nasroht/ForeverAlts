@@ -5,6 +5,18 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-21
+
+Thanks to **Raza** (guild **has-epix**) for suggesting a clearer, more user-friendly bag upgrade routing workflow!
+
+### Added & Improved
+- **Who Needs Bag (Renamed & Upgraded Bag Routing UX)**:
+  - Renamed *"Smart Bag Auto-Routing"* to **"Who Needs Bag"** across the UI, tooltips, `WHATS_NEW`, and documentation.
+  - Added `ForeverAlts:GetWhoNeedsBagList(sizeOrBagInfo, opts)`, `ForeverAlts:GetPendingBagTransitSummary(char)`, `ForeverAlts:AddWhoNeedsBagInfoToTooltip(...)`, and `ForeverAlts:PrintWhoNeedsBag(arg)`.
+  - **Clearer Bag Tooltips**: Fixed tooltip hook to pass `itemLink` to `GetMaterialDestination` and avoid duplicate bag lines; hovering an unbound tradeable bag now shows `Keep for: You (X->Y) — held by Auto-Fill` when it upgrades your current character, `Send to: Alt (empty slot · +N more)` with runner-ups, or `Bank Sale` when every alt already has that size.
+  - **Bags & Bank Tab (Tab 10)**: Added **`Needs Bags`** filter chip (empty + small `<10` bags), **`+N mail`** in-transit indicator on rows with `pendingBagsInTransit`, and a live bottom-bar **`Who Needs Bag (10-slot)`** priority summary when no slot is selected.
+  - **Slash Command & Cohort Priority**: Added `/falts whoneedsbag [size]` (aliases `/falts bagneed`, `/falts bagneeds`, `/falts needbag`) and optional `/falts whoneedsbag cohort [on|off]` (`IsBagPreferCohortEnabled` / `ToggleBagPreferCohort`) to prioritize `CORE > RESERVE > BANK` over character level.
+
 ## [1.9.1] - 2026-12-21
 
 ### Fixed

@@ -10040,14 +10040,20 @@ function ForeverAlts:AddInventoryInfoToTooltip(tooltip, itemID)
             end
         end
 
+        local tipItemLink = nil
+        if tooltip.GetItem then
+            local _, tl = tooltip:GetItem()
+            tipItemLink = tl
+        end
+
         if showMailRoute and self.GetMaterialDestination then
             local isIgnored = self.IsItemMailIgnored and self:IsItemMailIgnored(itemID)
             if isIgnored then
                 tooltip:AddDoubleLine("|cff57d6e8[Mail Router]|r Status:", "|cffff4444IGNORED (Not Mailed)|r")
                 didAdd = true
             else
-                local dest = self:GetMaterialDestination(itemID)
-                if dest and not dest.isCurrentPlayer and not self:IsCurrentPlayer(dest.destName) and not self:IsCurrentPlayer(dest.destChar) then
+                local dest = self:GetMaterialDestination(itemID, nil, nil, nil, nil, tipItemLink)
+                if dest and dest.category ~= "Bag" and not dest.isCurrentPlayer and not self:IsCurrentPlayer(dest.destName) and not self:IsCurrentPlayer(dest.destChar) then
                     local _, _, _, cHex = self:GetClassColor(dest.classFile)
                     cHex = cHex or "55e39a"
                     tooltip:AddDoubleLine("|cff57d6e8[Mail Router]|r Send to:", string.format("|cff%s%s|r (|cffffd700%s|r)", cHex, dest.destName, dest.reason))
@@ -10056,12 +10062,14 @@ function ForeverAlts:AddInventoryInfoToTooltip(tooltip, itemID)
             end
         end
 
-        if self.AddBoeUpgradeInfoToTooltip then
-            local tipArg = itemID
-            if tooltip.GetItem then
-                local _, tipLink = tooltip:GetItem()
-                if tipLink then tipArg = tipLink end
+        if self.AddWhoNeedsBagInfoToTooltip then
+            if self:AddWhoNeedsBagInfoToTooltip(tooltip, itemID, tipItemLink) then
+                didAdd = true
             end
+        end
+
+        if self.AddBoeUpgradeInfoToTooltip then
+            local tipArg = tipItemLink or itemID
             if self:AddBoeUpgradeInfoToTooltip(tooltip, tipArg) then
                 didAdd = true
             end
@@ -10855,15 +10863,35 @@ function ForeverAlts:UpdateBagsInspector(char, slot, scope)
             end
         end
         if insp.title then
-            insp.title:SetText("Select or hover any bag or bank slot above to inspect")
+            if self.GetWhoNeedsBagList then
+                local wnb = self:GetWhoNeedsBagList(10)
+                local parts = {}
+                if wnb and wnb.selfUpgrade then
+                    table.insert(parts, string.format("You (%s)", wnb.selfUpgrade.label))
+                end
+                if wnb and wnb.alts then
+                    for i = 1, math.min(#wnb.alts, 3) do
+                        local a = wnb.alts[i]
+                        table.insert(parts, string.format("#%d %s (%s)", i, a.name, a.label))
+                    end
+                end
+                if #parts > 0 then
+                    insp.title:SetText("Who Needs Bag (10-slot): " .. table.concat(parts, "  ·  "))
+                else
+                    insp.title:SetText("Who Needs Bag: All scanned alts have 10+ slot bags")
+                end
+            else
+                insp.title:SetText("Select or hover any bag or bank slot above to inspect")
+            end
             insp.title:SetTextColor(textR, textG, textB)
         end
         if insp.detail then
-            insp.detail:SetText("Displays bag name, slot capacity, used/free counts, and upgrade recommendations.")
+            insp.detail:SetText("Hover or click any slot to inspect · Type /falts whoneedsbag [size] for priority list.")
             insp.detail:SetTextColor(mutedR, mutedG, mutedB)
         end
         if insp.hintText then
-            insp.hintText:SetText("Ready")
+            local isCohort = self.IsBagPreferCohortEnabled and self:IsBagPreferCohortEnabled()
+            insp.hintText:SetText(isCohort and "Priority: Cohort" or "Priority: Level")
             insp.hintText:SetTextColor(mutedR, mutedG, mutedB)
         end
         return
@@ -11032,7 +11060,7 @@ function ForeverAlts:CreateBagsPanel()
     local hdrSub = hdr:CreateFontString(nil, "OVERLAY")
     self:SetWidgetFont(hdrSub, 11, "")
     hdrSub:SetPoint("TOPLEFT", hdrTitle, "BOTTOMLEFT", 0, -2)
-    hdrSub:SetText("Equipped bag slots and bank storage capacity across all tracked alts.")
+    hdrSub:SetText("Who Needs Bag — equipped bags, bank storage, and alt bag upgrade priority.")
     hdrSub:SetTextColor(mutedR, mutedG, mutedB)
     bp.hdrSub = hdrSub
 
@@ -11152,9 +11180,10 @@ function ForeverAlts:CreateBagsPanel()
 
     local bagsChipDefs = {
         { key = "all", label = "All Alts", w = 90 },
+        { key = "needs", label = "Needs Bags", w = 104 },
         { key = "empty", label = "Empty Slots", w = 104 },
-        { key = "small", label = "Small Bags (<10)", w = 132 },
-        { key = "unscanned", label = "Bank Unscanned", w = 130 },
+        { key = "small", label = "Small (<10)", w = 104 },
+        { key = "unscanned", label = "Bank Unscanned", w = 128 },
     }
     bp.filterChips = {}
     local prevFChip = nil
@@ -11583,13 +11612,14 @@ function ForeverAlts:RenderBagsPanel()
     end
 
     -- Filter counts & chips styling
-    local counts = { all = #allChars, empty = 0, small = 0, unscanned = 0 }
+    local counts = { all = #allChars, needs = 0, empty = 0, small = 0, unscanned = 0 }
     local summaries = {}
     for _, c in ipairs(allChars) do
         local s = self:GetCharacterBagSummary(c, bankMode)
         summaries[c] = s
         if s.emptyBagSlots > 0 then counts.empty = counts.empty + 1 end
         if s.hasSmallBag then counts.small = counts.small + 1 end
+        if s.emptyBagSlots > 0 or s.hasSmallBag then counts.needs = counts.needs + 1 end
         if not s.bankScanned then counts.unscanned = counts.unscanned + 1 end
     end
 
@@ -11619,7 +11649,9 @@ function ForeverAlts:RenderBagsPanel()
     for _, c in ipairs(allChars) do
         local s = summaries[c]
         local keep = true
-        if activeFilter == "empty" then
+        if activeFilter == "needs" then
+            keep = (s.emptyBagSlots > 0 or s.hasSmallBag == true)
+        elseif activeFilter == "empty" then
             keep = (s.emptyBagSlots > 0)
         elseif activeFilter == "small" then
             keep = (s.hasSmallBag == true)
@@ -11712,7 +11744,9 @@ function ForeverAlts:RenderBagsPanel()
                 local className = char.class or char.className or classFile
                 local bankStr = s.bankScanned and tostring(s.bankTotal) or "--"
                 local carriedStr = s.scanned and tostring(s.carriedTotal) or "--"
-                row.subText:SetText(string.format("Lv %d %s · %s / %s slots", char.level or 1, className, carriedStr, bankStr))
+                local inMail = self.GetPendingBagTransitSummary and self:GetPendingBagTransitSummary(char) or 0
+                local mailStr = (inMail > 0) and string.format(" · |cff57d6e8+%d mail|r", inMail) or ""
+                row.subText:SetText(string.format("Lv %d %s · %s / %s slots%s", char.level or 1, className, carriedStr, bankStr, mailStr))
                 row.subText:SetTextColor(mutedR, mutedG, mutedB)
             end
 
@@ -11844,6 +11878,9 @@ function ForeverAlts:RenderBagsPanel()
         if bp.inspector.hintFrame then
             if bp.inspector.hintFrame.SetBackdropColor then bp.inspector.hintFrame:SetBackdropColor(raisedR, raisedG, raisedB, 0.85) end
             if bp.inspector.hintFrame.SetBackdropBorderColor then bp.inspector.hintFrame:SetBackdropBorderColor(lineR, lineG, lineB, 0.7) end
+        end
+        if not bp.selectedSlotKey and self.UpdateBagsInspector then
+            self:UpdateBagsInspector(nil, nil, nil)
         end
     end
 end
