@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.12.0"
+    or "1.12.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.12.0")
+    local ver = tostring(self.VERSION or "1.12.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.12.0",
-    title = "What's New in ForeverAlts v1.12.0",
+    version = "1.12.1",
+    title = "What's New in ForeverAlts v1.12.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.12.1",
+            date = "2026-12-22",
+            highlights = {
+                "Updated WoW Forever Alchemy Trainer Locations: Expert & Artisan Alchemy tooltips now list exact NPC names and coordinates (Ainethil in Darnassus, Dalaran in Alterac Mtns, Doctor Herbert Halsey in Undercity, Kylanna Windwhisper in Feathermoon, Rogvar in Stonard, and Shurome in Felwood).",
+            },
+        },
         {
             version = "1.12.0",
             date = "2026-12-22",
@@ -5248,8 +5255,8 @@ end
 local PROFESSION_TRAINER_LOCATIONS = {
     ["Alchemy"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Ironforge, Darnassus", HORDE = "Undercity" },
-        Artisan    = { ALLIANCE = "Feathermoon Stronghold (Feralas)", HORDE = "Stonard (Swamp of Sorrows)" },
+        Expert     = { ALLIANCE = "Darnassus (Ainethil, 54.9, 24.0) or Dalaran (Alterac Mtns, 18.6, 62.4)", HORDE = "Undercity (Doctor Herbert Halsey, 47.8, 73.3)" },
+        Artisan    = { ALLIANCE = "Feathermoon Stronghold, Feralas (Kylanna Windwhisper, 32.6, 43.8) or Felwood (Shurome, 51.4, 82.0)", HORDE = "Stonard, Swamp of Sorrows (Rogvar, 48.5, 55.8) or Felwood (Shurome, 51.4, 82.0)" },
     },
     ["Blacksmithing"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },

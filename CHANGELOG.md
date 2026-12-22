@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.1] - 2026-12-22
+
+### Fixed
+- **WoW Forever Alchemy Trainer Locations (`data.lua`)**: Updated Expert & Artisan Alchemy tooltips with accurate NPC names and coordinates (Alliance Expert: Ainethil in Darnassus `54.9, 24.0` or Dalaran `18.6, 62.4`; Horde Expert: Doctor Herbert Halsey in Undercity `47.8, 73.3`; Artisan: Kylanna Windwhisper `32.6, 43.8` / Rogvar `48.5, 55.8` / Shurome in Felwood `51.4, 82.0`).
+
 ## [1.12.0] - 2026-12-22
 
 ### Added
