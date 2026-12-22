@@ -35,6 +35,26 @@ ForeverAlts.TOKENS = {
 -- Alternative Theme Token Sets
 ForeverAlts.THEME_TOKENS = {
     ["DEFAULT"] = ForeverAlts.TOKENS,
+    ["OBSIDIAN"] = {
+        bg     = "0E0D0B",
+        panel  = "14110D",
+        raised = "1E1A14",
+        line   = "4A3B22",
+        text   = "EFECE6",
+        muted  = "A09686",
+        brand  = "F0C040",
+        warn   = "F5B041",
+        fill   = "C79B3B",
+        info   = "64C8F5",
+        ready  = "4AD165",
+        danger = "E55B5B",
+        highlight = "FFD100",
+        radius = { row = 4, card = 6, window = 8 },
+        space  = { 6, 10, 14, 18 },
+        rowH   = 62,
+        minClick = 28,
+        font   = { title = 19, body = 15, small = 12, num = 14 },
+    },
     ["BLIZZARD"] = {
         bg     = "0B0E14",
         panel  = "131722",

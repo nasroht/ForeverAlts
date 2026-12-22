@@ -462,6 +462,9 @@ end
 -- Tooltip Enhancement
 -- ----------------------------------------------------------------------------
 function ForeverAlts:AddBoeUpgradeInfoToTooltip(tooltip, itemLinkOrID)
+    if self.IsFeatureEnabled and not self:IsFeatureEnabled("showBoeUpgradeTooltips") then
+        return false
+    end
     if not tooltip or not tooltip.AddLine or not itemLinkOrID then return false end
     local res = self:FindBoeUpgradeAlts(itemLinkOrID)
     if not res then return false end

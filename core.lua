@@ -801,6 +801,20 @@ local function SlashHandler(msg)
             ForeverAlts:PrintWhoNeedsBag(arg)
         end
 
+    elseif cmd == "blizzui" or cmd == "obs" or cmd == "previewui" or cmd == "newui" then
+        local sub = (arg or ""):match("^%s*(.-)%s*$"):lower()
+        local enable
+        if sub == "on" or sub == "1" or sub == "true" or sub == "enable" then
+            enable = true
+        elseif sub == "off" or sub == "0" or sub == "false" or sub == "disable" then
+            enable = false
+        else
+            enable = nil
+        end
+        local active = ForeverAlts:SetBlizzUiPreview(enable)
+        ForeverAlts:Print(string.format("|cffF0C040[BlizzUI Preview]|r Obsidian Gold spacious layout is now %s.",
+            active and "|cff4AD165ON|r (/falts blizzui off to revert)" or "|cffA09686OFF (previous theme restored)|r"))
+
     elseif cmd == "potions" or cmd == "potion" or cmd == "pots" or cmd == "pot"
         or cmd == "consumables" or cmd == "consumable" or cmd == "buffs" or cmd == "buff"
         or cmd == "elixirs" or cmd == "elixir" or cmd == "flasks" or cmd == "flask"

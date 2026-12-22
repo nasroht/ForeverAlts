@@ -5,6 +5,20 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-22
+
+### Added & Improved
+- **Features Toggle Page (Sidebar Button Above Settings)**:
+  - Added declarative `ForeverAlts.FEATURE_REGISTRY`, `IsFeatureEnabled()`, and `SetFeatureEnabled()` covering 22 toggles grouped into **Mail & Automation**, **Tooltips & World UI**, and **Dashboard Tabs & Alerts**.
+  - Added dedicated **`Features`** button (`tabId = 12`) directly above **`Settings`** (`tabId = 8`) in the left sidebar, opening a scrollable page of ON/OFF pill sliders with parent/child dependency dimming (`mailRouter` → mail rules) that preserves saved preferences.
+  - Wired `ApplyFeatureVisibility()` to show/hide sidebar tabs cleanly and redirect to Tab 1 (`Overview`) when the active tab is disabled; kept passive data collection and the `IsTrackedConsumable` / `IsTrackedPotion` buff-food guard unconditionally active.
+  - Added independent `showWhoNeedsBagTooltips` and `showBoeUpgradeTooltips` toggles, and unified `consumablesAutoSend` directly with `ForeverAltsDB.potions.enabled`.
+- **Settings Mouseover Tooltips & Skill 300 Clarity**:
+  - Added `AttachSettingsTooltip()` across every button in **Settings (General)** and every row on **Features**, clarifying **`Overflow Maxed Crafters (Skill 300)`** (`300/300` Artisan max skill).
+  - Documented the standing Settings tooltips rule in `AGENTS.md`.
+- **Hidden Experimental UI Preview Flag**:
+  - Added `"OBSIDIAN"` warm-charcoal & gold palette (`theme.lua`) and hidden `/falts blizzui [on|off]` toggle (`data.lua`, `core.lua`, `ui.lua`, off by default) for opt-in local/friend testing with spacious row heights (`56px` Features, `62px` Bags & Bank) and automatic previous-theme restore.
+
 ## [1.10.0] - 2026-12-21
 
 Thanks to **Raza** (guild **has-epix**) for suggesting a clearer, more user-friendly bag upgrade routing workflow!

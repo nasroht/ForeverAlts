@@ -976,7 +976,8 @@ function ForeverAlts:GetSidebarBadgeCounts(nowOverride)
     local chars = self.GetCharactersList and self:GetCharactersList() or {}
     local mailSummary = self._cachedMailReadySummary or (self.GetMailReadySummary and self:GetMailReadySummary())
     local bagMetrics = self.GetRosterBagMetrics and self:GetRosterBagMetrics(chars)
-    local potionDist = self._cachedPotionDist or (self.ComputePotionDistribution and self:ComputePotionDistribution())
+    local needPotions = (not self.IsFeatureEnabled) or self:IsFeatureEnabled("tabConsumables") or self:IsFeatureEnabled("consumablesAutoSend")
+    local potionDist = needPotions and (self._cachedPotionDist or (self.ComputePotionDistribution and self:ComputePotionDistribution())) or nil
     local visibleOverviewCount = 0
     for _, c in ipairs(chars) do
         if not c.hidden then
@@ -2914,6 +2915,7 @@ function ForeverAlts:CreateModernMainFrame()
         { id = 7, text = "Mail Routing", badge = "0", isMail = true },
         { id = 10, text = "Bags & Bank", badge = "0", isBags = true },
         { id = 11, text = "Consumables", badge = "0", isPotions = true },
+        { id = 12, text = "Features", badge = nil, isFeatures = true },
         { id = 8, text = "Settings", badge = nil, isSettings = true },
     }
     frame.tabButtons = {}
@@ -3011,6 +3013,9 @@ function ForeverAlts:CreateModernMainFrame()
                 elseif self.tabId == 11 then
                     GameTooltip:AddLine(string.format("Consumables (%s Queued)", bCount or "0"), 1, 1, 1)
                     GameTooltip:AddLine("Manage Potions, Elixirs, Flasks, Scrolls, Buff Food, and Weapon Imbues with step-down sender reserve and Bank Alt liquidation.", 0.8, 0.8, 0.8, true)
+                elseif self.tabId == 12 then
+                    GameTooltip:AddLine("Features", 1, 1, 1)
+                    GameTooltip:AddLine("Enable or disable tabs, tooltips, and automations with ON/OFF sliders.", 0.8, 0.8, 0.8, true)
                 elseif self.tabId == 8 then
                     GameTooltip:AddLine("Settings & Preferences", 1, 1, 1)
                     GameTooltip:AddLine("Configure themes, display options, cohorts, and tracking filters.", 0.8, 0.8, 0.8, true)
@@ -3023,7 +3028,10 @@ function ForeverAlts:CreateModernMainFrame()
         navBtn:SetScript("OnLeave", function(self)
             if GameTooltip then GameTooltip:Hide() end
             local curTab = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
-            local active = (curTab == self.tabId)
+            local onFeatPage = (settingsDialog and settingsDialog.activeSettingsPage == "features")
+            local active = (self.tabId == 12) and (curTab == 8 and onFeatPage)
+                or (self.tabId == 8) and (curTab == 8 and not onFeatPage)
+                or (self.tabId ~= 8 and self.tabId ~= 12 and curTab == self.tabId)
             if self.SetBackdropColor then
                 self:SetBackdropColor(active and raisedR or 0, active and raisedG or 0, active and raisedB or 0, active and 0.85 or 0)
             end
@@ -5693,7 +5701,10 @@ function ForeverAlts:Render(force)
     -- Highlight active tab button with clear amber pill outline
     for _, tabBtn in ipairs(mainFrame.tabButtons or {}) do
         local base = isComp and tabBtn.compactText or tabBtn.baseText
-        local isActive = (tabBtn.tabId == activeTab)
+        local onFeatPage = (settingsDialog and settingsDialog.activeSettingsPage == "features")
+        local isActive = (tabBtn.tabId == 12) and (activeTab == 8 and onFeatPage)
+            or (tabBtn.tabId == 8) and (activeTab == 8 and not onFeatPage)
+            or (tabBtn.tabId ~= 8 and tabBtn.tabId ~= 12 and tabBtn.tabId == activeTab)
         tabBtn.label:SetText(base)
         local raisedR, raisedG, raisedB = self:Hex("raised")
         local lineR, lineG, lineB, lineA = self:Hex("line")
@@ -6230,6 +6241,9 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.sidebarNavButtons then
+        if self.ApplyFeatureVisibility then
+            self:ApplyFeatureVisibility()
+        end
         local badgeCounts = self:GetSidebarBadgeCounts()
         local function SetBadgeCount(badgeFrame, val)
             local txt = tostring(val)
@@ -6841,6 +6855,14 @@ function ForeverAlts:SwitchTab(tabId)
     if tabId == 2 or tabId == 3 then tabId = 1 end
     if tabId == 5 then tabId = 6 end
     if tabId == 9 then tabId = 8 end
+    if tabId == 12 then
+        local sd = self:GetSettingsDialog() or (self.CreateSettingsPanel and self:CreateSettingsPanel())
+        if sd then sd.activeSettingsPage = "features" end
+        tabId = 8
+    elseif tabId == 8 then
+        local sd = self:GetSettingsDialog()
+        if sd then sd.activeSettingsPage = "general" end
+    end
     if tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then return end
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.activeTab = tabId
@@ -9318,6 +9340,31 @@ function ForeverAlts:CreateSettingsPanel()
     })
 
     -- Title & Subtitle
+    local function AttachSettingsTooltip(widget, ttTitle, ttBody, ttNote)
+        if not widget or not widget.HookScript then return end
+        widget:HookScript("OnEnter", function(sSelf)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(sSelf, "ANCHOR_TOP")
+            GameTooltip:ClearLines()
+            local tText = (type(ttTitle) == "function") and ttTitle(sSelf) or ttTitle
+            local bText = (type(ttBody) == "function") and ttBody(sSelf) or ttBody
+            local nText = (type(ttNote) == "function") and ttNote(sSelf) or ttNote
+            if tText and tText ~= "" then
+                GameTooltip:AddLine(tText, 1, 0.82, 0)
+            end
+            if bText and bText ~= "" then
+                GameTooltip:AddLine(bText, 0.9, 0.9, 0.9, true)
+            end
+            if nText and nText ~= "" then
+                GameTooltip:AddLine(nText, 0.65, 0.72, 0.82, true)
+            end
+            GameTooltip:Show()
+        end)
+        widget:HookScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+    end
+
     local title = sd:CreateFontString(nil, "OVERLAY")
     self:SetWidgetFont(title, 15, "OUTLINE")
     title:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -16)
@@ -9370,6 +9417,7 @@ function ForeverAlts:CreateSettingsPanel()
             btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + (col * 217), -90 - (row * 26))
             btn.themeKey = info.key
             btn.themeName = info.name
+            AttachSettingsTooltip(btn, "Theme: " .. info.name, "Switch the dashboard color palette immediately.")
             table.insert(sd.themeButtons, btn)
         end
 
@@ -9390,6 +9438,7 @@ function ForeverAlts:CreateSettingsPanel()
             end, 11)
             btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + ((i - 1) * 92), -196)
             btn.fontSize = sz
+            AttachSettingsTooltip(btn, string.format("Font Size: %dpx", sz), "Adjust text size across tables and panels.", (sz == 18) and "Default size." or nil)
             table.insert(sd.fontButtons, btn)
         end
 
@@ -9412,6 +9461,7 @@ function ForeverAlts:CreateSettingsPanel()
             end, 11)
             btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + ((i - 1) * 108), -250)
             btn.scaleVal = sc
+            AttachSettingsTooltip(btn, string.format("UI Scale: %d%%", pct), "Scale the entire ForeverAlts window larger or smaller.", (math.abs(sc - 1.0) < 0.05) and "Default scale." or nil)
             table.insert(sd.scaleButtons, btn)
         end
 
@@ -9429,6 +9479,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnAudio:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -306)
+        AttachSettingsTooltip(btnAudio, "Audio SFX", "Play or mute interface click and confirmation sounds.")
         sd.btnAudio = btnAudio
 
         local btnSort = CreateRetroButton(sd, "Bag Sort Button: ENABLED", 310, 26, function()
@@ -9437,6 +9488,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnSort:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -336)
+        AttachSettingsTooltip(btnSort, "Bag [S] Sort Button", "Show or hide the compact [S] sort button on Blizzard bags.", "Auto-hides if Bagnon/Baganator/BetterBags is installed.")
         sd.btnSort = btnSort
 
         local btnTip = CreateRetroButton(sd, "Alt Count Tooltips: ENABLED", 310, 26, function()
@@ -9445,6 +9497,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnTip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -366)
+        AttachSettingsTooltip(btnTip, "Alt Count Tooltips", "Show how many copies of an item each alt owns on hover.", "Auto-suppresses duplicate counts with third-party bag addons.")
         sd.btnTip = btnTip
 
         -- Col 2 toggles (x = 345, width = 310)
@@ -9454,6 +9507,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnMail:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -306)
+        AttachSettingsTooltip(btnMail, "Mail Auto-Fill Button", "Show or hide [ AUTO-FILL ] and [ TOP UP ] on Send Mail.")
         sd.btnMail = btnMail
 
         local btnCons = CreateRetroButton(sd, "Consumables & Buffs: ENABLED", 310, 26, function()
@@ -9488,6 +9542,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnAutoSend:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -366)
+        AttachSettingsTooltip(btnAutoSend, "Auto-Fill Next on Send", "After clicking Send Mail, automatically stage the next alt's package.")
         sd.btnAutoSend = btnAutoSend
 
         local btnGroupFaction = CreateRetroButton(sd, "Group By Faction: DISABLED", 310, 26, function()
@@ -9495,6 +9550,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnGroupFaction:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -396)
+        AttachSettingsTooltip(btnGroupFaction, "Group By Faction", "Keep Alliance and Horde characters grouped separately when sorting.")
         sd.btnGroupFaction = btnGroupFaction
 
         local btnSkipMaxed = CreateRetroButton(sd, "Overflow Maxed (300) to Bank: ENABLED", 310, 26, function()
@@ -9502,6 +9558,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnSkipMaxed:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -396)
+        AttachSettingsTooltip(btnSkipMaxed, "Overflow Maxed Crafters (Skill 300)", "300 is the max Artisan profession skill level in WoW Classic/Forever. When ON, extra materials for a crafter already at 300/300 overflow to your Bank Alt instead.", "Explicit mail stream checkboxes still override this rule.")
         sd.btnSkipMaxed = btnSkipMaxed
 
         -- Section 5: Chat Layout Cloner
@@ -9521,6 +9578,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:ToggleChatSourceDropdown()
         end, 11)
         btnChatSource:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -476)
+        AttachSettingsTooltip(btnChatSource, "Chat Source Alt", "Pick a character whose saved chat layout you want to copy or sync.")
         sd.btnChatSource = btnChatSource
 
         local btnChatCopy = CreateRetroButton(sd, "[ Copy Chat Layout ]", 160, 26, function()
@@ -9537,6 +9595,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:Print(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
         end, 11)
         btnChatCopy:SetPoint("LEFT", btnChatSource, "RIGHT", 10, 0)
+        AttachSettingsTooltip(btnChatCopy, "Copy Chat Layout", "Apply the selected alt's chat windows, tabs, fonts, and channels to this character.")
         sd.btnChatCopy = btnChatCopy
 
         local btnChatSave = CreateRetroButton(sd, "[ Save Current ]", 140, 26, function()
@@ -9557,6 +9616,7 @@ function ForeverAlts:CreateSettingsPanel()
             end
         end, 11)
         btnChatSave:SetPoint("LEFT", btnChatCopy, "RIGHT", 10, 0)
+        AttachSettingsTooltip(btnChatSave, "Save Current Chat", "Snapshot this character's current chat window layout and channels.")
         sd.btnChatSave = btnChatSave
 
         local btnChatAutoSync = CreateRetroButton(sd, "Auto-Sync All Alts on Login: OFF", 370, 26, function()
@@ -9581,6 +9641,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnChatAutoSync:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -508)
+        AttachSettingsTooltip(btnChatAutoSync, "Auto-Sync Chat on Login", "Automatically apply the selected master chat layout to every alt when they log in.")
         sd.btnChatAutoSync = btnChatAutoSync
 
         local btnChatSyncReset = CreateRetroButton(sd, "[ Re-Sync All Alts ]", 200, 26, function()
@@ -9592,6 +9653,7 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:UpdateSettingsDialog()
         end, 11)
         btnChatSyncReset:SetPoint("LEFT", btnChatAutoSync, "RIGHT", 10, 0)
+        AttachSettingsTooltip(btnChatSyncReset, "Re-Sync All Alts", "Reset sync stamps so every alt re-applies the master chat layout on next login.")
         sd.btnChatSyncReset = btnChatSyncReset
 
         local chatStatus = sd:CreateFontString(nil, "OVERLAY")
@@ -9619,6 +9681,7 @@ function ForeverAlts:CreateSettingsPanel()
             end
         end, 11)
         btnCenter:SetPoint("BOTTOMLEFT", sd, "BOTTOMLEFT", 20, 14)
+        AttachSettingsTooltip(btnCenter, "Center Window", "Move the ForeverAlts dashboard back to the center of your screen.")
         sd.btnCenter = btnCenter
 
         local btnReset = CreateRetroButton(sd, "[ Reset Defaults ]", 140, 26, function()
@@ -9634,16 +9697,217 @@ function ForeverAlts:CreateSettingsPanel()
             ForeverAlts:Print("Visual settings, window size, and position reset to defaults.")
         end, 11)
         btnReset:SetPoint("LEFT", btnCenter, "RIGHT", 12, 0)
+        AttachSettingsTooltip(btnReset, "Reset Defaults", "Restore default theme, scale (100%), font size (18px), window size, and position.")
         sd.btnReset = btnReset
 
         local btnClose = CreateRetroButton(sd, "[ Close ]", 90, 26, function()
             ForeverAlts:SwitchTab(1)
         end, 11)
         btnClose:SetPoint("LEFT", btnReset, "RIGHT", 12, 0)
+        AttachSettingsTooltip(btnClose, "Close Settings", "Return to Overview (Tab 1).")
         sd.btnClose = btnClose
 
         settingsDialog = sd
+
+        -- Sub-tab switcher: [ General ] [ Features ]
+        local btnTabGeneral = CreateRetroButton(sd, "General", 90, 22, function()
+            sd.activeSettingsPage = "general"
+            ForeverAlts:UpdateSettingsDialog()
+            ForeverAlts:Render()
+        end, 11)
+        btnTabGeneral:SetPoint("TOPRIGHT", sd, "TOPRIGHT", -116, -16)
+        AttachSettingsTooltip(btnTabGeneral, "General Settings", "Themes, font size, UI scale, core toggles, and chat layout cloner.")
+        sd.btnTabGeneral = btnTabGeneral
+
+        local btnTabFeatures = CreateRetroButton(sd, "Features", 90, 22, function()
+            sd.activeSettingsPage = "features"
+            ForeverAlts:UpdateSettingsDialog()
+            ForeverAlts:Render()
+        end, 11)
+        btnTabFeatures:SetPoint("LEFT", btnTabGeneral, "RIGHT", 6, 0)
+        AttachSettingsTooltip(btnTabFeatures, "Features Page", "Enable or disable tabs, tooltips, and automations with ON/OFF sliders.")
+        sd.btnTabFeatures = btnTabFeatures
+
+        -- Scrollable Features Page (ON/OFF pill sliders grouped by category)
+        local fPage = CreateFrame("Frame", "ForeverAltsFeaturesPage", sd, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        fPage:SetPoint("TOPLEFT", sd, "TOPLEFT", 16, -60)
+        fPage:SetPoint("BOTTOMRIGHT", sd, "BOTTOMRIGHT", -16, 16)
+        fPage:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        fPage:Hide()
+        sd.featuresPage = fPage
+
+        local fNote = fPage:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(fNote, 11, "")
+        fNote:SetPoint("TOPLEFT", fPage, "TOPLEFT", 12, -10)
+        fNote:SetPoint("TOPRIGHT", fPage, "TOPRIGHT", -12, -10)
+        fNote:SetJustifyH("LEFT")
+        fNote:SetText("Toggle tabs, tooltips, and automations safely. Passive scanning & tracked-buff protection stay always ON.")
+        fPage.note = fNote
+
+        local fScrollWrap = CreateFrame("Frame", nil, fPage)
+        fScrollWrap:SetPoint("TOPLEFT", fPage, "TOPLEFT", 8, -32)
+        fScrollWrap:SetPoint("BOTTOMRIGHT", fPage, "BOTTOMRIGHT", -8, 8)
+        fPage.scrollWrap = fScrollWrap
+
+        local fScroll = CreateFrame("ScrollFrame", "ForeverAltsFeaturesScroll", fScrollWrap)
+        fScroll:SetPoint("TOPLEFT", fScrollWrap, "TOPLEFT", 0, 0)
+        fScroll:SetPoint("BOTTOMRIGHT", fScrollWrap, "BOTTOMRIGHT", -12, 0)
+        fScroll:EnableMouseWheel(true)
+        local fContent = CreateFrame("Frame", nil, fScroll)
+        fContent:SetSize(616, 100)
+        fScroll:SetScrollChild(fContent)
+        fScroll:SetScript("OnMouseWheel", function(sSelf, delta)
+            local cur = sSelf:GetVerticalScroll() or 0
+            local maxS = math.max(0, (fContent:GetHeight() or 0) - (sSelf:GetHeight() or 0))
+            local nxt = math.max(0, math.min(maxS, cur - (delta * 36)))
+            sSelf:SetVerticalScroll(nxt)
+        end)
+        fPage.scroll = fScroll
+        fPage.content = fContent
+
+        fPage.rows = {}
+        fPage.catHeaders = {}
+        local curY = -4
+        local lastCat = nil
+        local registry = self.FEATURE_REGISTRY or {}
+        for _, fdef in ipairs(registry) do
+            if fdef.category ~= lastCat then
+                lastCat = fdef.category
+                local cHdr = fContent:CreateFontString(nil, "OVERLAY")
+                self:SetWidgetFont(cHdr, 12, "OUTLINE")
+                cHdr:SetPoint("TOPLEFT", fContent, "TOPLEFT", 6, curY - 6)
+                cHdr:SetText("[ " .. string.upper(fdef.category) .. " ]")
+                table.insert(fPage.catHeaders, cHdr)
+                curY = curY - 26
+            end
+
+            local row = CreateFrame("Button", nil, fContent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            row:SetSize(600, 40)
+            row:SetPoint("TOPLEFT", fContent, "TOPLEFT", 4, curY)
+            row:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            row.featureKey = fdef.key
+            row.featureDef = fdef
+
+            local lbl = row:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(lbl, 12, "OUTLINE")
+            lbl:SetPoint("TOPLEFT", row, "TOPLEFT", (fdef.dependsOn and 26 or 10), -5)
+            lbl:SetText(fdef.label)
+            row.lbl = lbl
+
+            local desc = row:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(desc, 10, "")
+            desc:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (fdef.dependsOn and 26 or 10), 5)
+            desc:SetPoint("RIGHT", row, "RIGHT", -76, 0)
+            desc:SetJustifyH("LEFT")
+            desc:SetWordWrap(false)
+            desc:SetText(fdef.desc)
+            row.desc = desc
+
+            -- Pill toggle slider track + knob
+            local track = CreateFrame("Frame", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            track:SetSize(48, 20)
+            track:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+            track:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+            row.track = track
+
+            local knob = CreateFrame("Frame", nil, track, BackdropTemplateMixin and "BackdropTemplate" or nil)
+            knob:SetSize(18, 16)
+            knob:SetPoint("LEFT", track, "LEFT", 2, 0)
+            knob:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                edgeSize = 1,
+            })
+            row.knob = knob
+
+            local stateTxt = track:CreateFontString(nil, "OVERLAY")
+            self:SetWidgetFont(stateTxt, 9, "OUTLINE")
+            stateTxt:SetPoint("CENTER", track, "CENTER", 0, 0)
+            stateTxt:SetText("ON")
+            row.stateTxt = stateTxt
+
+            local fk = fdef.key
+            AttachSettingsTooltip(
+                row,
+                function()
+                    local def = ForeverAlts:GetFeatureDef(fk)
+                    return def and def.label or fk
+                end,
+                function()
+                    local def = ForeverAlts:GetFeatureDef(fk)
+                    return def and def.desc or ""
+                end,
+                function()
+                    local def = ForeverAlts:GetFeatureDef(fk)
+                    if def and def.dependsOn and not ForeverAlts:IsFeatureEnabled(def.dependsOn) then
+                        return "Disabled while '" .. tostring(def.dependsOn) .. "' is OFF (saved preference is kept)."
+                    end
+                    return "Click to toggle ON or OFF."
+                end
+            )
+            row:SetScript("OnClick", function()
+                local def = ForeverAlts:GetFeatureDef(fk)
+                if def and def.dependsOn and not ForeverAlts:IsFeatureEnabled(def.dependsOn) then
+                    return
+                end
+                local cur = ForeverAlts:IsFeatureRawEnabled(fk)
+                ForeverAlts:SetFeatureEnabled(fk, not cur)
+                PlayRetroSound()
+            end)
+
+            table.insert(fPage.rows, row)
+            curY = curY - 44
+        end
+        fContent:SetHeight(math.max(120, math.abs(curY) + 12))
+        sd.activeSettingsPage = "general"
+
         return settingsDialog
+end
+
+function ForeverAlts:ApplyFeatureVisibility()
+    if not mainFrame or not mainFrame.sidebarNavButtons then return end
+    local tabFeatureMap = {
+        [4] = "tabProfessions",
+        [6] = "tabWorldLocks",
+        [7] = "mailRouter",
+        [10] = "tabBagsBank",
+        [11] = "tabConsumables",
+    }
+    local prevBtn = nil
+    for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
+        local fKey = tabFeatureMap[navBtn.tabId]
+        local visible = true
+        if fKey and self.IsFeatureEnabled then
+            visible = self:IsFeatureEnabled(fKey)
+        end
+        if visible then
+            navBtn:ClearAllPoints()
+            if not prevBtn then
+                navBtn:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPLEFT", 10, -14)
+            else
+                navBtn:SetPoint("TOPLEFT", prevBtn, "BOTTOMLEFT", 0, -6)
+            end
+            navBtn:Show()
+            prevBtn = navBtn
+        else
+            navBtn:Hide()
+        end
+    end
 end
 
 function ForeverAlts:ShowSettingsDialog()
@@ -9666,6 +9930,136 @@ function ForeverAlts:UpdateSettingsDialog()
     if settingsDialog.SetBackdropColor then
         settingsDialog:SetBackdropColor(0, 0, 0, 0)
         settingsDialog:SetBackdropBorderColor(0, 0, 0, 0)
+    end
+    local onFeatures = (settingsDialog.activeSettingsPage == "features")
+    if settingsDialog.GetChildren then
+        local children = { settingsDialog:GetChildren() }
+        local keepAlways = {
+            [settingsDialog.btnTabGeneral or false] = true,
+            [settingsDialog.btnTabFeatures or false] = true,
+            [settingsDialog.topClose or false] = true,
+            [settingsDialog.featuresPage or false] = true,
+        }
+        for _, ch in ipairs(children) do
+            if not keepAlways[ch] then
+                if onFeatures then
+                    if ch.Hide then ch:Hide() end
+                else
+                    if ch.Show then ch:Show() end
+                end
+            end
+        end
+    end
+    if settingsDialog.GetRegions then
+        local keepReg = {
+            [settingsDialog.title or false] = true,
+            [settingsDialog.sub or false] = true,
+        }
+        local regs = { settingsDialog:GetRegions() }
+        for _, reg in ipairs(regs) do
+            if not keepReg[reg] then
+                if onFeatures then
+                    if reg.Hide then reg:Hide() end
+                else
+                    if reg.Show then reg:Show() end
+                end
+            end
+        end
+    end
+    if settingsDialog.btnTabGeneral and settingsDialog.btnTabGeneral.SetBackdropBorderColor then
+        local active = not onFeatures
+        settingsDialog.btnTabGeneral:SetBackdropBorderColor(active and t.primary[1] or t.border[1], active and t.primary[2] or t.border[2], active and t.primary[3] or t.border[3], active and 1 or 0.5)
+    end
+    if settingsDialog.btnTabFeatures and settingsDialog.btnTabFeatures.SetBackdropBorderColor then
+        settingsDialog.btnTabFeatures:SetBackdropBorderColor(onFeatures and t.primary[1] or t.border[1], onFeatures and t.primary[2] or t.border[2], onFeatures and t.primary[3] or t.border[3], onFeatures and 1 or 0.5)
+    end
+    if settingsDialog.featuresPage then
+        local fp = settingsDialog.featuresPage
+        if onFeatures then
+            if fp.Show then fp:Show() end
+            if fp.SetBackdropColor then fp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.85) end
+            if fp.SetBackdropBorderColor then fp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.65) end
+            if fp.note then fp.note:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
+            for _, hdr in ipairs(fp.catHeaders or {}) do
+                hdr:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
+            end
+            local blizzOn = self.IsBlizzUiPreviewEnabled and self:IsBlizzUiPreviewEnabled()
+            local rowH = blizzOn and 56 or 40
+            local rowGap = blizzOn and 6 or 4
+            local layoutY = -4
+            local lastLayoutCat = nil
+            local catIdx = 0
+            for _, row in ipairs(fp.rows or {}) do
+                local def = row.featureDef
+                if def and def.category ~= lastLayoutCat then
+                    lastLayoutCat = def.category
+                    catIdx = catIdx + 1
+                    local cHdr = fp.catHeaders and fp.catHeaders[catIdx]
+                    if cHdr then
+                        cHdr:ClearAllPoints()
+                        cHdr:SetPoint("TOPLEFT", fp.content, "TOPLEFT", 6, layoutY - (blizzOn and 8 or 6))
+                    end
+                    layoutY = layoutY - (blizzOn and 30 or 26)
+                end
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", fp.content, "TOPLEFT", 4, layoutY)
+                row:SetHeight(rowH)
+                layoutY = layoutY - (rowH + rowGap)
+                local depBlocked = def and def.dependsOn and (not self:IsFeatureEnabled(def.dependsOn))
+                local isOn = self:IsFeatureRawEnabled(row.featureKey)
+                local effectiveOn = isOn and not depBlocked
+                row:SetAlpha(depBlocked and 0.5 or 1.0)
+                if row.SetBackdropColor then row:SetBackdropColor(t.panel and t.panel[1] or 0.08, t.panel and t.panel[2] or 0.10, t.panel and t.panel[3] or 0.14, 0.72) end
+                if row.SetBackdropBorderColor then row:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], depBlocked and 0.25 or 0.45) end
+                if row.lbl then row.lbl:SetTextColor(effectiveOn and 0.94 or t.muted[1], effectiveOn and 0.96 or t.muted[2], effectiveOn and 1.0 or t.muted[3]) end
+                if row.desc then
+                    if depBlocked then
+                        row.desc:SetText("(Requires " .. tostring(def.dependsOn) .. ") " .. (def.desc or ""))
+                    else
+                        row.desc:SetText(def.desc or "")
+                    end
+                    row.desc:SetTextColor(t.muted[1], t.muted[2], t.muted[3])
+                end
+                if row.track then
+                    if effectiveOn then
+                        if row.track.SetBackdropColor then row.track:SetBackdropColor(0.12, 0.46, 0.30, 0.95) end
+                        if row.track.SetBackdropBorderColor then row.track:SetBackdropBorderColor(0.33, 0.89, 0.60, 1.0) end
+                        if row.knob then
+                            row.knob:ClearAllPoints()
+                            row.knob:SetPoint("RIGHT", row.track, "RIGHT", -2, 0)
+                            if row.knob.SetBackdropColor then row.knob:SetBackdropColor(0.92, 1.0, 0.95, 1.0) end
+                            if row.knob.SetBackdropBorderColor then row.knob:SetBackdropBorderColor(0.33, 0.89, 0.60, 1.0) end
+                        end
+                        if row.stateTxt then
+                            row.stateTxt:ClearAllPoints()
+                            row.stateTxt:SetPoint("LEFT", row.track, "LEFT", 6, 0)
+                            row.stateTxt:SetText("ON")
+                            row.stateTxt:SetTextColor(0.85, 1.0, 0.90)
+                        end
+                    else
+                        if row.track.SetBackdropColor then row.track:SetBackdropColor(0.16, 0.16, 0.20, 0.9) end
+                        if row.track.SetBackdropBorderColor then row.track:SetBackdropBorderColor(0.45, 0.45, 0.52, 0.8) end
+                        if row.knob then
+                            row.knob:ClearAllPoints()
+                            row.knob:SetPoint("LEFT", row.track, "LEFT", 2, 0)
+                            if row.knob.SetBackdropColor then row.knob:SetBackdropColor(0.72, 0.72, 0.78, 0.95) end
+                            if row.knob.SetBackdropBorderColor then row.knob:SetBackdropBorderColor(0.5, 0.5, 0.58, 0.9) end
+                        end
+                        if row.stateTxt then
+                            row.stateTxt:ClearAllPoints()
+                            row.stateTxt:SetPoint("RIGHT", row.track, "RIGHT", -5, 0)
+                            row.stateTxt:SetText("OFF")
+                            row.stateTxt:SetTextColor(0.75, 0.75, 0.82)
+                        end
+                    end
+                end
+            end
+            if fp.content and fp.content.SetHeight then
+                fp.content:SetHeight(math.max(120, math.abs(layoutY) + 12))
+            end
+        else
+            if fp.Hide then fp:Hide() end
+        end
     end
     if settingsDialog.topClose then
         settingsDialog.topClose:Hide()
@@ -10458,6 +10852,12 @@ function ForeverAlts:UpdateMailAutoFillButton()
     local held = summary and summary.heldPartialStacks or 0
 
     if btn then
+        local mailEnabled = (not self.IsFeatureEnabled) or self:IsFeatureEnabled("mailRouter")
+        if not mailEnabled then
+            if btn.Hide then btn:Hide() end
+        else
+            if btn.Show then btn:Show() end
+        end
         if count > 0 then
             if btn.label then
                 btn.label:SetText(string.format("|cff%s[ AUTO-FILL (%d) ]|r", t.highlightHex or "ffd34e", count))
@@ -10484,7 +10884,8 @@ function ForeverAlts:UpdateMailAutoFillButton()
 
     local topBtn = self.mailTopUpButton
     if topBtn then
-        local enabled = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showMailAutoFillButton == false)
+        local mailEnabled = (not self.IsFeatureEnabled) or self:IsFeatureEnabled("mailRouter")
+        local enabled = mailEnabled and not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showMailAutoFillButton == false)
         local lowAlts = (enabled and self.GetLowAltTopUpList) and self:GetLowAltTopUpList() or {}
         if enabled and #lowAlts > 0 then
             if topBtn.label then
@@ -11708,7 +12109,14 @@ function ForeverAlts:RenderBagsPanel()
         if #filtered == 0 then bp.emptyListMsg:Show() else bp.emptyListMsg:Hide() end
     end
 
+    local bagRowPitch = (self.IsBlizzUiPreviewEnabled and self:IsBlizzUiPreviewEnabled()) and 62 or 54
     for rowIdx, row in ipairs(bp.rows or {}) do
+        if row and row.SetHeight and row.ClearAllPoints and row.GetParent then
+            row:SetHeight(bagRowPitch - 2)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", 0, -((rowIdx - 1) * bagRowPitch))
+            row:SetPoint("TOPRIGHT", row:GetParent(), "TOPRIGHT", 0, -((rowIdx - 1) * bagRowPitch))
+        end
         local char = filtered[rowIdx]
         if char then
             local s = summaries[char]
@@ -11869,7 +12277,7 @@ function ForeverAlts:RenderBagsPanel()
         end
     end
     if bp.listContainer and bp.listContainer.UpdateScrollLayout then
-        bp.listContainer:UpdateScrollLayout(#filtered * 54, false)
+        bp.listContainer:UpdateScrollLayout(#filtered * bagRowPitch, false)
     end
 
     if bp.inspector then

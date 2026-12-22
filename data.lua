@@ -32,21 +32,30 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.10.0"
+    or "1.11.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.10.0")
+    local ver = tostring(self.VERSION or "1.11.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.10.0",
-    title = "What's New in ForeverAlts v1.10.0",
+    version = "1.11.0",
+    title = "What's New in ForeverAlts v1.11.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.11.0",
+            date = "2026-12-22",
+            highlights = {
+                "New Features Page (Sidebar Button Above Settings): Toggle tabs, tooltips, and automations safely with ON/OFF pill sliders grouped by category. Parent/child dependencies preserve saved preferences, and disabling an active tab redirects cleanly to Overview.",
+                "Unconditional Consumables Guard & Single Auto-Send Switch: Tracked buff food (Sagefish Delight, Grilled Squid, etc.) remains unconditionally blocked from leaking into generic mail/Cooking regardless of toggle states, and Consumables Auto-Send writes directly to potions.enabled.",
+                "Mouseover Tooltips on All Settings Buttons: Every toggle, theme, font, scale, chat-cloner, and Features row now includes a plain-English hover tooltip (including clarifying that Skill 300 = max Artisan profession skill for Overflow Maxed Crafters).",
+            },
+        },
         {
             version = "1.10.0",
             date = "2026-12-21",
@@ -1124,6 +1133,151 @@ function ForeverAlts:MarkWhatsNewSeen(versionStr)
     local seenVer = tostring(versionStr or self.VERSION or "")
     ForeverAltsDB.settings.lastSeenVersion = seenVer
     return seenVer
+end
+
+-- Hidden experimental Blizzard Obsidian Gold UI preview flag (toggle: /falts blizzui [on|off])
+function ForeverAlts:IsBlizzUiPreviewEnabled()
+    return (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.blizzUiPreview == true) or false
+end
+
+function ForeverAlts:SetBlizzUiPreview(enable)
+    if not ForeverAltsDB or not ForeverAltsDB.settings then
+        self:InitDB()
+    end
+    local s = ForeverAltsDB.settings
+    local nextVal = (enable == nil) and (not self:IsBlizzUiPreviewEnabled()) or (enable == true)
+    local prevVal = (s.blizzUiPreview == true)
+    s.blizzUiPreview = nextVal
+
+    if nextVal and not prevVal then
+        if s.theme ~= "OBSIDIAN" then
+            s._preBlizzTheme = s.theme or "DEFAULT"
+        end
+        s.theme = "OBSIDIAN"
+        s.themeExplicit = true
+    elseif not nextVal and prevVal then
+        local restore = s._preBlizzTheme or "DEFAULT"
+        s.theme = restore
+        s._preBlizzTheme = nil
+    end
+
+    if self.ApplyTheme then self:ApplyTheme() end
+    if self.UpdateSettingsDialog then self:UpdateSettingsDialog() end
+    if self.RequestRender then self:RequestRender() end
+    return nextVal
+end
+
+-- ============================================================================
+-- Feature Toggle Registry (Single Source of Truth for Settings -> Features)
+-- Note: Passive data collection (character/bags/bank/mail/gear) and the
+-- tracked-consumables guard (GetMaterialDestination) stay ALWAYS ON so
+-- disabling UI/routing toggles never corrupts data or leaks buff food.
+-- ============================================================================
+ForeverAlts.FEATURE_REGISTRY = {
+    -- Mail & Automation
+    { key = "mailRouter", category = "Mail & Automation", label = "Mail Routing (Tab 7 & Auto-Fill)", desc = "Show Tab 7 and the [ AUTO-FILL ] mailbox button (leaves [ BUFFS ] independent).", settingKey = "featureMailRouter", default = true, affectsTab = 7 },
+    { key = "mailFullStacksOnly", category = "Mail & Automation", label = "Hold Partial Gathering Stacks", desc = "Wait for full White Leather/Herb/Ore stacks before mailing (Shift-Click to flush).", settingKey = "mailFullStacksOnly", default = true, dependsOn = "mailRouter" },
+    { key = "mailProfitGuard", category = "Mail & Automation", label = "Postage Profit Guard (<=30c)", desc = "Skip mailing stacks worth <= 30c vendor value (exempts recipes, scrolls & bag upgrades).", settingKey = "mailProfitGuard", default = true, dependsOn = "mailRouter" },
+    { key = "skipMaxedCrafters", category = "Mail & Automation", label = "Overflow Maxed Crafters (Skill 300)", desc = "When a crafter hits max profession skill (300/300), send extra mats to Bank Alt instead.", settingKey = "skipMaxedCrafters", default = false, dependsOn = "mailRouter" },
+    { key = "autoFillMailOnSend", category = "Mail & Automation", label = "Auto-Fill Next Package on Send", desc = "Automatically stage the next alt package right after clicking Send Mail.", settingKey = "autoFillMailOnSend", default = true, dependsOn = "mailRouter" },
+    { key = "autoMailConsumables", category = "Mail & Automation", label = "Auto-Mail Generic Consumables", desc = "Allow mailing untracked food/drink/bandages (tracked buffs stay protected).", settingKey = "autoMailConsumables", default = false, dependsOn = "mailRouter" },
+    { key = "mailBoeUpgrades", category = "Mail & Automation", label = "BoE Alt Upgrade Routing", desc = "Route Green+ BoE gear upgrades to alts before falling back to Bank Alt / DE.", settingKey = "mailBoeUpgrades", default = true, dependsOn = "mailRouter" },
+    { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send ([ BUFFS ])", desc = "Enable Tab 11 consumable rebalancing & [ BUFFS ] mailbox button (uses potions.enabled).", isPotionsEnabled = true, default = true },
+    { key = "bagPreferCohort", category = "Mail & Automation", label = "Who Needs Bag: Cohort Priority", desc = "Prefer CORE > RESERVE > BANK over character level when choosing bag recipients.", settingKey = "bagPreferCohort", default = false },
+
+    -- Tooltips & World UI
+    { key = "showAltCountTooltips", category = "Tooltips & World UI", label = "Alt Item Count Tooltips", desc = "Show how many copies of an item your alts have on mouseover tooltips.", settingKey = "showAltCountTooltips", default = true },
+    { key = "showMailRouteTooltips", category = "Tooltips & World UI", label = "Mail Router Tooltip Tags", desc = "Show [Mail Router] Send to tags on mouseover tooltips.", settingKey = "showMailRouteTooltips", default = true },
+    { key = "showWhoNeedsBagTooltips", category = "Tooltips & World UI", label = "Who Needs Bag Tooltips", desc = "Show [Who Needs Bag] keep/send/bank-sale lines on unbound bag tooltips.", settingKey = "showWhoNeedsBagTooltips", default = true },
+    { key = "showBoeUpgradeTooltips", category = "Tooltips & World UI", label = "BoE Upgrade Tooltips", desc = "Show Now/Future iLvl upgrade lines on Green+ BoE gear tooltips.", settingKey = "showBoeUpgradeTooltips", default = true },
+    { key = "showBagSortButton", category = "Tooltips & World UI", label = "Bag [S] Sort Button", desc = "Show the compact [S] auto-sort button on Blizzard default bag frames.", settingKey = "showBagSortButton", default = true },
+    { key = "minimapShow", category = "Tooltips & World UI", label = "Minimap Button", desc = "Show the ForeverAlts minimap icon (dashboard always opens via /falts).", settingKey = "minimapShow", default = true },
+
+    -- Dashboard Tabs & Alerts
+    { key = "tabProfessions", category = "Dashboard Tabs & Alerts", label = "Professions Tab (Tab 4)", desc = "Show Professions in the sidebar (scanning stays active for mail & LP).", settingKey = "featureTabProfessions", default = true, affectsTab = 4 },
+    { key = "tabWorldLocks", category = "Dashboard Tabs & Alerts", label = "World & Locks Tab (Tab 6)", desc = "Show World & Locks in the sidebar (cooldown/lockout scanning stays active).", settingKey = "featureTabWorldLocks", default = true, affectsTab = 6 },
+    { key = "tabBagsBank", category = "Dashboard Tabs & Alerts", label = "Bags & Bank Tab (Tab 10)", desc = "Show Bags & Bank in the sidebar (bag scanning stays active for routing).", settingKey = "featureTabBagsBank", default = true, affectsTab = 10 },
+    { key = "tabConsumables", category = "Dashboard Tabs & Alerts", label = "Consumables Tab (Tab 11)", desc = "Show Consumables & Buffs in the sidebar (tracked-buff guard stays ALWAYS ON).", settingKey = "featureTabConsumables", default = true, affectsTab = 11 },
+    { key = "showTickingCooldownsOnOverview", category = "Dashboard Tabs & Alerts", label = "Ticking Cooldowns on Overview", desc = "Display active Transmute / Mooncloth countdown pills on Overview rows.", settingKey = "showTickingCooldownsOnOverview", default = true },
+    { key = "trackSentMail", category = "Dashboard Tabs & Alerts", label = "Outgoing Sent-Mail Tracking", desc = "Track 30-day expiry countdowns for mail you send to same-ruleset alts.", settingKey = "trackSentMail", default = true },
+    { key = "showWhatsNewPopup", category = "Dashboard Tabs & Alerts", label = "What's New Update Popup", desc = "Show the What's New dialog automatically after an addon version update.", settingKey = "showWhatsNewPopup", default = true },
+}
+
+local FEATURE_BY_KEY = {}
+for _, def in ipairs(ForeverAlts.FEATURE_REGISTRY) do
+    FEATURE_BY_KEY[def.key] = def
+end
+
+function ForeverAlts:GetFeatureDef(key)
+    return FEATURE_BY_KEY[key]
+end
+
+function ForeverAlts:IsFeatureRawEnabled(key)
+    local def = FEATURE_BY_KEY[key]
+    if not def then return true end
+    if def.isPotionsEnabled then
+        local pdb = ForeverAltsDB and ForeverAltsDB.potions
+        if not pdb or pdb.enabled == nil then return def.default ~= false end
+        return pdb.enabled ~= false
+    end
+    local s = ForeverAltsDB and ForeverAltsDB.settings
+    if s and s[def.settingKey] ~= nil then
+        return s[def.settingKey] == true
+    end
+    return def.default ~= false
+end
+
+function ForeverAlts:IsFeatureEnabled(key)
+    local def = FEATURE_BY_KEY[key]
+    if not def then return true end
+    if def.dependsOn and not self:IsFeatureEnabled(def.dependsOn) then
+        return false
+    end
+    return self:IsFeatureRawEnabled(key)
+end
+
+function ForeverAlts:SetFeatureEnabled(key, enable)
+    local def = FEATURE_BY_KEY[key]
+    if not def then return false end
+    if not ForeverAltsDB or not ForeverAltsDB.settings then
+        self:InitDB()
+    end
+    local val = (enable == true)
+    if def.isPotionsEnabled then
+        if self.TogglePotionAutoSend then
+            val = self:TogglePotionAutoSend(val)
+        else
+            ForeverAltsDB.potions = ForeverAltsDB.potions or {}
+            ForeverAltsDB.potions.enabled = val
+        end
+    else
+        ForeverAltsDB.settings[def.settingKey] = val
+    end
+
+    -- Apply immediate UI side effects cleanly without clearing any saved preferences
+    if key == "minimapShow" and self.ToggleMinimap then
+        self:ToggleMinimap(val)
+    elseif key == "showBagSortButton" and self.UpdateBagSortButtonVisibility then
+        self:UpdateBagSortButtonVisibility()
+    elseif key == "showAltCountTooltips" then
+        ForeverAltsDB.settings.showAltCountTooltipsExplicit = true
+    elseif key == "showMailRouteTooltips" then
+        ForeverAltsDB.settings.showMailRouteTooltipsExplicit = true
+    end
+
+    if def.affectsTab and not val then
+        local curTab = ForeverAltsDB.settings.activeTab or 1
+        if curTab == def.affectsTab and self.SwitchTab then
+            self:SwitchTab(1)
+        end
+    end
+
+    if self.UpdateMailAutoFillButton then self:UpdateMailAutoFillButton() end
+    if self.UpdatePotionAutoFillButton then self:UpdatePotionAutoFillButton() end
+    if self.ApplyFeatureVisibility then self:ApplyFeatureVisibility() end
+    if self.UpdateSettingsDialog then self:UpdateSettingsDialog() end
+    if self.RequestRender then self:RequestRender() end
+    return val
 end
 
 function ForeverAlts:ShouldShowWhatsNewPopup()
@@ -7548,6 +7702,9 @@ function ForeverAlts:GetWhoNeedsBagList(sizeOrBagInfo, opts)
 end
 
 function ForeverAlts:AddWhoNeedsBagInfoToTooltip(tooltip, itemIdentifier, itemLink, bagID, slot)
+    if self.IsFeatureEnabled and not self:IsFeatureEnabled("showWhoNeedsBagTooltips") then
+        return false
+    end
     if not tooltip or not tooltip.AddLine or not tooltip.AddDoubleLine then
         return false
     end

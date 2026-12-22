@@ -1039,7 +1039,7 @@ function ForeverAlts:RunSelfTest()
 
         -- 4. Test Sidebar Nav Buttons Rendering
         self:Render()
-        Assert(mFrame.sidebarNavButtons ~= nil and #mFrame.sidebarNavButtons == 7, "Phase 5: 7 consolidated nav buttons exist")
+        Assert(mFrame.sidebarNavButtons ~= nil and #mFrame.sidebarNavButtons == 8, "Phase 5: 8 consolidated nav buttons exist")
         local navOverview, navCooldowns
         for _, btn in ipairs(mFrame.sidebarNavButtons or {}) do
             if btn.tabId == 1 then navOverview = btn end
@@ -5010,7 +5010,7 @@ function ForeverAlts:RunSelfTest()
                "OptionC: Tab 6 columns match (fac, name, lvl, tradeCd, raidLocks, location, hearth)")
 
         -- 7. Sidebar Navigation Count
-        Assert(#mFrame.sidebarNavButtons == 7, "OptionC: Exactly 7 consolidated navigation buttons exist")
+        Assert(#mFrame.sidebarNavButtons == 8, "OptionC: Exactly 8 consolidated navigation buttons exist")
 
         -- 8. Right Dossier Panel: Avatar Level Square & Race/Class Only Subline
         local nasGuile = {
@@ -5952,17 +5952,18 @@ function ForeverAlts:RunSelfTest()
 
         -- 44e. Sidebar placement: Mail Routing (7) -> Bags & Bank (10) -> Potions (11) -> Settings (8)
         local mFrame = self:CreateMainFrame()
-        local idxMail, idxBags, idxPotions, idxSettings = nil, nil, nil, nil
+        local idxMail, idxBags, idxPotions, idxFeatures, idxSettings = nil, nil, nil, nil, nil
         for i, btn in ipairs(mFrame.sidebarNavButtons or {}) do
             if btn.tabId == 7 then idxMail = i
             elseif btn.tabId == 10 then idxBags = i
             elseif btn.tabId == 11 then idxPotions = i
+            elseif btn.tabId == 12 then idxFeatures = i
             elseif btn.tabId == 8 then idxSettings = i
             end
         end
-        Assert(idxMail ~= nil and idxBags ~= nil and idxPotions ~= nil and idxSettings ~= nil
-            and idxBags == idxMail + 1 and idxPotions == idxBags + 1 and idxSettings == idxPotions + 1,
-            "Bags: 'Bags & Bank' (Tab 10) sits after Mail Routing (7), followed by Potions (11) and Settings (8)")
+        Assert(idxMail ~= nil and idxBags ~= nil and idxPotions ~= nil and idxFeatures ~= nil and idxSettings ~= nil
+            and idxBags == idxMail + 1 and idxPotions == idxBags + 1 and idxFeatures == idxPotions + 1 and idxSettings == idxFeatures + 1,
+            "Bags: 'Bags & Bank' (Tab 10) sits after Mail Routing (7), followed by Potions (11), Features (12), and Settings (8)")
 
         -- 44f. Tab 10 Switching, Bank Mode Switcher, Filters, Sort & Inspector
         self:SwitchTab(10)
@@ -8485,6 +8486,83 @@ function ForeverAlts:RunSelfTest()
             "WhoNeedsBag: Tooltip renders [Who Needs Bag] self-upgrade line")
 
         ForeverAltsDB = savedDBWnb; CLIAltsDB = savedDBWnb
+
+        -- Feature Toggles & Unconditional Consumables Guard regression tests
+        local ftDB = {
+            settings = {
+                activeTab = 11,
+                mailBoeUpgrades = true,
+                autoMailConsumables = true,
+                featureMailRouter = true,
+                featureTabConsumables = true,
+                showWhoNeedsBagTooltips = true,
+                showBoeUpgradeTooltips = true,
+            },
+            potions = { enabled = false },
+            characters = {
+                ["Self-Realm"] = { name = "Self", level = 40, faction = "Alliance", tier = "CORE" },
+                ["Cook-Realm"] = {
+                    name = "Cook", level = 35, faction = "Alliance", tier = "CORE",
+                    routeCooking = true,
+                    professions = { primary = {}, secondary = { { name = "Cooking", rank = 250 } } },
+                },
+                ["Mule-Realm"] = { name = "Mule", level = 1, faction = "Alliance", tier = "BANK" },
+            },
+        }
+        local savedDBFt = ForeverAltsDB
+        ForeverAltsDB = ftDB; CLIAltsDB = ftDB
+        self.curPlayerKey, self.curPlayerName, self.curPlayerFullName = "Self-Realm", "Self", "Self-Realm"
+        self.curPlayerPrimary = "Self"
+
+        -- 1) Tracked buff food MUST NEVER leak to Cook even when potions.enabled == false,
+        --    tabConsumables == false, AND autoMailConsumables == true
+        self:SetFeatureEnabled("tabConsumables", false)
+        Assert(ftDB.settings.activeTab == 1,
+            "Features: Disabling active Tab 11 redirects safely to Tab 1 (Overview)")
+        Assert(self:GetMaterialDestination(21217, nil, 0, 5, 1) == nil,
+            "Features Guard: Sagefish Delight (21217) blocked with potions OFF + tabConsumables OFF + autoMailConsumables ON")
+        Assert(self:GetMaterialDestination(13928, nil, 0, 5, 1) == nil,
+            "Features Guard: Grilled Squid (13928) blocked with potions OFF + tabConsumables OFF + autoMailConsumables ON")
+
+        -- 2) Parent/child dependency preserves child saved preference
+        Assert(self:IsFeatureEnabled("mailBoeUpgrades") == true, "Features: mailBoeUpgrades enabled initially")
+        self:SetFeatureEnabled("mailRouter", false)
+        Assert(self:IsFeatureEnabled("mailBoeUpgrades") == false,
+            "Features: mailBoeUpgrades disabled when parent mailRouter is OFF")
+        Assert(ftDB.settings.mailBoeUpgrades == true,
+            "Features: mailBoeUpgrades raw SavedVariable preserved when parent OFF")
+        self:SetFeatureEnabled("mailRouter", true)
+        Assert(self:IsFeatureEnabled("mailBoeUpgrades") == true,
+            "Features: mailBoeUpgrades re-enabled automatically when parent mailRouter returns ON")
+
+        -- 3) consumablesAutoSend shares ForeverAltsDB.potions.enabled (single source of truth)
+        self:SetFeatureEnabled("consumablesAutoSend", true)
+        Assert(ftDB.potions.enabled == true, "Features: consumablesAutoSend writes directly to potions.enabled")
+        self:SetFeatureEnabled("consumablesAutoSend", false)
+        Assert(ftDB.potions.enabled == false, "Features: disabling consumablesAutoSend clears potions.enabled")
+
+        -- 4) Independent tooltip flags
+        self:SetFeatureEnabled("showWhoNeedsBagTooltips", false)
+        Assert(self:AddWhoNeedsBagInfoToTooltip(wnbTip, 4245) == false,
+            "Features: showWhoNeedsBagTooltips=false suppresses bag tooltip")
+        self:SetFeatureEnabled("showBoeUpgradeTooltips", false)
+        Assert(self:AddBoeUpgradeInfoToTooltip(wnbTip, 90001) == false,
+            "Features: showBoeUpgradeTooltips=false suppresses BoE tooltip")
+
+        -- 5) Hidden Blizzard Obsidian Gold UI preview flag (/falts blizzui)
+        ftDB.settings.theme = "DEFAULT"
+        ftDB.settings.blizzUiPreview = nil
+        Assert(self:IsBlizzUiPreviewEnabled() == false, "BlizzUI: Defaults to OFF (hidden)")
+        Assert(self.THEME_TOKENS and self.THEME_TOKENS["OBSIDIAN"] and self.THEME_TOKENS["OBSIDIAN"].rowH == 62,
+            "BlizzUI: OBSIDIAN theme tokens present with spacious 62px row height")
+        self:SetBlizzUiPreview(true)
+        Assert(self:IsBlizzUiPreviewEnabled() == true and ftDB.settings.theme == "OBSIDIAN",
+            "BlizzUI: Enabling switches theme to OBSIDIAN")
+        self:SetBlizzUiPreview(false)
+        Assert(self:IsBlizzUiPreviewEnabled() == false and ftDB.settings.theme == "DEFAULT",
+            "BlizzUI: Disabling restores previous theme cleanly")
+
+        ForeverAltsDB = savedDBFt; CLIAltsDB = savedDBFt
 
         -- Restore
         rawset(_G, "GetInventoryItemLink", prevGetInvLink)

@@ -167,3 +167,4 @@ When restoring window coordinates from `CLIAltsDB.settings.windowPos`:
   - `D:\World of Warcraft\_classic_beta_\Interface\AddOns\ForeverAlts\` (legacy beta test folder)
 * **CI Quality Gate**: All commits to `main` must pass both `Luacheck` (0 errors, 0 warnings) and `Self-Test (Lua 5.1)` in GitHub Actions.
 * **Community Credits in What's New & Changelog**: Whenever a CurseForge comment, bug report, feature request, or GitHub PR makes it into a release, **always thank and credit the contributor(s) by handle** in both the in-game `ForeverAlts.WHATS_NEW` popup (`data.lua`) and `CHANGELOG.md`.
+* **Settings Tooltips Always Up to Date**: Every button/toggle in **Settings (Tab 8)** — both `General` and `Features` — must have a short, plain-English mouseover `GameTooltip`. Whenever a change alters a feature's behavior, dependency, or wording, make a quick pass to update its tooltip and `FEATURE_REGISTRY` description in the same change.
