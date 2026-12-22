@@ -10014,6 +10014,8 @@ function ForeverAlts:RunSelfTest()
             Assert(mm and mm.bg ~= nil and mm.background == mm.bg, "MinimapIcon: exposes .bg and .background alias")
             Assert(mm and mm.border ~= nil, "MinimapIcon: exposes .border texture")
             Assert(mm and mm.iconText == nil, "MinimapIcon: legacy [A] iconText removed")
+            Assert(type(self.MINIMAP_ICON_TEXTURE) == "string" and self.MINIMAP_ICON_TEXTURE:find("minimap_icon%.tga") ~= nil,
+                "MinimapIcon: uses custom media/minimap_icon.tga texture")
             local okTheme, errTheme = pcall(function() self:UpdateMinimapTheme() end)
             Assert(okTheme, "MinimapIcon: UpdateMinimapTheme executes cleanly: " .. tostring(errTheme))
         end

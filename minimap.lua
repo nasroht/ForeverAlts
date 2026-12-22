@@ -13,6 +13,9 @@ _G["CLIAlts"] = ForeverAlts
 _G["clialts"] = ForeverAlts
 local CLIAlts = ForeverAlts
 
+local MINIMAP_ICON_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\minimap_icon.tga"
+ForeverAlts.MINIMAP_ICON_TEXTURE = MINIMAP_ICON_TEXTURE
+
 local minimapBtn = nil
 
 function ForeverAlts:CreateMinimapButton()
@@ -40,14 +43,15 @@ function ForeverAlts:CreateMinimapButton()
     minimapBtn.bg = bg
     minimapBtn.background = bg
 
-    -- Crisp book icon (FileDataID 133741 = Interface\Icons\INV_Misc_Book_09)
+    -- Custom obsidian & gold "FA" emblem (media\minimap_icon.tga)
     -- Exposing .icon on ARTWORK ensures both default WoW Forever and minimap skinners
-    -- (ElvUI, HidingBar, SexyMap, MBB, Masque) render the icon instead of a black disc.
+    -- (ElvUI, HidingBar, SexyMap, MBB, Masque) render the custom badge instead of a black disc
+    -- or Blizzard's generic Dungeon Journal book icon.
     local icon = minimapBtn:CreateTexture(nil, "ARTWORK")
     icon:SetSize(18, 18)
     icon:SetPoint("CENTER", 0, 0)
-    icon:SetTexture(133741)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetTexture(MINIMAP_ICON_TEXTURE)
+    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
     icon:SetVertexColor(1, 1, 1, 1)
     minimapBtn.icon = icon
 
@@ -279,7 +283,7 @@ function ForeverAlts:InitLDB()
     self.ldbObject = LDB:NewDataObject("ForeverAlts", {
         type = "data source",
         text = self.GetLDBText and self:GetLDBText() or "ForeverAlts",
-        icon = "Interface\\Icons\\INV_Misc_Book_09",
+        icon = MINIMAP_ICON_TEXTURE,
         label = "ForeverAlts",
         OnClick = function(clickedframe, button)
             if button == "LeftButton" then

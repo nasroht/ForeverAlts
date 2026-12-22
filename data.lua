@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.13.0"
+    or "1.13.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.13.0")
+    local ver = tostring(self.VERSION or "1.13.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.13.0",
-    title = "What's New in ForeverAlts v1.13.0",
+    version = "1.13.1",
+    title = "What's New in ForeverAlts v1.13.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.13.1",
+            date = "2026-12-22",
+            highlights = {
+                "Custom Obsidian & Gold 'FA' Minimap Icon: Replaced the generic Blizzard book icon (which collided with the Dungeon Journal icon) with a custom 64x64 obsidian-and-gold 'FA' badge (media/minimap_icon.tga) designed for both the default minimap ring and minimap button drawers.",
+            },
+        },
         {
             version = "1.13.0",
             date = "2026-12-22",
