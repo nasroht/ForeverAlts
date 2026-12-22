@@ -9709,25 +9709,6 @@ function ForeverAlts:CreateSettingsPanel()
 
         settingsDialog = sd
 
-        -- Sub-tab switcher: [ General ] [ Features ]
-        local btnTabGeneral = CreateRetroButton(sd, "General", 90, 22, function()
-            sd.activeSettingsPage = "general"
-            ForeverAlts:UpdateSettingsDialog()
-            ForeverAlts:Render()
-        end, 11)
-        btnTabGeneral:SetPoint("TOPRIGHT", sd, "TOPRIGHT", -116, -16)
-        AttachSettingsTooltip(btnTabGeneral, "General Settings", "Themes, font size, UI scale, core toggles, and chat layout cloner.")
-        sd.btnTabGeneral = btnTabGeneral
-
-        local btnTabFeatures = CreateRetroButton(sd, "Features", 90, 22, function()
-            sd.activeSettingsPage = "features"
-            ForeverAlts:UpdateSettingsDialog()
-            ForeverAlts:Render()
-        end, 11)
-        btnTabFeatures:SetPoint("LEFT", btnTabGeneral, "RIGHT", 6, 0)
-        AttachSettingsTooltip(btnTabFeatures, "Features Page", "Enable or disable tabs, tooltips, and automations with ON/OFF sliders.")
-        sd.btnTabFeatures = btnTabFeatures
-
         -- Scrollable Features Page (ON/OFF pill sliders grouped by category)
         local fPage = CreateFrame("Frame", "ForeverAltsFeaturesPage", sd, BackdropTemplateMixin and "BackdropTemplate" or nil)
         fPage:SetPoint("TOPLEFT", sd, "TOPLEFT", 16, -60)
@@ -9935,8 +9916,6 @@ function ForeverAlts:UpdateSettingsDialog()
     if settingsDialog.GetChildren then
         local children = { settingsDialog:GetChildren() }
         local keepAlways = {
-            [settingsDialog.btnTabGeneral or false] = true,
-            [settingsDialog.btnTabFeatures or false] = true,
             [settingsDialog.topClose or false] = true,
             [settingsDialog.featuresPage or false] = true,
         }
@@ -9965,13 +9944,6 @@ function ForeverAlts:UpdateSettingsDialog()
                 end
             end
         end
-    end
-    if settingsDialog.btnTabGeneral and settingsDialog.btnTabGeneral.SetBackdropBorderColor then
-        local active = not onFeatures
-        settingsDialog.btnTabGeneral:SetBackdropBorderColor(active and t.primary[1] or t.border[1], active and t.primary[2] or t.border[2], active and t.primary[3] or t.border[3], active and 1 or 0.5)
-    end
-    if settingsDialog.btnTabFeatures and settingsDialog.btnTabFeatures.SetBackdropBorderColor then
-        settingsDialog.btnTabFeatures:SetBackdropBorderColor(onFeatures and t.primary[1] or t.border[1], onFeatures and t.primary[2] or t.border[2], onFeatures and t.primary[3] or t.border[3], onFeatures and 1 or 0.5)
     end
     if settingsDialog.featuresPage then
         local fp = settingsDialog.featuresPage
