@@ -1613,7 +1613,7 @@ function ForeverAlts:RunSelfTest()
         local sd = _G["CLIAltsSettingsDialog"]
         Assert(sd ~= nil, "SettingsUI: CLIAltsSettingsDialog frame exists")
         Assert(sd:IsShown() == true, "SettingsUI: CLIAltsSettingsDialog is shown")
-        Assert(sd.themeButtons ~= nil and #sd.themeButtons == 9, "SettingsUI: Has 9 theme buttons")
+        Assert(sd.themeButtons ~= nil and #sd.themeButtons == 10, "SettingsUI: Has 10 theme buttons")
         Assert(sd.fontButtons ~= nil and #sd.fontButtons == 7, "SettingsUI: Has 7 typography font buttons")
         Assert(sd.scaleButtons ~= nil and #sd.scaleButtons == 6, "SettingsUI: Has 6 UI scale buttons")
         Assert(sd.btnAudio ~= nil, "SettingsUI: Has Audio SFX toggle")
@@ -1784,7 +1784,7 @@ function ForeverAlts:RunSelfTest()
         end
         Assert(aseFound ~= nil and aseFound.isFallbackRate == true, "LivePath: Unobserved alt marked as fallback rate (~)")
     end)
-    ForeverAltsDB = backupDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = backupDB
     if not liveTestOk then
         Assert(false, "LivePath: Exception during live path integration test: " .. tostring(liveTestErr))
     end
@@ -1798,7 +1798,7 @@ function ForeverAlts:RunSelfTest()
         dbVersion = 3,
     }
     local oldLiveDB = ForeverAltsDB
-    ForeverAltsDB = testBackupDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testBackupDB
 
     -- 13a. Create backup
     local okB1, _ = self:BackupDB("test")
@@ -1960,7 +1960,7 @@ function ForeverAlts:RunSelfTest()
     Assert(charRank0.wellRestedRank == 4, "SetWellRestedRank: sets AltZero directly to Rank 4")
     Assert(charRank5.wellRestedRank == 5, "SetWellRestedRank: AltFive remains isolated at Rank 5")
 
-    ForeverAltsDB = oldLiveDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldLiveDB
     end
 
     do -- 17. Cross-Character Inventory Scanner & Tooltip Summary Tests (Feature 6)
@@ -2000,7 +2000,7 @@ function ForeverAlts:RunSelfTest()
         },
     }
     local oldInvTestDB = ForeverAltsDB
-    ForeverAltsDB = testInvDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testInvDB
 
     -- 17a. GetItemInventorySummary aggregates all alts
     local totRune, breakRune, idRune = self:GetItemInventorySummary(14047)
@@ -2240,7 +2240,7 @@ function ForeverAlts:RunSelfTest()
         C_Bank = oldBank
     end
 
-    ForeverAltsDB = oldInvTestDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldInvTestDB
     end
 
     do -- 18. WoW Forever Cohort & Role Categorization Tests (Component 1)
@@ -2258,7 +2258,7 @@ function ForeverAlts:RunSelfTest()
         },
     }
     local oldCohortDB = ForeverAltsDB
-    ForeverAltsDB = testCohortDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testCohortDB
 
     -- 18a. IsForeverMode and ToggleForeverMode
     Assert(self:IsForeverMode() == true, "Cohort: IsForeverMode returns true when enabled")
@@ -2325,7 +2325,7 @@ function ForeverAlts:RunSelfTest()
         "Cohort: SetCharacterCohort 'unassign' alias maps to UNASSIGNED with default target level 60")
     testCohortDB.characters["Arthas-Forever"] = nil
 
-    ForeverAltsDB = oldCohortDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldCohortDB
     end
 
     do -- 19. WoW Forever Smart Rotation Recommendation & Usable Rested Ranking Tests (Component 2)
@@ -2343,7 +2343,7 @@ function ForeverAlts:RunSelfTest()
         },
     }
     local oldRotDB = ForeverAltsDB
-    ForeverAltsDB = testRotDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testRotDB
 
     -- 19a. CalculateRotationScore classifications
     local scoreBank = self:CalculateRotationScore(testRotDB.characters["BankMule"], 1000000)
@@ -2392,7 +2392,7 @@ function ForeverAlts:RunSelfTest()
     local prioNoZero = self:GetNextAltsPriority(1000000)
     Assert(#prioNoZero == 2 and prioNoZero[1].char.name == "CoreRested" and prioNoZero[2].char.name == "LowAltRested",
         "Rotation: GetNextAltsPriority skips 0%-rested CORE alt and ranks CoreRested then LowAltRested")
-    ForeverAltsDB = prevPriorityDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = prevPriorityDB
 
     -- 19d. FormatDateSafe resilience
     Assert(self:FormatDateSafe(0) == "Unknown", "FormatDateSafe: 0 returns Unknown")
@@ -2433,7 +2433,7 @@ function ForeverAlts:RunSelfTest()
         if ForeverAltsDB and ForeverAltsDB.settings then ForeverAltsDB.settings.compact = savedCompact end
     end
 
-    ForeverAltsDB = oldRotDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldRotDB
     end
 
     do
@@ -2532,7 +2532,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testDashDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testDashDB
 
     -- 21a. GetRosterSummaryMetrics calculation accuracy
     local metrics = self:GetRosterSummaryMetrics()
@@ -2590,7 +2590,7 @@ function ForeverAlts:RunSelfTest()
         end
     end
 
-    ForeverAltsDB = oldDashDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldDashDB
     end
 
     do -- 22. WoW Forever Automated Dungeon Quest Tracker Tests (Component 4)
@@ -2664,7 +2664,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testDngDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testDngDB
 
     -- 22a. Dungeon static data structure
     Assert(self.DUNGEON_DATA ~= nil, "Dungeons: DUNGEON_DATA table defined")
@@ -2724,7 +2724,7 @@ function ForeverAlts:RunSelfTest()
     local fbAll, okAll = self:PrintDungeonReadiness("")
     Assert(okAll == true and fbAll == "Dungeon overview printed.", "Dungeons: PrintDungeonReadiness('') prints general overview")
 
-    ForeverAltsDB = oldDngDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldDngDB
     end
 
     do -- 23. WoW Forever Inter-Alt Mail & Supply Chain Router Tests (Component 5)
@@ -2797,7 +2797,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testMailDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testMailDB
 
     -- 23a. Crafter lookup
     local tailor = self:FindBestCrafterForTrade("Tailoring")
@@ -3066,7 +3066,7 @@ function ForeverAlts:RunSelfTest()
     self.GetNumContainerSlots = oldGetNumSlots
     self.GetItemInfo = nil
 
-    ForeverAltsDB = oldMailDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldMailDB
     end
 
     do -- 23n. Multi-Select Mail Routing, Bank Overflow, Recipe & White Gear Guard Tests
@@ -3124,7 +3124,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testBankDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testBankDB
 
     -- 1) Multi-select toggles on Bank Alt: BoE + Ore + Leather (+ Bank Overflow auto-seeded)
     local muleChar = testBankDB.characters["Mule-Forever"]
@@ -3250,7 +3250,7 @@ function ForeverAlts:RunSelfTest()
     end
 
     self.GetItemInfo = oldGetInfo23n
-    ForeverAltsDB = oldMailDB2; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldMailDB2
     end
 
     do -- 24. WoW Forever Legacy Point (LP) Progress Tracker Tests (Component 6)
@@ -3334,7 +3334,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testLpDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testLpDB
 
     -- 24a. Character LP calculations (exact whole-integer WoW Forever rules; gathering excluded)
     local novPts, _ = self:CalculateCharacterLP(testLpDB.characters["Novice-Forever"])
@@ -3408,7 +3408,7 @@ function ForeverAlts:RunSelfTest()
     local expChar = self:FindCharacter("Expert")
     Assert(self:GetWellRestedRank(expChar) == 0, "LP: Expert remains at Rank 0 when Journeyman is set to Rank 3")
 
-    ForeverAltsDB = oldLpDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldLpDB
     end
 
     do -- 25. Bag Auto-Sort & Consolidation Engine Tests
@@ -3419,7 +3419,7 @@ function ForeverAlts:RunSelfTest()
         },
         characters = {},
     }
-    ForeverAltsDB = testSortDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testSortDB
 
     do -- 25a. Item sorting scores and categories
         local _, _, emptyScore = self:GetItemSortScore(nil, 0)
@@ -3666,7 +3666,7 @@ function ForeverAlts:RunSelfTest()
     end
 
     -- Clean up mocks
-    ForeverAltsDB = oldSortDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldSortDB
     end
 
     do -- 26. Mail Supply Chain Auto-Fill Engine Tests
@@ -3697,7 +3697,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testMailDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testMailDB
     self.curPlayerFullName = "Sender-Forever"
 
     -- Mock items in bags: Wool Cloth (itemID 2592) in bag 0 slot 1
@@ -3780,7 +3780,7 @@ function ForeverAlts:RunSelfTest()
     self.GetNumContainerSlots = oldGetNumSlots
     self.GetItemInfo = nil
     SendMailFrame:Hide()
-    ForeverAltsDB = oldMailDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldMailDB
     end
 
     do -- 27. Consumable Filtering & Mail Ignore List Engine Tests
@@ -3818,7 +3818,7 @@ function ForeverAlts:RunSelfTest()
             },
         },
     }
-    ForeverAltsDB = testIgnoreDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = testIgnoreDB
     self.curPlayerFullName = "SenderMain"
 
     self.GetItemInfo = function(selfOrID, id)
@@ -3887,7 +3887,7 @@ function ForeverAlts:RunSelfTest()
 
     -- Clean up mocks
     self.GetItemInfo = nil
-    ForeverAltsDB = oldIgnoreDB; ForeverAltsDB = ForeverAltsDB
+    ForeverAltsDB = oldIgnoreDB
     end
 
     -- ------------------------------------------------------------------------
@@ -4039,7 +4039,7 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerPrimary = savedPrimary
         self.curPlayerFullName = savedFull
         self.curPlayerKey = savedKey
-        ForeverAltsDB = oldDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = oldDB
     end
 
     -- 29e. Cross-Faction & Cross-Realm Mail Isolation Guard
@@ -4102,7 +4102,7 @@ function ForeverAlts:RunSelfTest()
         local savedCurFull = self.curPlayerFullName
         local savedCurPrim = self.curPlayerPrimary
 
-        ForeverAltsDB = factionDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = factionDB
         self.curPlayerKey = "AllianceCrafter-Forever"
         self.curPlayerFullName = "AllianceCrafter-Forever"
         self.curPlayerPrimary = "AllianceCrafter"
@@ -4128,7 +4128,7 @@ function ForeverAlts:RunSelfTest()
         local uninitAlliance = { name = "UninitAlliance", raceFile = "Gnome" }
         Assert(self:IsMailCandidate(uninitAlliance) == true, "FactionMailGuard: IsMailCandidate accepts uninitialized Alliance character via racial inference")
 
-        ForeverAltsDB = savedDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = savedDB
         self.curPlayerKey = savedCurKey
         self.curPlayerFullName = savedCurFull
         self.curPlayerPrimary = savedCurPrim
@@ -4169,7 +4169,7 @@ function ForeverAlts:RunSelfTest()
             },
             goldHistory = {},
         }
-        ForeverAltsDB = testWealthDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = testWealthDB
 
         local sum = self:GetAccountSummary()
         Assert(sum.totalGold == 1004532, "Wealth: GetAccountSummary strictly sums char.money (liquid currency: 100g 45s 32c)")
@@ -4907,7 +4907,7 @@ function ForeverAlts:RunSelfTest()
             }
         }
         local oldFacDB = ForeverAltsDB
-        ForeverAltsDB = testFactionDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = testFactionDB
         self:InvalidateRestedCache()
 
         -- Default (groupByFaction = false): strict Time to Cap sorting across factions (hours before days, max/incomplete at bottom)
@@ -4935,7 +4935,7 @@ function ForeverAlts:RunSelfTest()
         Assert(facSorted[5].name == "OrcWarrior", "FactionGrouping: 5th alt is OrcWarrior (Horde inferred)")
         Assert(facSorted[6].name == "HordeLvl20", "FactionGrouping: 6th alt is HordeLvl20 (Horde)")
 
-        ForeverAltsDB = oldFacDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = oldFacDB
         self:InvalidateRestedCache()
     end
 
@@ -5419,7 +5419,7 @@ function ForeverAlts:RunSelfTest()
         InCombatLockdown = prevCombatFn
         self.pendingWhatsNewPopup = nil
         self.curPlayerFullName = prevWNPlayer
-        ForeverAltsDB = prevWNDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevWNDB
     end
 
     -- ------------------------------------------------------------------------
@@ -5720,7 +5720,7 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerFullName = prevPlayerFull
         self.activeTopUpDraft = nil
         self._lastTopUpSendTime = nil
-        ForeverAltsDB = prevEconDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevEconDB
         self:UpdateMailAutoFillButton()
     end
 
@@ -6622,7 +6622,7 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerName = prevName
         self.curPlayerFullName = prevFull
         self.curPlayerKey = prevKey
-        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevDB
     end
 
     do -- 46i. Repeated Auto-Fill click cycles between recipients & protects manual mail
@@ -6819,7 +6819,7 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerName = prevName
         self.curPlayerFullName = prevFull
         self.curPlayerKey = prevKey
-        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevDB
     end
 
     do -- 46j. Shift+Left-Click Auto-Fill appends partial stacks into loaded Send Mail without clearing
@@ -6989,7 +6989,7 @@ function ForeverAlts:RunSelfTest()
         self.curPlayerName = prevName
         self.curPlayerFullName = prevFull
         self.curPlayerKey = prevKey
-        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevDB
     end
 
     do -- 24. Potion Routing Engine & Tab 11 Tests (Potions only, no flasks)
@@ -7858,7 +7858,7 @@ function ForeverAlts:RunSelfTest()
         self.activePotionMailDraft = nil
         self.pendingSendPotionDraft = nil
         self._cachedPotionDist = nil
-        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevDB
     end
 
     do -- 25. Scrollable Lists & Resizable Window Persistence Tests
@@ -7975,7 +7975,7 @@ function ForeverAlts:RunSelfTest()
 
         -- Restore clean default 1440x800 size & DB
         self:ResetWindowGeometry(mFrame)
-        ForeverAltsDB = prevDB; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = prevDB
     end
 
     do -- 26. Consumables Routing Invariant Tests
@@ -8580,6 +8580,680 @@ function ForeverAlts:RunSelfTest()
         Assert(self:GetProfessionTrainerLocations("Tailoring", "Expert", "Unknown") == nil,
             "ProfTrainers: Unknown faction returns nil")
 
+        -- 7) Phase 1 Architecture Primitives: GetPixelScale, PixelSnap, ApplyTemplate, AttachTooltip
+        -- Wrapped in a closure to keep RunSelfTest() under Lua 5.1's 200-local limit.
+        local runPhase1Tests = function()
+        local prevPhys = rawget(_G, "GetPhysicalScreenSize")
+        local prevUIParentScale = UIParent and UIParent.GetEffectiveScale
+        rawset(_G, "GetPhysicalScreenSize", nil)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale returns 1 when GetPhysicalScreenSize is nil")
+        Assert(self:PixelSnap(12) == 12, "Phase1: PixelSnap returns exact value when GetPhysicalScreenSize is nil")
+        Assert(self:PixelSnap(0) == 0, "Phase1: PixelSnap(0) returns 0")
+        Assert(self:PixelSnap(0 / 0) == 0, "Phase1: PixelSnap(NaN) returns 0")
+        Assert(self:PixelSnap(nil) == 0, "Phase1: PixelSnap(nil) returns 0")
+        Assert(self:PixelSnap("12") == 0, "Phase1: PixelSnap('12') returns 0")
+
+        -- GetPixelScale defensive edge cases (errors, invalid height, invalid scale, overflow, UIParent fallback)
+        rawset(_G, "GetPhysicalScreenSize", function() error("boom") end)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale recovers from GetPhysicalScreenSize error")
+        rawset(_G, "GetPhysicalScreenSize", function() return 1920, 0 end)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale falls back to 1 when height is 0")
+        Assert(self:PixelSnap(10.4) == 10 and self:PixelSnap(10.6) == 11,
+            "Phase1: PixelSnap snaps to integer units when GetPixelScale falls back to 1")
+        rawset(_G, "GetPhysicalScreenSize", function() return 1920, -1080 end)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale falls back to 1 when height is negative")
+        rawset(_G, "GetPhysicalScreenSize", function() return 1920, 0 / 0 end)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale falls back to 1 when height is NaN")
+        rawset(_G, "GetPhysicalScreenSize", function() return 1920, "bad" end)
+        Assert(self:GetPixelScale() == 1, "Phase1: GetPixelScale falls back to 1 when height is non-numeric")
+
+        rawset(_G, "GetPhysicalScreenSize", function() return 2560, 1440 end)
+        if UIParent then
+            UIParent.GetEffectiveScale = function() return 0.5 end
+            local uiScaleMult = self:GetPixelScale(nil)
+            Assert(math.abs(uiScaleMult - (768 / 1440 / 0.5)) < 1e-6,
+                "Phase1: GetPixelScale(nil) falls back to UIParent:GetEffectiveScale()")
+            UIParent.GetEffectiveScale = prevUIParentScale
+        end
+        Assert(math.abs(self:GetPixelScale({ GetEffectiveScale = function() return 0 end }) - (768 / 1440)) < 1e-6,
+            "Phase1: GetPixelScale clamps effScale=0 to 1")
+        Assert(math.abs(self:GetPixelScale({ GetEffectiveScale = function() return -1 end }) - (768 / 1440)) < 1e-6,
+            "Phase1: GetPixelScale clamps negative effScale to 1")
+        Assert(math.abs(self:GetPixelScale({ GetEffectiveScale = function() return 0 / 0 end }) - (768 / 1440)) < 1e-6,
+            "Phase1: GetPixelScale clamps NaN effScale to 1")
+        Assert(math.abs(self:GetPixelScale({ GetEffectiveScale = function() return "bad" end }) - (768 / 1440)) < 1e-6,
+            "Phase1: GetPixelScale clamps non-numeric effScale to 1")
+        Assert(self:GetPixelScale({ GetEffectiveScale = function() return 1e-320 end }) == 1,
+            "Phase1: GetPixelScale guards against infinite multiplier overflow")
+
+        local mockScaleFrame = { GetEffectiveScale = function() return 0.7111 end }
+        local pScale = self:GetPixelScale(mockScaleFrame)
+        Assert(pScale > 0 and pScale < 1, "Phase1: GetPixelScale computes physical pixel multiplier")
+        local snapped = self:PixelSnap(10.2, mockScaleFrame)
+        Assert(math.abs(snapped - 10.2) < pScale, "Phase1: PixelSnap snaps within 1 physical pixel")
+        Assert(self:PixelSnap(-10.2, mockScaleFrame) < 0, "Phase1: PixelSnap preserves negative sign")
+        Assert(self:PixelSnap(0.01, mockScaleFrame) == pScale, "Phase1: PixelSnap clamps tiny positive to +1 pixel")
+        Assert(self:PixelSnap(-0.01, mockScaleFrame) == -pScale, "Phase1: PixelSnap clamps tiny negative to -1 pixel")
+
+        -- ApplyTemplate: edgeSz < 1 clamped to 1, and edgeSz > 1 preserved + cache invalidation
+        local edgeFrame = {
+            backdropCalls = 0,
+            GetEffectiveScale = function() return 0.7111 end,
+            SetBackdrop = function(s, bd) s.backdropCalls = s.backdropCalls + 1; s.bd = bd end,
+            SetBackdropColor = function(s, r, g, b, a) s.bg = { r, g, b, a } end,
+            SetBackdropBorderColor = function(s, r, g, b, a) s.br = { r, g, b, a } end,
+        }
+        self:ApplyTemplate(edgeFrame, "panel")
+        Assert(edgeFrame.bd and edgeFrame.bd.edgeSize == 1,
+            "Phase1: ApplyTemplate clamps edgeSize < 1 up to 1")
+        rawset(_G, "GetPhysicalScreenSize", function() return 1280, 720 end)
+        edgeFrame.GetEffectiveScale = function() return 0.5 end
+        local largeScale = self:GetPixelScale(edgeFrame)
+        Assert(largeScale > 1 and self:PixelSnap(1, edgeFrame) == largeScale,
+            "Phase1: PixelSnap(1) scales above 1 on low-res/low-scale displays")
+        self:ApplyTemplate(edgeFrame, "panel")
+        Assert(edgeFrame.backdropCalls == 2 and edgeFrame.bd.edgeSize == largeScale,
+            "Phase1: ApplyTemplate updates SetBackdrop when edgeSize changes")
+        rawset(_G, "GetPhysicalScreenSize", prevPhys)
+
+        local tplKinds = { "window", "panel", "raised", "row", "rowActive", "input", "button", "buttonActive", "trackOn", "trackOff" }
+        for _, kind in ipairs(tplKinds) do
+            local f = {
+                backdropCalls = 0,
+                SetBackdrop = function(s, bd) s.backdropCalls = s.backdropCalls + 1; s.bd = bd end,
+                SetBackdropColor = function(s, r, g, b, a) s.bg = { r, g, b, a } end,
+                SetBackdropBorderColor = function(s, r, g, b, a) s.br = { r, g, b, a } end,
+            }
+            self:ApplyTemplate(f, kind)
+            Assert(f.backdropCalls == 1 and f.bg ~= nil and f.br ~= nil,
+                "Phase1: ApplyTemplate('" .. kind .. "') configures backdrop and colors")
+            self:ApplyTemplate(f, kind)
+            Assert(f.backdropCalls == 1,
+                "Phase1: ApplyTemplate('" .. kind .. "') skips duplicate SetBackdrop table alloc")
+        end
+        -- Nil-safety on nil frame and non-Backdrop frame
+        Assert(self:ApplyTemplate(nil, "panel") == nil,
+            "Phase1: ApplyTemplate(nil) returns nil safely")
+        local bareFrame = {}
+        Assert(self:ApplyTemplate(bareFrame, "panel") == bareFrame,
+            "Phase1: ApplyTemplate is nil-safe on frames without Backdrop methods")
+        -- Unknown/nil kind falls back to panel spec
+        local panelRef = {
+            SetBackdrop = function() end,
+            SetBackdropColor = function(s, r, g, b, a) s.bg = { r, g, b, a } end,
+            SetBackdropBorderColor = function(s, r, g, b, a) s.br = { r, g, b, a } end,
+        }
+        local fallbackF = {
+            backdropCalls = 0,
+            SetBackdrop = function(s, bd) s.backdropCalls = s.backdropCalls + 1; s.bd = bd end,
+            SetBackdropColor = function(s, r, g, b, a) s.bg = { r, g, b, a } end,
+            SetBackdropBorderColor = function(s, r, g, b, a) s.br = { r, g, b, a } end,
+        }
+        ftDB.settings.theme = "DEFAULT"
+        self:ApplyTemplate(panelRef, "panel")
+        self:ApplyTemplate(fallbackF, "nonexistent_kind")
+        Assert(fallbackF.bg[1] == panelRef.bg[1] and fallbackF.bg[2] == panelRef.bg[2]
+            and fallbackF.bg[3] == panelRef.bg[3] and fallbackF.bg[4] == panelRef.bg[4]
+            and fallbackF.br[1] == panelRef.br[1] and fallbackF.br[4] == panelRef.br[4],
+            "Phase1: ApplyTemplate falls back to 'panel' for unknown kind")
+        self:ApplyTemplate(fallbackF, nil)
+        Assert(fallbackF.bg[4] == panelRef.bg[4] and fallbackF.br[4] == panelRef.br[4],
+            "Phase1: ApplyTemplate falls back to 'panel' for nil kind")
+        -- Overrides including explicit 0 values and inset cache invalidation
+        self:ApplyTemplate(fallbackF, "panel", {
+            bgToken = "brand", borderToken = "danger", bgAlpha = 0, borderAlpha = 0, inset = 0,
+        })
+        local brR, brG, brB = self:Hex("brand", 0)
+        local dgR, dgG, dgB = self:Hex("danger", 0)
+        Assert(fallbackF.backdropCalls == 2 and fallbackF.bd.insets.left == 0 and fallbackF.bd.insets.top == 0
+            and math.abs(fallbackF.bg[1] - brR) < 1e-6 and math.abs(fallbackF.bg[2] - brG) < 1e-6
+            and math.abs(fallbackF.bg[3] - brB) < 1e-6 and fallbackF.bg[4] == 0
+            and math.abs(fallbackF.br[1] - dgR) < 1e-6 and math.abs(fallbackF.br[2] - dgG) < 1e-6
+            and math.abs(fallbackF.br[3] - dgB) < 1e-6 and fallbackF.br[4] == 0,
+            "Phase1: ApplyTemplate applies token, zero-alpha, and zero-inset overrides")
+        self:ApplyTemplate(fallbackF, "panel")
+        Assert(fallbackF.backdropCalls == 3 and fallbackF.bd.insets.left == 1,
+            "Phase1: ApplyTemplate re-applies SetBackdrop when inset changes back to default")
+        -- Theme switch changes ApplyTemplate output
+        local tf = {
+            SetBackdrop = function() end,
+            SetBackdropColor = function(s, r, g, b, a) s.bg = { r, g, b, a } end,
+            SetBackdropBorderColor = function(s, r, g, b, a) s.br = { r, g, b, a } end,
+        }
+        ftDB.settings.theme = "DEFAULT"
+        self:ApplyTemplate(tf, "window")
+        local defR = tf.bg[1]
+        ftDB.settings.theme = "OBSIDIAN"
+        self:ApplyTemplate(tf, "window")
+        Assert(math.abs(tf.bg[1] - defR) > 0.001, "Phase1: ApplyTemplate reacts to OBSIDIAN theme switch")
+        ftDB.settings.theme = "DEFAULT"
+
+        -- AttachTooltip test (nil/bare widget, string + dynamic fn + default anchor + colors + nil GameTooltip)
+        self:AttachTooltip(nil, "T", "B")
+        self:AttachTooltip({}, "T", "B")
+        local hooks = {}
+        local tipWidget = {
+            label = "WidgetLabel",
+            HookScript = function(_, evt, fn) hooks[evt] = fn end,
+        }
+        local tipLines, tipColors, tipShown, tipHidden, tipAnchor = {}, {}, false, false, nil
+        local prevGT = rawget(_G, "GameTooltip")
+        rawset(_G, "GameTooltip", {
+            SetOwner = function(_, _, anc) tipAnchor = anc end,
+            ClearLines = function() wipe(tipLines); wipe(tipColors) end,
+            AddLine = function(_, txt, r, g, b, wrap)
+                table.insert(tipLines, txt)
+                table.insert(tipColors, { r, g, b, wrap })
+            end,
+            Show = function() tipShown = true end,
+            Hide = function() tipHidden = true end,
+        })
+        self:AttachTooltip(tipWidget, "Test Title", function(w) return "Body:" .. w.label end, "Note Line", "ANCHOR_RIGHT")
+        Assert(hooks.OnEnter ~= nil and hooks.OnLeave ~= nil, "Phase1: AttachTooltip hooks OnEnter and OnLeave")
+        hooks.OnEnter(tipWidget)
+        Assert(tipShown and tipAnchor == "ANCHOR_RIGHT" and #tipLines == 3
+            and tipLines[1] == "Test Title" and tipLines[2] == "Body:WidgetLabel" and tipLines[3] == "Note Line"
+            and tipColors[1][1] == 1 and tipColors[2][4] == true and tipColors[3][4] == true,
+            "Phase1: AttachTooltip populates and shows GameTooltip with dynamic values and colors")
+        hooks.OnLeave(tipWidget)
+        Assert(tipHidden == true, "Phase1: AttachTooltip hides GameTooltip on OnLeave")
+
+        -- Default anchor & skipping empty/nil/false lines (including dynamic callbacks returning nil/false)
+        local defHooks = {}
+        local defWidget = { HookScript = function(_, evt, fn) defHooks[evt] = fn end }
+        tipShown, tipHidden, tipAnchor = false, false, nil
+        self:AttachTooltip(defWidget, "Only Title", function() return false end, function() return nil end)
+        defHooks.OnEnter(defWidget)
+        Assert(tipShown and tipAnchor == "ANCHOR_TOP" and #tipLines == 1 and tipLines[1] == "Only Title",
+            "Phase1: AttachTooltip defaults to ANCHOR_TOP and skips falsy/nil dynamic callback lines")
+        local emptyStrHooks = {}
+        local emptyStrWidget = { HookScript = function(_, evt, fn) emptyStrHooks[evt] = fn end }
+        tipShown, tipAnchor = false, nil
+        self:AttachTooltip(emptyStrWidget, function() return nil end, "", nil)
+        emptyStrHooks.OnEnter(emptyStrWidget)
+        Assert(tipShown and tipAnchor == "ANCHOR_TOP" and #tipLines == 0,
+            "Phase1: AttachTooltip skips empty strings and nil title callback without passing function object")
+
+        -- Nil GameTooltip and methodless GameTooltip safety on both OnEnter and OnLeave
+        rawset(_G, "GameTooltip", nil)
+        local okEnterNil = pcall(hooks.OnEnter, tipWidget)
+        local okLeaveNil = pcall(hooks.OnLeave, tipWidget)
+        Assert(okEnterNil and okLeaveNil, "Phase1: AttachTooltip handles nil GameTooltip on OnEnter and OnLeave")
+        rawset(_G, "GameTooltip", {})
+        local okEnterEmpty = pcall(hooks.OnEnter, tipWidget)
+        local okLeaveEmpty = pcall(hooks.OnLeave, tipWidget)
+        Assert(okEnterEmpty and okLeaveEmpty, "Phase1: AttachTooltip handles methodless GameTooltip safely")
+        rawset(_G, "GameTooltip", prevGT)
+
+        -- ui.lua Settings Features page migration integration check
+        self:ShowSettingsDialog()
+        local sdP1 = _G["CLIAltsSettingsDialog"]
+        if sdP1 and sdP1.featuresPage then
+            local prevPage = sdP1.activeSettingsPage
+            sdP1.activeSettingsPage = "features"
+            self:UpdateSettingsDialog()
+            local fp = sdP1.featuresPage
+            local bgR, bgG, bgB, bgA = self:Hex("bg", 0.85)
+            Assert(fp._lastTemplateEdge == 1 and fp._lastTemplateInset == 1
+                and fp.backdropColor and math.abs(fp.backdropColor[1] - bgR) < 1e-6
+                and math.abs(fp.backdropColor[2] - bgG) < 1e-6 and math.abs(fp.backdropColor[3] - bgB) < 1e-6
+                and fp.backdropColor[4] == bgA,
+                "Phase1 UI: UpdateSettingsDialog applies panel/bg template to featuresPage")
+            local firstRow = fp.rows and fp.rows[1]
+            Assert(firstRow ~= nil and firstRow._lastTemplateEdge == 1 and firstRow._lastTemplateInset == 1,
+                "Phase1 UI: UpdateSettingsDialog applies row template to feature rows")
+            Assert(firstRow and firstRow.track and firstRow.track._lastTemplateEdge == 1
+                and firstRow.track.backdropColor ~= nil,
+                "Phase1 UI: UpdateSettingsDialog applies trackOn/trackOff template to feature toggle track")
+            sdP1.activeSettingsPage = prevPage
+            sdP1:Hide()
+        end
+        end
+        runPhase1Tests()
+
+        -- 8) Phase 2 Shared UI Widgets & Pooled Schema Renderer (ui/widgets.lua)
+        -- Wrapped in a closure to keep RunSelfTest() under Lua 5.1's 200-local limit.
+        local runPhase2Tests = function()
+        Assert(type(self.GetMainFrame) == "function" and type(self.SetMainFrame) == "function"
+            and type(self.SetSettingsDialog) == "function" and type(self.PlayRetroSound) == "function"
+            and type(self.CreateSectionHeader) == "function" and type(self.CreateToggleSwitch) == "function"
+            and type(self.UpdateToggleSwitch) == "function" and type(self.CreateScrollArea) == "function"
+            and type(self.CreateActionButton) == "function" and type(self.RenderFeatureSchema) == "function",
+            "Phase2: All ui/widgets.lua & upvalue bridge APIs are exported")
+
+        local origMain = self:GetMainFrame()
+        local origSD = self:GetSettingsDialog()
+        local mockMain = { isMock = true }
+        local mockSD = { isMock = true }
+        self:SetMainFrame(mockMain)
+        self:SetSettingsDialog(mockSD)
+        Assert(self:GetMainFrame() == mockMain and self.mainFrame == mockMain,
+            "Phase2: SetMainFrame/GetMainFrame keep upvalue and field in sync")
+        Assert(self:GetSettingsDialog() == mockSD,
+            "Phase2: SetSettingsDialog/GetSettingsDialog stay in sync")
+        self:SetMainFrame(origMain)
+        self:SetSettingsDialog(origSD)
+
+        -- ScrollArea clamping & transparency
+        local sParent = CreateFrame("Frame", nil, nil)
+        local sWrap, sScroll, sContent = self:CreateScrollArea(sParent, nil, 500)
+        Assert(sWrap.backdropColor == nil and sContent.backdropColor == nil,
+            "Phase2: CreateScrollArea keeps wrapper and content backdrop-free")
+        sScroll:SetHeight(100)
+        sContent:SetHeight(250)
+        local vScroll = 0
+        sScroll.GetVerticalScroll = function() return vScroll end
+        sScroll.SetVerticalScroll = function(_, v) vScroll = v end
+        local wheelFn = sScroll:GetScript("OnMouseWheel")
+        wheelFn(sScroll, 5)
+        Assert(vScroll == 0, "Phase2: ScrollArea clamps scroll at top (0)")
+        wheelFn(sScroll, -20)
+        Assert(vScroll == 150, "Phase2: ScrollArea clamps scroll at bottom (maxScroll=150)")
+        sContent:SetHeight(80)
+        wheelFn(sScroll, -10)
+        Assert(vScroll == 0, "Phase2: ScrollArea clamps scroll to 0 when content shorter than viewport")
+
+        -- Helper to compute perceived & WCAG relative luminance / contrast ratio
+        local function Linearize(c)
+            if c <= 0.03928 then return c / 12.92 end
+            return ((c + 0.055) / 1.055) ^ 2.4
+        end
+        local function RelLum(r, g, b)
+            return 0.2126 * Linearize(r) + 0.7152 * Linearize(g) + 0.0722 * Linearize(b)
+        end
+        local function PerceivedLum(r, g, b)
+            return 0.299 * r + 0.587 * g + 0.114 * b
+        end
+        local function BlendOver(fg, bg)
+            local a = fg[4] or 1
+            return fg[1] * a + bg[1] * (1 - a),
+                   fg[2] * a + bg[2] * (1 - a),
+                   fg[3] * a + bg[3] * (1 - a)
+        end
+        local function ContrastRatio(fg, bg)
+            local l1, l2 = RelLum(fg[1], fg[2], fg[3]), RelLum(bg[1], bg[2], bg[3])
+            if l1 < l2 then l1, l2 = l2, l1 end
+            return (l1 + 0.05) / (l2 + 0.05)
+        end
+
+        -- Frame pooling, single HookScript per pooled row, single SetBackdrop per frame, shrink/grow reuse
+        local origCreateFrame = rawget(_G, "CreateFrame")
+        local createdFrames, createdFS, backdropCalls, hookCounts = 0, 0, 0, {}
+        local rowHooks = {}
+        local function InstrumentFS(fs)
+            fs.clearCount = 0
+            fs.pointLog = {}
+            local origClear = fs.ClearAllPoints
+            fs.ClearAllPoints = function(s, ...)
+                s.clearCount = s.clearCount + 1
+                s.pointLog = {}
+                if origClear then return origClear(s, ...) end
+            end
+            local origSP = fs.SetPoint
+            fs.SetPoint = function(s, point, rel, relPoint, x, y)
+                table.insert(s.pointLog, { point = point, rel = rel, relPoint = relPoint, x = x, y = y })
+                if origSP then return origSP(s, point, rel, relPoint, x, y) end
+            end
+            local origSTC = fs.SetTextColor
+            fs.SetTextColor = function(s, r, g, b, a)
+                s.textColor = { r, g, b, a or 1 }
+                if origSTC then return origSTC(s, r, g, b, a) end
+            end
+            return fs
+        end
+        local trackedContent = origCreateFrame("Frame", nil, nil)
+        local origCFS = trackedContent.CreateFontString
+        trackedContent.CreateFontString = function(cSelf, ...)
+            createdFS = createdFS + 1
+            return InstrumentFS(origCFS(cSelf, ...))
+        end
+        rawset(_G, "CreateFrame", function(fType, name, parent, tpl)
+            createdFrames = createdFrames + 1
+            local fr = origCreateFrame(fType, name, parent, tpl)
+            if fr.SetBackdrop then
+                local origSB = fr.SetBackdrop
+                fr.SetBackdrop = function(s, ...)
+                    backdropCalls = backdropCalls + 1
+                    return origSB(s, ...)
+                end
+            end
+            fr.HookScript = function(s, evt, fn)
+                hookCounts[s] = (hookCounts[s] or 0) + 1
+                rowHooks[s] = rowHooks[s] or {}
+                rowHooks[s][evt] = fn
+            end
+            local origCFS2 = fr.CreateFontString
+            if origCFS2 then
+                fr.CreateFontString = function(s, ...)
+                    createdFS = createdFS + 1
+                    return InstrumentFS(origCFS2(s, ...))
+                end
+            end
+            return fr
+        end)
+
+        local testPage = { content = trackedContent, rows = {}, catHeaders = {} }
+        local stateMap = { a = true, b = true, c = false, d = true, e = false, f = true }
+        local schema6 = {
+            { key = "a", category = "Cat1", label = "Item A", desc = "Desc A" },
+            { key = "b", category = "Cat1", label = "Item B", desc = "Desc B", dependsOn = "a" },
+            { key = "c", category = "Cat1", label = "Item C", desc = "Desc C" },
+            { key = "d", category = "Cat2", label = "Item D", desc = "Desc D" },
+            { key = "e", category = "Cat2", label = "Item E", desc = "Desc E" },
+            { key = "f", category = "Cat2", label = "Item F", desc = "Desc F" },
+        }
+        local poolOpts = {
+            getRaw = function(d) return stateMap[d.key] == true end,
+            isBlocked = function(d) return d.dependsOn ~= nil and not stateMap[d.dependsOn] end,
+            onToggle = function(d, nv) stateMap[d.key] = nv end,
+        }
+        local origRetroBtn = self.CreateRetroButton
+        local origPlaySound = self.PlayRetroSound
+        local origGetTheme = self.GetTheme
+        local okP2, errP2 = pcall(function()
+            -- CreateSectionHeader direct tests (default font, custom font, nil text, theme primary, Hex fallback)
+            local hdrDef = self:CreateSectionHeader(trackedContent, "My Header")
+            local _, hdrSz = hdrDef:GetFont()
+            local tDef = self:GetTheme()
+            Assert(hdrDef:GetText() == "My Header" and hdrSz == 12
+                and hdrDef.textColor and math.abs(hdrDef.textColor[1] - tDef.primary[1]) < 1e-6,
+                "Phase2: CreateSectionHeader sets text, default 12px font, and theme primary color")
+            local hdrCustom = self:CreateSectionHeader(trackedContent, nil, 14)
+            local _, hdrCustomSz = hdrCustom:GetFont()
+            Assert(hdrCustom:GetText() == "" and hdrCustomSz == 14,
+                "Phase2: CreateSectionHeader supports nil text and custom font size")
+            self.GetTheme = nil
+            local hdrFb = self:CreateSectionHeader(trackedContent, "Fallback")
+            local brR, brG, brB = self:Hex("brand")
+            Assert(hdrFb.textColor and math.abs(hdrFb.textColor[1] - brR) < 1e-6
+                and math.abs(hdrFb.textColor[2] - brG) < 1e-6 and math.abs(hdrFb.textColor[3] - brB) < 1e-6,
+                "Phase2: CreateSectionHeader falls back to Hex('brand') when GetTheme is nil")
+            self.GetTheme = origGetTheme
+
+            -- CreateActionButton delegation path (CreateRetroButton present)
+            local delegateArgs = nil
+            local delegateSentinel = { delegated = true }
+            local cbFn = function() end
+            self.CreateRetroButton = function(...)
+                delegateArgs = { ... }
+                return delegateSentinel
+            end
+            local dBtn = self:CreateActionButton(trackedContent, "Go", 88, 22, cbFn, 10)
+            Assert(dBtn == delegateSentinel and delegateArgs[1] == trackedContent
+                and delegateArgs[2] == "Go" and delegateArgs[3] == 88 and delegateArgs[4] == 22
+                and delegateArgs[5] == cbFn and delegateArgs[6] == 10,
+                "Phase2: CreateActionButton delegates cleanly to CreateRetroButton via dot-call")
+
+            -- CreateActionButton fallback path (CreateRetroButton nil)
+            self.CreateRetroButton = nil
+            local soundCalls, clickArg1, clickArg2 = 0, nil, nil
+            self.PlayRetroSound = function() soundCalls = soundCalls + 1 end
+            local fbBtn = self:CreateActionButton(trackedContent, "FallbackBtn", 120, 26, function(bSelf, button)
+                clickArg1, clickArg2 = bSelf, button
+            end, 11)
+            local txR, txG, txB = self:Hex("text")
+            Assert(fbBtn.label:GetText() == "FallbackBtn" and fbBtn:GetWidth() == 120 and fbBtn:GetHeight() == 26
+                and fbBtn.backdropColor ~= nil and fbBtn._lastTemplateEdge == 1
+                and fbBtn.label.textColor and math.abs(fbBtn.label.textColor[1] - txR) < 1e-6
+                and math.abs(fbBtn.label.textColor[2] - txG) < 1e-6 and math.abs(fbBtn.label.textColor[3] - txB) < 1e-6,
+                "Phase2: CreateActionButton fallback builds templated button with readable label")
+            fbBtn:GetScript("OnClick")(fbBtn, "LeftButton")
+            Assert(soundCalls == 1 and clickArg1 == fbBtn and clickArg2 == "LeftButton",
+                "Phase2: CreateActionButton fallback plays sound and forwards (self, button) to onClick")
+            local noCbBtn = self:CreateActionButton(trackedContent, "Passive", 90, 20, nil)
+            Assert(noCbBtn:GetScript("OnClick") == nil,
+                "Phase2: CreateActionButton fallback omits OnClick when onClick is nil")
+            self.CreateRetroButton = origRetroBtn
+            self.PlayRetroSound = origPlaySound
+
+            -- Pooling tests
+            self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            local frames1, fs1, bd1 = createdFrames, createdFS, backdropCalls
+            local firstRowRef = testPage.rows[1]
+            Assert(testPage.activeRowCount == 6 and testPage.activeHeaderCount == 2,
+                "Phase2: RenderFeatureSchema renders 6 rows and 2 headers")
+            for _ = 1, 5 do
+                self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            end
+            Assert(createdFrames == frames1 and createdFS == fs1 and backdropCalls == bd1,
+                "Phase2: Repeated renders allocate 0 frames, 0 FontStrings, and 0 SetBackdrop calls")
+            Assert(testPage.rows[1] == firstRowRef and hookCounts[firstRowRef] == 2,
+                "Phase2: Pooled row reused with single OnEnter+OnLeave HookScript pair")
+
+            -- Shrink to 2 items, 1 category + verify stale callbacks cleared on hidden rows
+            self:RenderFeatureSchema(testPage, { schema6[1], schema6[2] }, poolOpts)
+            Assert(createdFrames == frames1 and testPage.activeRowCount == 2 and testPage.activeHeaderCount == 1,
+                "Phase2: Shrinking schema reuses pool with 0 allocations")
+            Assert(testPage.rows[3]:IsShown() == false and testPage.catHeaders[2]:IsShown() == false
+                and testPage.rows[3]._schemaDef == nil and testPage.rows[3]._onToggleFn == nil
+                and testPage.rows[3]._getRawFn == nil and testPage.rows[3]._isBlockedFn == nil,
+                "Phase2: Unused pooled rows and headers are hidden and cleared of stale callbacks")
+
+            -- Indent re-anchoring on pooled reuse: root (10) -> child (26) -> root (10)
+            local rootOnly = { { key = "r1", category = "Indent", label = "Root1", desc = "RootDesc" } }
+            local childOnly = { { key = "c1", category = "Indent", label = "Child1", desc = "ChildDesc", dependsOn = "r1" } }
+            self:RenderFeatureSchema(testPage, rootOnly, poolOpts)
+            local reuseRow = testPage.rows[1]
+            Assert(reuseRow.lbl.pointLog[1].x == 10 and reuseRow.desc.pointLog[1].x == 10,
+                "Phase2: Root row anchors label and desc at indent x=10")
+            self:RenderFeatureSchema(testPage, childOnly, poolOpts)
+            Assert(testPage.rows[1] == reuseRow and reuseRow.lbl.clearCount >= 1 and reuseRow.desc.clearCount >= 1
+                and reuseRow.lbl.pointLog[1].x == 26 and reuseRow.desc.pointLog[1].x == 26,
+                "Phase2: Pooled row reused as child clears points and re-anchors to indent x=26")
+            self:RenderFeatureSchema(testPage, rootOnly, poolOpts)
+            Assert(testPage.rows[1] == reuseRow
+                and reuseRow.lbl.pointLog[1].x == 10 and reuseRow.desc.pointLog[1].x == 10,
+                "Phase2: Pooled row reused back as root re-anchors to indent x=10")
+
+            -- Grow back to 6 items -> re-binds cleanly
+            self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            Assert(createdFrames == frames1 and testPage.rows[6]:IsShown() == true
+                and testPage.rows[6].lbl:GetText() == "Item F",
+                "Phase2: Growing schema re-shows and re-binds pooled rows cleanly")
+
+            -- Dependency blocking & click safety (with and without dependsOn)
+            stateMap.a = false
+            self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            local depRow = testPage.rows[2]
+            Assert(depRow.desc:GetText():find("Requires a", 1, true) ~= nil,
+                "Phase2: Blocked dependent row prefixes description with '(Requires a)'")
+            depRow:GetScript("OnClick")(depRow)
+            Assert(stateMap.b == true, "Phase2: Clicking blocked row does NOT mutate saved value")
+            stateMap.a = true
+
+            -- Dynamic tooltip callbacks evaluate functions cleanly (no function leaked, nil/false handled)
+            local prevGT2 = rawget(_G, "GameTooltip")
+            local capLines = {}
+            rawset(_G, "GameTooltip", {
+                SetOwner = function() end,
+                ClearLines = function() wipe(capLines) end,
+                AddLine = function(_, txt)
+                    Assert(type(txt) ~= "function", "Phase2: No function leaked to AddLine")
+                    table.insert(capLines, txt)
+                end,
+                Show = function() end,
+                Hide = function() end,
+            })
+            self:RenderFeatureSchema(testPage, {
+                { key = "n", category = "Nil", label = function() return nil end, desc = function() return false end },
+                { key = "dyn", category = "Nil", label = function() return "DynTitle" end, desc = function() return "DynBody" end },
+            }, poolOpts)
+            rowHooks[testPage.rows[1]].OnEnter(testPage.rows[1])
+            Assert(capLines[1] == "n" and capLines[2] == "Click to toggle ON or OFF." and #capLines == 2,
+                "Phase2: Dynamic tooltip nil label falls back to key and false desc is skipped")
+            rowHooks[testPage.rows[2]].OnEnter(testPage.rows[2])
+            Assert(capLines[1] == "DynTitle" and capLines[2] == "DynBody",
+                "Phase2: Dynamic tooltip evaluates function label/desc strings cleanly")
+            -- Custom isBlocked returning true with dependsOn=nil produces clean message without 'nil'
+            self:RenderFeatureSchema(testPage, {
+                { key = "blk", category = "Nil", label = "BlockedNoDep", desc = "Base" },
+            }, {
+                getRaw = function() return true end,
+                isBlocked = function() return true end,
+            })
+            Assert(testPage.rows[1].desc:GetText() == "Base",
+                "Phase2: Custom isBlocked without dependsOn does not prefix '(Requires nil)'")
+            rowHooks[testPage.rows[1]].OnEnter(testPage.rows[1])
+            Assert(capLines[3] ~= nil and capLines[3]:find("'nil'", 1, true) == nil,
+                "Phase2: Blocked tooltip without dependsOn avoids literal 'nil' text")
+            rawset(_G, "GameTooltip", prevGT2)
+
+            -- LIGHT theme actual RGB & WCAG contrast assertions on trackOn/trackOff
+            ftDB.settings.theme = "LIGHT"
+            local ltBg = { self:Hex("bg", 1.0) }
+            local ltReady = { self:Hex("ready", 0.85) }
+            local ltPanel = { self:Hex("panel", 1.0) }
+            local ltMuted = { self:Hex("muted", 0.95) }
+            local ltTrack, ltKnob, ltTxt = self:CreateToggleSwitch(trackedContent, { initial = true })
+            local ltOnEffBg = { BlendOver(ltTrack.backdropColor, ltBg) }
+            local ltOnRatio = ContrastRatio(ltTxt.textColor, ltOnEffBg)
+            Assert(ltTxt:GetText() == "ON"
+                and math.abs(ltTrack.backdropColor[1] - ltReady[1]) < 1e-6
+                and math.abs(ltTrack.backdropColor[2] - ltReady[2]) < 1e-6
+                and math.abs(ltTrack.backdropColor[3] - ltReady[3]) < 1e-6
+                and ltTrack.backdropColor[4] == 0.85
+                and math.abs(ltKnob.backdropColor[1] - ltPanel[1]) < 1e-6
+                and PerceivedLum(ltOnEffBg[1], ltOnEffBg[2], ltOnEffBg[3]) > 0.55
+                and PerceivedLum(ltTxt.textColor[1], ltTxt.textColor[2], ltTxt.textColor[3]) < 0.25
+                and ltOnRatio >= 4.5,
+                string.format("Phase2: LIGHT theme ON uses bright ready track with dark text (ratio=%.2f)", ltOnRatio))
+
+            self:UpdateToggleSwitch(ltTrack, ltKnob, ltTxt, false)
+            local ltOffEffBg = { BlendOver(ltTrack.backdropColor, ltBg) }
+            local ltOffRatio = ContrastRatio(ltTxt.textColor, ltOffEffBg)
+            Assert(ltTxt:GetText() == "OFF"
+                and math.abs(ltTrack.backdropColor[1] - ltBg[1]) < 1e-6
+                and math.abs(ltTrack.backdropColor[2] - ltBg[2]) < 1e-6
+                and math.abs(ltTrack.backdropColor[3] - ltBg[3]) < 1e-6
+                and ltTrack.backdropColor[4] == 0.90
+                and math.abs(ltKnob.backdropColor[1] - ltMuted[1]) < 1e-6
+                and PerceivedLum(ltOffEffBg[1], ltOffEffBg[2], ltOffEffBg[3]) > 0.90
+                and PerceivedLum(ltTxt.textColor[1], ltTxt.textColor[2], ltTxt.textColor[3]) < 0.25
+                and ltOffRatio >= 4.5,
+                string.format("Phase2: LIGHT theme OFF uses light bg track with dark text (ratio=%.2f)", ltOffRatio))
+
+            -- DEFAULT dark theme contrast sanity
+            ftDB.settings.theme = "DEFAULT"
+            local dkBg = { self:Hex("bg", 1.0) }
+            local dkReady = { self:Hex("ready", 0.28) }
+            self:UpdateToggleSwitch(ltTrack, ltKnob, ltTxt, true)
+            local dkOnEffBg = { BlendOver(ltTrack.backdropColor, dkBg) }
+            local dkOnRatio = ContrastRatio(ltTxt.textColor, dkOnEffBg)
+            Assert(math.abs(ltTrack.backdropColor[1] - dkReady[1]) < 1e-6
+                and ltTrack.backdropColor[4] == 0.28
+                and PerceivedLum(ltTxt.textColor[1], ltTxt.textColor[2], ltTxt.textColor[3]) > 0.80
+                and dkOnRatio >= 4.5,
+                string.format("Phase2: DEFAULT theme ON uses dark translucent ready track with light text (ratio=%.2f)", dkOnRatio))
+            self:UpdateToggleSwitch(ltTrack, ltKnob, ltTxt, false)
+            local dkOffEffBg = { BlendOver(ltTrack.backdropColor, dkBg) }
+            local dkOffRatio = ContrastRatio(ltTxt.textColor, dkOffEffBg)
+            Assert(ltTrack.backdropColor[4] == 0.90
+                and PerceivedLum(ltTxt.textColor[1], ltTxt.textColor[2], ltTxt.textColor[3]) > 0.70
+                and dkOffRatio >= 4.5,
+                string.format("Phase2: DEFAULT theme OFF uses dark bg track with light text (ratio=%.2f)", dkOffRatio))
+
+            -- blizzUiPreview density parity
+            ftDB.settings.blizzUiPreview = true
+            self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            Assert(testPage.rows[1]:GetHeight() == 56, "Phase2: blizzUiPreview=true sets spacious 56px row height")
+            local tallH = trackedContent:GetHeight()
+            ftDB.settings.blizzUiPreview = false
+            self:RenderFeatureSchema(testPage, schema6, poolOpts)
+            Assert(testPage.rows[1]:GetHeight() == 40 and trackedContent:GetHeight() < tallH,
+                "Phase2: blizzUiPreview=false restores compact 40px row height")
+        end)
+        self.CreateRetroButton = origRetroBtn
+        self.PlayRetroSound = origPlaySound
+        self.GetTheme = origGetTheme
+        rawset(_G, "CreateFrame", origCreateFrame)
+        Assert(okP2, "Phase2: Pooling test block error: " .. tostring(errP2))
+
+        -- Live sd.featuresPage integration: trackOn/trackOff switching, depBlocked alpha/border/click safety, 0 extra SetBackdrop
+        self:ShowSettingsDialog()
+        local sdLive = _G["CLIAltsSettingsDialog"]
+        if sdLive and sdLive.featuresPage then
+            local prevPage = sdLive.activeSettingsPage
+            local prevRouter = ftDB.settings.featureMailRouter
+            local prevBoe = ftDB.settings.mailBoeUpgrades
+            ftDB.settings.featureMailRouter = true
+            ftDB.settings.mailBoeUpgrades = true
+            sdLive.activeSettingsPage = "features"
+            self:UpdateSettingsDialog()
+            local fp = sdLive.featuresPage
+            local function FindFeatureRow(key)
+                for _, r in ipairs(fp.rows or {}) do
+                    if r.featureKey == key then return r end
+                end
+                return nil
+            end
+            local boeRow = FindFeatureRow("mailBoeUpgrades")
+            Assert(boeRow ~= nil, "Phase2 Live: mailBoeUpgrades row exists in sd.featuresPage")
+
+            -- Track SetBackdrop calls across repeated UpdateSettingsDialog calls
+            local liveBdCalls = 0
+            local origFpSB = fp.SetBackdrop
+            local origRowSB = boeRow and boeRow.SetBackdrop
+            local origTrkSB = boeRow and boeRow.track and boeRow.track.SetBackdrop
+            if origFpSB then fp.SetBackdrop = function(s, ...) liveBdCalls = liveBdCalls + 1; return origFpSB(s, ...) end end
+            if origRowSB then boeRow.SetBackdrop = function(s, ...) liveBdCalls = liveBdCalls + 1; return origRowSB(s, ...) end end
+            if origTrkSB then boeRow.track.SetBackdrop = function(s, ...) liveBdCalls = liveBdCalls + 1; return origTrkSB(s, ...) end end
+
+            local onR, onG, onB, onA = self:Hex("ready", 0.28)
+            local offR, offG, offB, offA = self:Hex("bg", 0.90)
+            Assert(boeRow.stateTxt:GetText() == "ON" and boeRow:GetAlpha() == 1.0
+                and boeRow.backdropBorderColor[4] == 0.45
+                and math.abs(boeRow.track.backdropColor[1] - onR) < 1e-6
+                and math.abs(boeRow.track.backdropColor[2] - onG) < 1e-6
+                and math.abs(boeRow.track.backdropColor[3] - onB) < 1e-6
+                and boeRow.track.backdropColor[4] == onA,
+                "Phase2 Live: Enabled row renders trackOn color, alpha=1.0, borderAlpha=0.45")
+
+            -- Toggle boeRow OFF via click -> trackOff color
+            boeRow:GetScript("OnClick")(boeRow)
+            Assert(ftDB.settings.mailBoeUpgrades == false
+                and boeRow.stateTxt:GetText() == "OFF"
+                and math.abs(boeRow.track.backdropColor[1] - offR) < 1e-6
+                and math.abs(boeRow.track.backdropColor[2] - offG) < 1e-6
+                and math.abs(boeRow.track.backdropColor[3] - offB) < 1e-6
+                and boeRow.track.backdropColor[4] == offA,
+                "Phase2 Live: Clicking enabled row toggles OFF and switches to trackOff backdropColor")
+
+            -- Toggle boeRow back ON -> trackOn color
+            boeRow:GetScript("OnClick")(boeRow)
+            Assert(ftDB.settings.mailBoeUpgrades == true and boeRow.stateTxt:GetText() == "ON"
+                and math.abs(boeRow.track.backdropColor[1] - onR) < 1e-6
+                and boeRow.track.backdropColor[4] == onA,
+                "Phase2 Live: Clicking disabled row toggles ON and switches back to trackOn backdropColor")
+
+            -- depBlocked inside live sd.featuresPage: disable parent mailRouter
+            self:SetFeatureEnabled("mailRouter", false)
+            Assert(boeRow:GetAlpha() == 0.5
+                and boeRow.backdropBorderColor[4] == 0.25
+                and boeRow.stateTxt:GetText() == "OFF"
+                and boeRow.desc:GetText():find("Requires mailRouter", 1, true) ~= nil,
+                "Phase2 Live: depBlocked row shows alpha=0.5, borderAlpha=0.25, OFF track, and Requires prefix")
+            boeRow:GetScript("OnClick")(boeRow)
+            Assert(ftDB.settings.mailBoeUpgrades == true,
+                "Phase2 Live: Clicking depBlocked row leaves saved mailBoeUpgrades preference untouched")
+
+            -- Restore parent mailRouter ON
+            self:SetFeatureEnabled("mailRouter", true)
+            Assert(boeRow:GetAlpha() == 1.0 and boeRow.backdropBorderColor[4] == 0.45
+                and boeRow.stateTxt:GetText() == "ON" and liveBdCalls == 0,
+                "Phase2 Live: Re-enabling parent restores row state with 0 redundant SetBackdrop calls")
+
+            if origFpSB then fp.SetBackdrop = origFpSB end
+            if origRowSB then boeRow.SetBackdrop = origRowSB end
+            if origTrkSB then boeRow.track.SetBackdrop = origTrkSB end
+            ftDB.settings.featureMailRouter = prevRouter
+            ftDB.settings.mailBoeUpgrades = prevBoe
+            sdLive.activeSettingsPage = prevPage
+            self:UpdateSettingsDialog()
+            sdLive:Hide()
+        end
+        end
+        runPhase2Tests()
+
         ForeverAltsDB = savedDBFt; CLIAltsDB = savedDBFt
 
         -- Restore
@@ -8593,9 +9267,762 @@ function ForeverAlts:RunSelfTest()
         self:InvalidateBoeUpgradeCache()
     end
 
+    -- Phase 3 Verification: Clean-Room Module Extraction (5 Seams)
+    -- Wrapped in a closure inside a do-block to respect Lua 5.1's 200-local cap.
+    do
+        local runPhase3Tests = function()
+            -- 1) modules/professions.lua: ForeverAlts.GetCanonicalCraftingProf (dot call) + CalculateCharacterLP
+            Assert(type(ForeverAlts.GetCanonicalCraftingProf) == "function",
+                "Phase3: ForeverAlts.GetCanonicalCraftingProf is exported")
+            Assert(ForeverAlts.GetCanonicalCraftingProf("  alchemy  ") == "Alchemy",
+                "Phase3: GetCanonicalCraftingProf trims whitespace and normalizes casing (dot call)")
+            Assert(ForeverAlts.GetCanonicalCraftingProf("Tailoring") == "Tailoring"
+                and ForeverAlts.GetCanonicalCraftingProf("BLACKSMITHING") == "Blacksmithing"
+                and ForeverAlts.GetCanonicalCraftingProf("enchanting") == "Enchanting"
+                and ForeverAlts.GetCanonicalCraftingProf("Engineering") == "Engineering"
+                and ForeverAlts.GetCanonicalCraftingProf("Leatherworking") == "Leatherworking",
+                "Phase3: GetCanonicalCraftingProf resolves all 6 canonical crafting professions")
+            Assert(ForeverAlts.GetCanonicalCraftingProf("Herbalism") == nil
+                and ForeverAlts.GetCanonicalCraftingProf("Mining") == nil
+                and ForeverAlts.GetCanonicalCraftingProf("Skinning") == nil
+                and ForeverAlts.GetCanonicalCraftingProf("Cooking") == nil
+                and ForeverAlts.GetCanonicalCraftingProf("Fishing") == nil
+                and ForeverAlts.GetCanonicalCraftingProf(nil) == nil
+                and ForeverAlts.GetCanonicalCraftingProf(123) == nil,
+                "Phase3: GetCanonicalCraftingProf rejects gathering, secondary, and non-string inputs")
+
+            local lpPts, lpReasons = self:CalculateCharacterLP({
+                level = 45,
+                professions = {
+                    primary = {
+                        { name = "alchemy", rank = 225 },
+                        { name = "Herbalism", rank = 300 },
+                    },
+                    secondary = {
+                        { name = "Cooking", rank = 300 },
+                    },
+                },
+            })
+            Assert(lpPts == 4 and type(lpReasons) == "table" and #lpReasons == 2,
+                "Phase3: CalculateCharacterLP sums level (2) + canonical crafting (2) and excludes gathering/secondary")
+
+            -- 2) ui.lua exports: AttachSlimScrollBar + page accessors (SetCurrentPage must NOT trigger Render)
+            Assert(type(ForeverAlts.AttachSlimScrollBar) == "function",
+                "Phase3: ForeverAlts.AttachSlimScrollBar is exported")
+            local testScroll = CreateFrame("ScrollFrame", "ForeverAltsPhase3TestScroll", UIParent)
+            local testChild = CreateFrame("Frame", "ForeverAltsPhase3TestChild", testScroll)
+            ForeverAlts.AttachSlimScrollBar(testScroll, testChild, 48)
+            Assert(testScroll.scrollChild == testChild
+                and testScroll.scrollBar ~= nil
+                and testScroll.scrollThumb ~= nil
+                and testScroll._scrollStep == 48
+                and testScroll._scrollOffset == 0,
+                "Phase3: AttachSlimScrollBar wires scrollChild, scrollBar, scrollThumb, step, and offset")
+
+            local prevPage = self:GetCurrentPage()
+            local prevTotal = self:GetTotalPages()
+            local prevRender = self.Render
+            local renderCalls = 0
+            self.Render = function(...)
+                renderCalls = renderCalls + 1
+                if prevRender then return prevRender(...) end
+            end
+            local setPageRet = self:SetCurrentPage(3)
+            Assert(setPageRet == 3 and self:GetCurrentPage() == 3 and renderCalls == 0,
+                "Phase3: SetCurrentPage updates page cleanly without triggering Render()")
+            Assert(self:SetCurrentPage("bad") == 1 and self:GetCurrentPage() == 1 and renderCalls == 0,
+                "Phase3: SetCurrentPage coerces invalid page to 1 without triggering Render()")
+            Assert(self:SetTotalPages(7) == 7 and self:GetTotalPages() == 7,
+                "Phase3: SetTotalPages/GetTotalPages round-trip numeric values")
+            Assert(self:SetTotalPages(nil) == 1 and self:GetTotalPages() == 1,
+                "Phase3: SetTotalPages coerces invalid total to 1")
+            self.Render = prevRender
+            self:SetCurrentPage(prevPage)
+            self:SetTotalPages(prevTotal)
+
+            -- 3) Zero global leaks for extracted ui.lua module locals
+            Assert(rawget(_G, "settingsDialog") == nil
+                and rawget(_G, "mainFrame") == nil
+                and rawget(_G, "currentPage") == nil
+                and rawget(_G, "totalPages") == nil,
+                "Phase3: No global leaks for settingsDialog, mainFrame, currentPage, or totalPages")
+
+            -- 4) Cross-module guard: mail_router.lua GetMaterialDestination -> potions.lua IsTrackedConsumable
+            local prevDBP3 = ForeverAltsDB
+            local prevKeyP3 = self.curPlayerKey
+            local prevPrimaryP3 = self.curPlayerPrimary
+            local prevNameP3 = self.curPlayerName
+            local prevFullP3 = self.curPlayerFullName
+            local prevFactionP3 = UnitFactionGroup
+            local prevTrackedFn = self.IsTrackedConsumable
+            local prevGetInfoP3 = self.GetItemInfo
+
+            UnitFactionGroup = function() return "Alliance", "Alliance" end
+            self.curPlayerKey = "Phase3Sender"
+            self.curPlayerPrimary = "Phase3Sender"
+            self.curPlayerName = "Phase3Sender"
+            self.curPlayerFullName = "Phase3Sender"
+            ForeverAltsDB = {
+                settings = {
+                    autoMailConsumables = true,
+                    mailGroupByFaction = true,
+                    ignoredMailItems = {},
+                },
+                characters = {
+                    ["Phase3Sender"] = {
+                        name = "Phase3Sender", faction = "Alliance", classFile = "WARRIOR", level = 40,
+                        professions = { primary = {} },
+                    },
+                    ["Phase3Bank"] = {
+                        name = "Phase3Bank", faction = "Alliance", classFile = "ROGUE", level = 35,
+                        tier = "BANK", isBankMule = true,
+                        professions = { primary = { { name = "Alchemy", rank = 200 } }, secondary = { { name = "Cooking", rank = 200 } } },
+                    },
+                },
+            }
+            CLIAltsDB = ForeverAltsDB
+
+            local trackedCalls = 0
+            self.IsTrackedConsumable = function(s, id)
+                trackedCalls = trackedCalls + 1
+                return prevTrackedFn(s, id)
+            end
+            self.GetItemInfo = function() return nil end
+
+            Assert(self:IsTrackedConsumable(21217) == true and self:IsTrackedConsumable(13928) == true,
+                "Phase3: Sagefish Delight (21217) and Grilled Squid (13928) are tracked consumables")
+            trackedCalls = 0
+            local destSage = self:GetMaterialDestination(21217, nil, 0, 5, 1, "|Hitem:21217|h[Sagefish Delight]|h")
+            local destSquid = self:GetMaterialDestination(13928, nil, 0, 5, 1, "|Hitem:13928|h[Grilled Squid]|h")
+            local destCraftName = self:GetMaterialDestination(21217, nil, 0, 5, 1, "|Hitem:21217|h[Pattern: Sagefish Delight]|h")
+            Assert(destSage == nil and destSquid == nil and destCraftName == nil and trackedCalls == 3,
+                "Phase3: GetMaterialDestination unconditionally blocks tracked buff food even when autoMailConsumables=true")
+
+            -- Positive control: non-tracked consumable with classID=0 and Recipe prefix bypasses gate when autoMailConsumables=true
+            local destControl = self:GetMaterialDestination(999991, nil, 0, 5, 1, "|Hitem:999991|h[Recipe: Phase3 Test Stew]|h")
+            Assert(destControl ~= nil and destControl.destName == "Phase3Bank",
+                "Phase3: Positive control routes non-tracked classID=0 item when autoMailConsumables=true")
+
+            self.IsTrackedConsumable = prevTrackedFn
+            self.GetItemInfo = prevGetInfoP3
+            UnitFactionGroup = prevFactionP3
+            self.curPlayerKey = prevKeyP3
+            self.curPlayerPrimary = prevPrimaryP3
+            self.curPlayerName = prevNameP3
+            self.curPlayerFullName = prevFullP3
+            ForeverAltsDB = prevDBP3
+            CLIAltsDB = prevDBP3
+        end
+        runPhase3Tests()
+
+        -- 10) Phase 4: Native Blizzard Settings API Entry & OBSIDIAN Theme Finalization
+        local function runPhase4Tests()
+            local prevSettings = rawget(_G, "Settings")
+            local prevLegacy = rawget(_G, "InterfaceOptions_AddCategory")
+            local prevCombat = rawget(_G, "InCombatLockdown")
+            local prevCreateFrame = rawget(_G, "CreateFrame")
+            local prevDBP4 = ForeverAltsDB
+            local prevPanel = self._blizzSettingsPanel
+            local prevReg = self._blizzSettingsRegistered
+            local prevCatID = self.blizzSettingsCategoryID
+            local prevMainFrame = self:GetMainFrame()
+            local prevSD = self:GetSettingsDialog()
+            local prevTab = prevMainFrame and prevMainFrame.bagsPanel and prevMainFrame.bagsPanel:IsShown()
+            local prevSelKey = self.selectedCharKey
+            local prevBagsFilter = self.bagsFilter
+
+            local function approxColor(actual, expectedR, expectedG, expectedB)
+                return actual ~= nil
+                    and math.abs(actual[1] - expectedR) < 0.01
+                    and math.abs(actual[2] - expectedG) < 0.01
+                    and math.abs(actual[3] - expectedB) < 0.01
+            end
+
+            local okP4, errP4 = pcall(function()
+                ForeverAltsDB = {
+                    settings = { theme = "DEFAULT", activeTab = 1, blizzUiPreview = false },
+                    characters = {
+                        ["TestObs-Forever"] = {
+                            name = "TestObs",
+                            fullName = "TestObs-Forever",
+                            realm = "Forever",
+                            level = 20,
+                            class = "Warrior",
+                            classFile = "WARRIOR",
+                            faction = "Alliance",
+                            bags = {
+                                scanned = true,
+                                carried = {
+                                    { tag = "BP", size = 16, used = 4 },
+                                    { tag = "1", size = 8, used = 2 },
+                                },
+                                bankScanned = false,
+                            },
+                        },
+                    },
+                }
+                CLIAltsDB = ForeverAltsDB
+
+                -- OBSIDIAN is now a public choosable theme (with spacious layout)
+                Assert(self.THEME_MAP["obsidian"] == "OBSIDIAN" and self.THEME_MAP["obs"] == "OBSIDIAN",
+                    "Phase4: OBSIDIAN is exposed in public THEME_MAP")
+                Assert(self.THEMES["OBSIDIAN"] ~= nil and self.THEME_TOKENS["OBSIDIAN"] ~= nil,
+                    "Phase4: OBSIDIAN exists in both ui.lua THEMES and theme.lua THEME_TOKENS")
+                local seenObsInCycle = false
+                local obsEnabledSpacious = false
+                local obsClearedSpacious = false
+                for _ = 1, 15 do
+                    local wasObs = (ForeverAltsDB.settings.theme == "OBSIDIAN")
+                    self:CycleTheme()
+                    if ForeverAltsDB.settings.theme == "OBSIDIAN" then
+                        seenObsInCycle = true
+                        if self:IsBlizzUiPreviewEnabled() == true then
+                            obsEnabledSpacious = true
+                        end
+                    elseif wasObs and self:IsBlizzUiPreviewEnabled() == false then
+                        obsClearedSpacious = true
+                    end
+                end
+                Assert(seenObsInCycle and obsEnabledSpacious and obsClearedSpacious,
+                    "Phase4: CycleTheme() visits OBSIDIAN and toggles spacious layout cleanly")
+
+                -- /falts blizzui on / off round-trip restores previous theme
+                ForeverAltsDB.settings.theme = "AMBER"
+                ForeverAltsDB.settings.blizzUiPreview = false
+                local slash = SlashCmdList and SlashCmdList["FOREVERALTS"]
+                Assert(type(slash) == "function", "Phase4: /falts slash handler registered")
+                slash("blizzui on")
+                Assert(self:IsBlizzUiPreviewEnabled() == true and ForeverAltsDB.settings.theme == "OBSIDIAN",
+                    "Phase4: /falts blizzui on enables OBSIDIAN theme")
+                local obsTheme = self:GetTheme()
+                Assert(obsTheme ~= nil and obsTheme.tag == "OBS" and obsTheme.name == "Obsidian Gold",
+                    "Phase4: GetTheme() returns OBSIDIAN theme (not DEFAULT fallback)")
+                slash("blizzui off")
+                Assert(self:IsBlizzUiPreviewEnabled() == false and ForeverAltsDB.settings.theme == "AMBER",
+                    "Phase4: /falts blizzui off restores prior AMBER theme")
+
+                -- Verify OBSIDIAN appears in Settings theme grid and toggles spacious layout
+                ForeverAltsDB.settings.theme = "DEFAULT"
+                ForeverAltsDB.settings.blizzUiPreview = false
+                local mf = self:CreateMainFrame()
+                self:ApplyTheme()
+                local bp = mf.bagsPanel or self:CreateBagsPanel()
+                local sd = self:GetSettingsDialog() or self:CreateSettingsPanel()
+                local obsBtn, defBtn
+                for _, tb in ipairs(sd.themeButtons or {}) do
+                    if tb.themeKey == "OBSIDIAN" then obsBtn = tb end
+                    if tb.themeKey == "DEFAULT" then defBtn = tb end
+                end
+                Assert(obsBtn ~= nil and (obsBtn.themeName or ""):find("Spacious") ~= nil,
+                    "Phase4: OBSIDIAN (Spacious) appears in Settings theme grid")
+                if obsBtn and obsBtn.GetScript then
+                    local onClickObs = obsBtn:GetScript("OnClick")
+                    if onClickObs then onClickObs(obsBtn, "LeftButton") end
+                    Assert(ForeverAltsDB.settings.theme == "OBSIDIAN" and self:IsBlizzUiPreviewEnabled() == true,
+                        "Phase4: Clicking OBSIDIAN in Settings enables OBSIDIAN + spacious layout")
+                end
+                if defBtn and defBtn.GetScript then
+                    local onClickDef = defBtn:GetScript("OnClick")
+                    if onClickDef then onClickDef(defBtn, "LeftButton") end
+                    Assert(ForeverAltsDB.settings.theme == "DEFAULT" and self:IsBlizzUiPreviewEnabled() == false,
+                        "Phase4: Clicking DEFAULT in Settings disables spacious layout")
+                end
+                Assert(sd.btnAutoSend ~= nil and sd.btnAutoSend.label:GetText():find("Auto%-Fill Next on Send") ~= nil,
+                    "Phase4: btnAutoSend label matches tooltip and MAIL_SEND_SUCCESS behavior")
+
+                -- Spy sep1/sep2/bankSep vertex colors on row 1 before switching to OBSIDIAN
+                local r1 = bp.rows and bp.rows[1]
+                local sepColors = {}
+                local savedSetVertex = {}
+                for _, sName in ipairs({ "sep1", "sep2", "bankSep" }) do
+                    local tex = r1 and r1[sName]
+                    if tex then
+                        savedSetVertex[sName] = tex.SetVertexColor
+                        tex.SetVertexColor = function(_, r, g, b, a)
+                            sepColors[sName] = { r, g, b, a }
+                        end
+                    end
+                end
+
+                -- Switch to OBSIDIAN and apply across all surfaces
+                self.bagsFilter = "all"
+                slash("blizzui on")
+                local obBgR, obBgG, obBgB = self:Hex("bg")
+                local obPanR, obPanG, obPanB = self:Hex("panel")
+                local obRaisR, obRaisG, obRaisB = self:Hex("raised")
+                local obLineR, obLineG, obLineB = self:Hex("line")
+                local obFillR, obFillG, obFillB = self:Hex("fill")
+                local obWarnR, obWarnG, obWarnB = self:Hex("warn")
+
+                self:ApplyTheme()
+                Assert(approxColor(mf.backdropColor, obBgR, obBgG, obBgB),
+                    "Phase4: ApplyTheme applies OBSIDIAN bg via ApplyTemplate to mainFrame")
+                Assert(approxColor(mf.sidebar.backdropColor, obPanR, obPanG, obPanB),
+                    "Phase4: ApplyTheme applies OBSIDIAN panel via ApplyTemplate to sidebar")
+                Assert(approxColor(mf.topBar.backdropColor, obPanR, obPanG, obPanB),
+                    "Phase4: ApplyTheme applies OBSIDIAN panel via ApplyTemplate to topBar")
+                Assert(approxColor(mf.searchBox.backdropColor, obBgR, obBgG, obBgB),
+                    "Phase4: ApplyTheme applies OBSIDIAN input via ApplyTemplate to searchBox")
+
+                -- Sidebar badge colors refreshed in OBSIDIAN
+                local checkedFillBadge, checkedWarnBadge = false, false
+                for _, nb in ipairs(mf.sidebarNavButtons or {}) do
+                    if nb.badge and nb.badge.kind == "fill" then
+                        Assert(approxColor(nb.badge.backdropColor, obFillR, obFillG, obFillB),
+                            "Phase4: ApplyTheme updates overview/mail badge to OBSIDIAN fill token")
+                        checkedFillBadge = true
+                    elseif nb.badge and nb.badge.kind == "warn" then
+                        Assert(approxColor(nb.badge.backdropColor, obWarnR, obWarnG, obWarnB),
+                            "Phase4: ApplyTheme updates warn badge to OBSIDIAN warn token")
+                        checkedWarnBadge = true
+                    end
+                end
+                Assert(checkedFillBadge and checkedWarnBadge,
+                    "Phase4: Sidebar fill and warn badges verified under OBSIDIAN")
+
+                -- navBtn OnEnter / OnLeave use dynamic OBSIDIAN colors & GetSettingsDialog()
+                local navSettings, navFeatures = nil, nil
+                for _, nb in ipairs(mf.sidebarNavButtons or {}) do
+                    if nb.tabId == 8 then navSettings = nb end
+                    if nb.tabId == 12 then navFeatures = nb end
+                end
+                Assert(navSettings ~= nil and navFeatures ~= nil, "Phase4: Settings & Features navButtons exist")
+                navSettings:GetScript("OnEnter")(navSettings)
+                Assert(approxColor(navSettings.backdropColor, obRaisR, obRaisG, obRaisB),
+                    "Phase4: navBtn OnEnter uses dynamic OBSIDIAN raised color")
+                ForeverAltsDB.settings.activeTab = 8
+                sd.activeSettingsPage = "features"
+                navSettings:GetScript("OnLeave")(navSettings)
+                Assert(navSettings.backdropColor[4] == 0,
+                    "Phase4: navBtn(Settings) OnLeave inactive when Features page active")
+                navFeatures:GetScript("OnLeave")(navFeatures)
+                Assert(approxColor(navFeatures.backdropColor, obRaisR, obRaisG, obRaisB) and approxColor(navFeatures.backdropBorderColor, obLineR, obLineG, obLineB),
+                    "Phase4: navBtn(Features) OnLeave active uses dynamic OBSIDIAN raised/line colors")
+
+                -- Settings & Features page in OBSIDIAN
+                sd:Show()
+                self:UpdateSettingsDialog()
+                Assert(sd.featuresPage and approxColor(sd.featuresPage.backdropColor, obBgR, obBgG, obBgB),
+                    "Phase4: Features page applies OBSIDIAN bg via ApplyTemplate")
+
+                -- Bags & Bank panel refreshed in OBSIDIAN (including sep1/sep2/bankSep & bankNoticeBtn)
+                bp:Show()
+                local obBrR, obBrG, obBrB = self:Hex("brand")
+                self.selectedCharKey = "TestObs-Forever"
+                self:RenderBagsPanel()
+                Assert(r1 and approxColor(r1.backdropColor, obRaisR, obRaisG, obRaisB)
+                    and approxColor(r1.backdropBorderColor, obBrR, obBrG, obBrB),
+                    "Phase4: Bags selected row 1 applies OBSIDIAN rowActive (raised/brand)")
+                self.selectedCharKey = nil
+                self:RenderBagsPanel()
+                Assert(approxColor(bp.modeWrap.backdropColor, obPanR, obPanG, obPanB),
+                    "Phase4: Bags modeWrap applies OBSIDIAN panel token")
+                Assert(approxColor(bp.colHdr.backdropColor, obRaisR, obRaisG, obRaisB),
+                    "Phase4: Bags colHdr applies OBSIDIAN raised token")
+                Assert(approxColor(bp.inspector.backdropColor, obPanR, obPanG, obPanB),
+                    "Phase4: Bags inspector applies OBSIDIAN panel token")
+                Assert(approxColor(bp.inspector.hintFrame.backdropColor, obRaisR, obRaisG, obRaisB),
+                    "Phase4: Bags inspector.hintFrame applies OBSIDIAN raised token")
+                Assert(r1 and approxColor(r1.backdropColor, obPanR, obPanG, obPanB)
+                    and approxColor(r1.backdropBorderColor, obLineR, obLineG, obLineB),
+                    "Phase4: Bags unselected row 1 applies OBSIDIAN panel/line tokens")
+                Assert(r1 and r1.bankNoticeBtn and approxColor(r1.bankNoticeBtn.backdropColor, obPanR, obPanG, obPanB)
+                    and approxColor(r1.bankNoticeBtn.backdropBorderColor, obLineR, obLineG, obLineB),
+                    "Phase4: Bags bankNoticeBtn refreshes to OBSIDIAN panel/line colors")
+                Assert(approxColor(sepColors.sep1, obLineR, obLineG, obLineB)
+                    and approxColor(sepColors.sep2, obLineR, obLineG, obLineB)
+                    and approxColor(sepColors.bankSep, obLineR, obLineG, obLineB),
+                    "Phase4: Bags sep1/sep2/bankSep refresh to OBSIDIAN line color")
+                local obWarnHex = string.format("%02x%02x%02x", math.floor(obWarnR * 255), math.floor(obWarnG * 255), math.floor(obWarnB * 255))
+                Assert(bp.tierLegend and bp.tierLegend:GetText():find(obWarnHex, 1, true) ~= nil,
+                    "Phase4: Bags tierLegend refreshes hex colors for OBSIDIAN")
+
+                -- Restore spied SetVertexColor methods
+                for sName, origFn in pairs(savedSetVertex) do
+                    if r1 and r1[sName] then r1[sName].SetVertexColor = origFn end
+                end
+
+                -- Capture HookScript during fresh Blizzard Settings panel creation to verify all 3 launcher tooltips
+                local capturedHooks = {}
+                rawset(_G, "CreateFrame", function(...)
+                    local fr = prevCreateFrame(...)
+                    fr.HookScript = function(w, ev, fn)
+                        capturedHooks[w] = capturedHooks[w] or {}
+                        capturedHooks[w][ev] = fn
+                    end
+                    return fr
+                end)
+
+                -- Both Settings and InterfaceOptions_AddCategory nil -> safe no-error, not marked registered
+                rawset(_G, "Settings", nil)
+                rawset(_G, "InterfaceOptions_AddCategory", nil)
+                self._blizzSettingsPanel = nil
+                self._blizzSettingsRegistered = nil
+                self.blizzSettingsCategoryID = nil
+                local nilPanel = self:RegisterBlizzardSettingsPanel()
+                Assert(nilPanel ~= nil and not self._blizzSettingsRegistered,
+                    "Phase4: RegisterBlizzardSettingsPanel stays unregistered safely when both APIs are nil")
+
+                -- Verify AttachTooltip wired on all 3 launcher buttons
+                for _, spec in ipairs({
+                    { btn = nilPanel.btnOpen, expected = "Open Dashboard" },
+                    { btn = nilPanel.btnFeatures, expected = "Open Features" },
+                    { btn = nilPanel.btnSettings, expected = "Open Settings" },
+                }) do
+                    local hooks = capturedHooks[spec.btn]
+                    Assert(hooks and hooks.OnEnter and hooks.OnLeave,
+                        "Phase4: Launcher button has HookScript OnEnter/OnLeave tooltip: " .. spec.expected)
+                    GameTooltip:ClearLines()
+                    hooks.OnEnter(spec.btn)
+                    local foundTitle = false
+                    for _, ln in ipairs(GameTooltip.lines or {}) do
+                        if ln.left == spec.expected then foundTitle = true end
+                    end
+                    Assert(foundTitle, "Phase4: Launcher tooltip shows '" .. spec.expected .. "'")
+                    hooks.OnLeave(spec.btn)
+                end
+                rawset(_G, "CreateFrame", prevCreateFrame)
+
+                -- Modern Settings API path + idempotency
+                local regCanvasCalls, regAddonCalls = 0, 0
+                rawset(_G, "Settings", {
+                    RegisterCanvasLayoutCategory = function(p, name)
+                        regCanvasCalls = regCanvasCalls + 1
+                        Assert(p ~= nil and name == "ForeverAlts", "Phase4: Settings receives panel and 'ForeverAlts' name")
+                        return { GetID = function() return 42 end }
+                    end,
+                    RegisterAddOnCategory = function(cat)
+                        regAddonCalls = regAddonCalls + 1
+                        Assert(cat and cat:GetID() == 42, "Phase4: RegisterAddOnCategory receives category")
+                    end,
+                })
+                rawset(_G, "InterfaceOptions_AddCategory", nil)
+                self._blizzSettingsPanel = nil
+                self._blizzSettingsRegistered = nil
+                self.blizzSettingsCategoryID = nil
+
+                local panel = self:RegisterBlizzardSettingsPanel()
+                Assert(panel ~= nil and panel.btnOpen ~= nil and panel.btnFeatures ~= nil and panel.btnSettings ~= nil,
+                    "Phase4: RegisterBlizzardSettingsPanel creates launcher buttons")
+                Assert(regCanvasCalls == 1 and regAddonCalls == 1 and self.blizzSettingsCategoryID == 42,
+                    "Phase4: Modern Settings API registers panel and captures category ID")
+
+                -- Idempotent second call
+                local panel2 = self:RegisterBlizzardSettingsPanel()
+                Assert(panel2 == panel and regCanvasCalls == 1 and regAddonCalls == 1,
+                    "Phase4: RegisterBlizzardSettingsPanel is idempotent")
+
+                -- Missing GetID() falls back to category.ID
+                rawset(_G, "Settings", {
+                    RegisterCanvasLayoutCategory = function() return { ID = 99 } end,
+                    RegisterAddOnCategory = function() end,
+                })
+                self._blizzSettingsRegistered = nil
+                self.blizzSettingsCategoryID = nil
+                self:RegisterBlizzardSettingsPanel()
+                Assert(self.blizzSettingsCategoryID == 99,
+                    "Phase4: Missing GetID() falls back to category.ID")
+
+                -- Throwing GetID() falls back to category.ID
+                rawset(_G, "Settings", {
+                    RegisterCanvasLayoutCategory = function()
+                        return { GetID = function() error("boom") end, ID = 77 }
+                    end,
+                    RegisterAddOnCategory = function() end,
+                })
+                self._blizzSettingsRegistered = nil
+                self.blizzSettingsCategoryID = nil
+                self:RegisterBlizzardSettingsPanel()
+                Assert(self.blizzSettingsCategoryID == 77,
+                    "Phase4: Throwing GetID() falls back to category.ID")
+
+                -- Combat lockdown guard + non-combat opens on all 3 launcher buttons
+                local prevToggle = self.Toggle
+                local prevSwitch = self.SwitchTab
+                local toggled, switchedTo = 0, nil
+                self.Toggle = function() toggled = toggled + 1 end
+                self.SwitchTab = function(_, tid) switchedTo = tid end
+                rawset(_G, "InCombatLockdown", function() return true end)
+                panel.btnOpen:GetScript("OnClick")(panel.btnOpen, "LeftButton")
+                Assert(toggled == 0, "Phase4: Blizzard Settings launcher respects InCombatLockdown()")
+                rawset(_G, "InCombatLockdown", function() return false end)
+                panel.btnOpen:GetScript("OnClick")(panel.btnOpen, "LeftButton")
+                Assert(toggled == 1 and switchedTo == 1, "Phase4: Open launcher opens Tab 1")
+                panel.btnFeatures:GetScript("OnClick")(panel.btnFeatures, "LeftButton")
+                Assert(toggled == 2 and switchedTo == 12, "Phase4: Features launcher opens Tab 12")
+                panel.btnSettings:GetScript("OnClick")(panel.btnSettings, "LeftButton")
+                Assert(toggled == 3 and switchedTo == 8, "Phase4: Settings launcher opens Tab 8")
+                self.Toggle = prevToggle
+                self.SwitchTab = prevSwitch
+
+                -- RegisterCanvasLayoutCategory pcall error falls back to legacy InterfaceOptions_AddCategory
+                local legacyErrCalls = 0
+                rawset(_G, "Settings", {
+                    RegisterCanvasLayoutCategory = function() error("canvas error") end,
+                    RegisterAddOnCategory = function() error("should not run") end,
+                })
+                rawset(_G, "InterfaceOptions_AddCategory", function() legacyErrCalls = legacyErrCalls + 1 end)
+                self._blizzSettingsRegistered = nil
+                self:RegisterBlizzardSettingsPanel()
+                Assert(legacyErrCalls == 1 and self._blizzSettingsRegistered == true,
+                    "Phase4: RegisterCanvasLayoutCategory pcall error falls back to legacy API")
+
+                -- RegisterAddOnCategory pcall error falls back to legacy InterfaceOptions_AddCategory
+                local legacyRegErrCalls = 0
+                rawset(_G, "Settings", {
+                    RegisterCanvasLayoutCategory = function() return { ID = 5 } end,
+                    RegisterAddOnCategory = function() error("register error") end,
+                })
+                rawset(_G, "InterfaceOptions_AddCategory", function() legacyRegErrCalls = legacyRegErrCalls + 1 end)
+                self._blizzSettingsRegistered = nil
+                self:RegisterBlizzardSettingsPanel()
+                Assert(legacyRegErrCalls == 1 and self._blizzSettingsRegistered == true,
+                    "Phase4: RegisterAddOnCategory pcall error falls back to legacy API")
+
+                -- Legacy InterfaceOptions_AddCategory fallback path (Settings nil)
+                local legacyCalls = 0
+                rawset(_G, "Settings", nil)
+                rawset(_G, "InterfaceOptions_AddCategory", function(p)
+                    legacyCalls = legacyCalls + 1
+                    Assert(p ~= nil and p.name == "ForeverAlts", "Phase4: Legacy fallback receives panel")
+                end)
+                self._blizzSettingsRegistered = nil
+                self:RegisterBlizzardSettingsPanel()
+                Assert(legacyCalls == 1 and self._blizzSettingsRegistered == true,
+                    "Phase4: Legacy InterfaceOptions_AddCategory fallback registers cleanly")
+            end)
+
+            rawset(_G, "CreateFrame", prevCreateFrame)
+            rawset(_G, "Settings", prevSettings)
+            rawset(_G, "InterfaceOptions_AddCategory", prevLegacy)
+            rawset(_G, "InCombatLockdown", prevCombat)
+            ForeverAltsDB = prevDBP4; CLIAltsDB = prevDBP4
+            self._blizzSettingsPanel = prevPanel
+            self._blizzSettingsRegistered = prevReg
+            self.blizzSettingsCategoryID = prevCatID
+            self.selectedCharKey = prevSelKey
+            self.bagsFilter = prevBagsFilter
+            if prevSD then prevSD.activeSettingsPage = "general" end
+            if prevMainFrame and prevMainFrame.bagsPanel and not prevTab then
+                prevMainFrame.bagsPanel:Hide()
+            end
+            if self.ApplyTheme then self:ApplyTheme() end
+            Assert(okP4, "Phase4: Test block error: " .. tostring(errP4))
+        end
+        runPhase4Tests()
+    end
+
+    -- ------------------------------------------------------------------------
+    -- Phase 5: Global GetItemInfo fallback arity, backdrop nil-guards, THEME_MAP
+    -- ------------------------------------------------------------------------
+    do
+        local function runPhase5Tests()
+            local prevDB = ForeverAltsDB
+            local prevCLI = CLIAltsDB
+            local prevSelfInfo = self.GetItemInfo
+            local prevSelfInstant = self.GetItemInfoInstant
+            local prevGlobalInfo = _G.GetItemInfo
+            local prevGlobalInstant = _G.GetItemInfoInstant
+            local prevPrint = self.Print
+            local prevUpdateMail = self.UpdateMailAutoFillButton
+            local prevRequestRender = self.RequestRender
+            local prevThemeMap = ForeverAlts.THEME_MAP
+            local prevApplyTheme = self.ApplyTheme
+            local prevRender = self.Render
+            local okP5, errP5 = pcall(function()
+                ForeverAltsDB = {
+                    settings = {
+                        ignoredMailItems = {},
+                        theme = "DEFAULT",
+                        themeExplicit = false,
+                    },
+                    chars = {},
+                }
+                CLIAltsDB = ForeverAltsDB
+                self.Print = function() end
+                self.UpdateMailAutoFillButton = function() end
+                self.RequestRender = function() end
+                self.ApplyTheme = function() end
+                self.Render = function() end
+
+                -- 1) Global GetItemInfo / GetItemInfoInstant fallback must NOT receive self as arg #1
+                self.GetItemInfo = nil
+                self.GetItemInfoInstant = nil
+                local infoArgs = {}
+                local instantArgs = {}
+                rawset(_G, "GetItemInfo", function(arg1)
+                    infoArgs[#infoArgs + 1] = arg1
+                    return "Phase5 Test Item", "|cff0070dd|Hitem:12345:0:0:0:0:0:0:0|h[Phase5 Test Item]|h|r", 2, 1, 1, "Miscellaneous", "Junk", 1, "", "", 0, 15, 0
+                end)
+                rawset(_G, "GetItemInfoInstant", function(arg1)
+                    instantArgs[#instantArgs + 1] = arg1
+                    return 12345, "Miscellaneous", "Junk", "", "", 15, 0
+                end)
+
+                local ignored = self:IsItemMailIgnored(12345)
+                Assert(ignored == false, "Phase5: IsItemMailIgnored returns false for unignored item")
+                Assert(#infoArgs >= 1, "Phase5: IsItemMailIgnored fell back to global GetItemInfo")
+                Assert(type(infoArgs[1]) ~= "table" and infoArgs[1] == 12345, "Phase5: IsItemMailIgnored passed itemID, not self, to global GetItemInfo")
+
+                infoArgs = {}
+                local okAdd = self:IgnoreMailItem("Phase5 Test Item")
+                Assert(okAdd == true, "Phase5: IgnoreMailItem succeeds with global GetItemInfo fallback")
+                Assert(#infoArgs >= 1 and type(infoArgs[1]) ~= "table" and infoArgs[1] == "Phase5 Test Item", "Phase5: IgnoreMailItem passed string, not self, to global GetItemInfo")
+
+                infoArgs = {}
+                local okRem = self:UnignoreMailItem("Phase5 Test Item")
+                Assert(okRem == true, "Phase5: UnignoreMailItem succeeds with global GetItemInfo fallback")
+                Assert(#infoArgs >= 1 and type(infoArgs[1]) ~= "table" and infoArgs[1] == "Phase5 Test Item", "Phase5: UnignoreMailItem passed string, not self, to global GetItemInfo")
+
+                infoArgs = {}
+                local score = self:GetItemSortScore(12345, 1)
+                Assert(type(score) == "number", "Phase5: GetItemSortScore returns numeric score with global fallback")
+                Assert(#infoArgs >= 1 and type(infoArgs[1]) ~= "table" and infoArgs[1] == 12345, "Phase5: GetItemSortScore passed itemID, not self, to global GetItemInfo")
+
+                -- Verify GetItemInfoInstant fallback also omits self when GetItemInfo returns nil
+                rawset(_G, "GetItemInfo", function() return nil end)
+                instantArgs = {}
+                self:IgnoreMailItem("Phase5 Test Item")
+                Assert(#instantArgs >= 1 and type(instantArgs[1]) ~= "table" and instantArgs[1] == "Phase5 Test Item", "Phase5: IgnoreMailItem passed string, not self, to global GetItemInfoInstant")
+
+                instantArgs = {}
+                self:UnignoreMailItem("Phase5 Test Item")
+                Assert(#instantArgs >= 1 and type(instantArgs[1]) ~= "table" and instantArgs[1] == "Phase5 Test Item", "Phase5: UnignoreMailItem passed string, not self, to global GetItemInfoInstant")
+
+                instantArgs = {}
+                self:GetItemSortScore(12345, 1)
+                Assert(#instantArgs >= 1 and type(instantArgs[1]) ~= "table" and instantArgs[1] == 12345, "Phase5: GetItemSortScore passed itemID, not self, to global GetItemInfoInstant")
+
+                -- 2) Popup backdrop nil-guard safety (AGENTS.md §1)
+                local dummyChar = { name = "P5Char", fullName = "P5Char-Realm", key = "P5Char-Realm", class = "MAGE", level = 10 }
+                local function checkPopupWithoutBackdrop(label, frameName, openFn)
+                    -- Ensure popup frame exists first
+                    openFn()
+                    local f = _G[frameName]
+                    if f and f.Hide then f:Hide() end
+                    Assert(f ~= nil, "Phase5: popup frame exists: " .. frameName)
+                    local origBG = f and f.SetBackdropColor
+                    local origBR = f and f.SetBackdropBorderColor
+                    if f then
+                        f.SetBackdropColor = nil
+                        f.SetBackdropBorderColor = nil
+                    end
+                    local okOpen, errOpen = pcall(openFn)
+                    if f then
+                        f.SetBackdropColor = origBG
+                        f.SetBackdropBorderColor = origBR
+                        if f.Hide then f:Hide() end
+                    end
+                    Assert(okOpen, "Phase5: " .. label .. " safe without backdrop color methods: " .. tostring(errOpen))
+                end
+
+                checkPopupWithoutBackdrop("ShowDossierPopup", "ForeverAltsDossierPopup", function() self:ShowDossierPopup(dummyChar) end)
+                checkPopupWithoutBackdrop("ShowCustomRolePrompt", "ForeverAltsCustomRolePopup", function() self:ShowCustomRolePrompt(dummyChar) end)
+                checkPopupWithoutBackdrop("ShowConfirmDelete", "ForeverAltsConfirmPopup", function() self:ShowConfirmDelete(dummyChar) end)
+                checkPopupWithoutBackdrop("ShowHelpPopup", "ForeverAltsHelpPopup", function() self:ShowHelpPopup() end)
+                checkPopupWithoutBackdrop("ShowExportPopup", "ForeverAltsExportPopup", function() self:ShowExportPopup() end)
+
+                -- 3) Single source of truth THEME_MAP in ui.lua / core.lua
+                Assert(ForeverAlts.THEME_MAP ~= nil, "Phase5: ForeverAlts.THEME_MAP exists")
+                Assert(ForeverAlts.THEME_MAP.dracula == "DRACULA", "Phase5: THEME_MAP maps dracula")
+                Assert(ForeverAlts.THEME_MAP.obsidian == "OBSIDIAN", "Phase5: THEME_MAP maps obsidian")
+                local slashFn = SlashCmdList and (SlashCmdList["FOREVERALTS"] or SlashCmdList["CLIALTS"])
+                Assert(type(slashFn) == "function", "Phase5: slash handler registered")
+                if slashFn then
+                    slashFn("theme obsidian")
+                    Assert(ForeverAltsDB.settings.theme == "OBSIDIAN" and self:IsBlizzUiPreviewEnabled() == true,
+                        "Phase5: /falts theme obsidian sets OBSIDIAN and enables spacious layout")
+                    slashFn("theme dracula")
+                    Assert(ForeverAltsDB.settings.theme == "DRACULA" and self:IsBlizzUiPreviewEnabled() == false,
+                        "Phase5: /falts theme dracula sets DRACULA and disables spacious layout")
+                    ForeverAlts.THEME_MAP = nil
+                    slashFn("theme amber")
+                    Assert(ForeverAltsDB.settings.theme == "DRACULA", "Phase5: core.lua has no stale duplicate THEME_MAP fallback")
+                    ForeverAlts.THEME_MAP = prevThemeMap
+                end
+            end)
+            ForeverAltsDB = prevDB
+            CLIAltsDB = prevCLI
+            self.GetItemInfo = prevSelfInfo
+            self.GetItemInfoInstant = prevSelfInstant
+            rawset(_G, "GetItemInfo", prevGlobalInfo)
+            rawset(_G, "GetItemInfoInstant", prevGlobalInstant)
+            self.Print = prevPrint
+            self.UpdateMailAutoFillButton = prevUpdateMail
+            self.RequestRender = prevRequestRender
+            ForeverAlts.THEME_MAP = prevThemeMap
+            self.ApplyTheme = prevApplyTheme
+            self.Render = prevRender
+            Assert(okP5, "Phase5: Test block error: " .. tostring(errP5))
+        end
+        runPhase5Tests()
+    end
+
+    do
+        local function runScaleSanitizationTests()
+            local prevDB = ForeverAltsDB
+            local prevCLI = CLIAltsDB
+            local prevInit = self.dbInitialized
+            local prevScale = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+            local okS, errS = pcall(function()
+                Assert(self:NormalizeScale(100) == 1.0, "ScaleFix: NormalizeScale(100) == 1.0")
+                Assert(self:NormalizeScale(125) == 1.25, "ScaleFix: NormalizeScale(125) == 1.25")
+                Assert(self:NormalizeScale(80) == 0.8, "ScaleFix: NormalizeScale(80) == 0.8")
+                Assert(self:NormalizeScale(500) == 1.8, "ScaleFix: NormalizeScale(500) == 1.8")
+                Assert(self:NormalizeScale(0) == 0.7, "ScaleFix: NormalizeScale(0) == 0.7")
+                Assert(self:NormalizeScale(-10) == 0.7, "ScaleFix: NormalizeScale(-10) == 0.7")
+                Assert(self:NormalizeScale(0 / 0) == 1.0, "ScaleFix: NormalizeScale(NaN) == 1.0")
+                Assert(self:NormalizeScale("bad") == 1.0, "ScaleFix: NormalizeScale('bad') == 1.0")
+                Assert(self:NormalizeScale(1.2) == 1.2, "ScaleFix: NormalizeScale(1.2) == 1.2")
+
+                local corruptDB = {
+                    dbVersion = 3,
+                    settings = { scale = 100 },
+                    characters = { ["Keep-Realm"] = { name = "Keep", level = 12 } },
+                }
+                ForeverAltsDB = corruptDB
+                CLIAltsDB = corruptDB
+                self.dbInitialized = false
+                self:InitDB()
+                Assert(ForeverAltsDB.settings.scale == 1.0, "ScaleFix: InitDB normalizes scale 100 -> 1.0")
+                Assert(ForeverAltsDB.characters["Keep-Realm"] ~= nil, "ScaleFix: InitDB preserves existing characters")
+
+                local ok1 = pcall(function() self:SetScale(100) end)
+                Assert(ok1 and ForeverAltsDB.settings.scale == 1.0, "ScaleFix: SetScale(100) normalizes to 1.0")
+                local ok2 = pcall(function() self:SetScale(0 / 0) end)
+                Assert(ok2 and ForeverAltsDB.settings.scale == 1.0, "ScaleFix: SetScale(NaN) normalizes to 1.0")
+            end)
+            ForeverAltsDB = prevDB
+            CLIAltsDB = prevCLI
+            self.dbInitialized = prevInit
+            if prevScale ~= nil and ForeverAltsDB and ForeverAltsDB.settings then
+                ForeverAltsDB.settings.scale = prevScale
+            end
+            if self.SetScale and prevScale ~= nil then
+                pcall(function() self:SetScale(prevScale, true) end)
+            end
+            Assert(okS, "ScaleFix: Test block error: " .. tostring(errS))
+        end
+        runScaleSanitizationTests()
+    end
+
+    do
+        local function runMinimapIconTests()
+            local mm = self:CreateMinimapButton()
+            Assert(mm ~= nil, "MinimapIcon: CreateMinimapButton returns button frame")
+            Assert(mm and mm.icon ~= nil, "MinimapIcon: exposes .icon ARTWORK texture")
+            Assert(mm and mm.bg ~= nil and mm.background == mm.bg, "MinimapIcon: exposes .bg and .background alias")
+            Assert(mm and mm.border ~= nil, "MinimapIcon: exposes .border texture")
+            Assert(mm and mm.iconText == nil, "MinimapIcon: legacy [A] iconText removed")
+            local okTheme, errTheme = pcall(function() self:UpdateMinimapTheme() end)
+            Assert(okTheme, "MinimapIcon: UpdateMinimapTheme executes cleanly: " .. tostring(errTheme))
+        end
+        runMinimapIconTests()
+    end
+
     -- Restore master state
     if masterState.db then
-        ForeverAltsDB = masterState.db; ForeverAltsDB = ForeverAltsDB
+        ForeverAltsDB = masterState.db
     end
     self.curPlayerPrimary = masterState.primary
     self.curPlayerSecondary = masterState.secondary

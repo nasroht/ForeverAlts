@@ -35,7 +35,7 @@ local function Fixture(level, xp, maxXP)
         return frame
     end
     local addon = {}
-    for _, file in ipairs({ "data.lua", "core.lua" }) do
+    for _, file in ipairs({ "data.lua", "modules/professions.lua", "modules/bags_routing.lua", "modules/mail_router.lua", "core.lua" }) do
         local chunk = assert(loadfile(file))
         setfenv(chunk, env)("ForeverAlts", addon)
     end

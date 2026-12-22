@@ -2,7 +2,7 @@
 ## Title: |cff00ff66ForeverAlts|r - WoW Forever Alt Manager
 ## Notes: Purpose-built for World of Warcraft: Forever. Retro terminal alt dashboard, Well Rested perk optimization, leveling cohorts & milestones, automated dungeon quest tracker, Legacy Point calculator, and inter-alt supply chain router.
 ## Author: ForeverAlts
-## Version: 1.12.2
+## Version: 1.13.0
 ## SavedVariables: ForeverAltsDB, CLIAltsDB
 ## OptionalDeps: LibDataBroker-1.1
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
@@ -15,8 +15,14 @@ modules/dungeon_data.lua
 modules/chat_cloner.lua
 modules/potions.lua
 modules/boe_upgrades.lua
+modules/professions.lua
+modules/bags_routing.lua
+modules/mail_router.lua
 theme.lua
+ui/widgets.lua
 minimap.lua
 ui.lua
+ui/tabs_bags.lua
+ui/tabs_settings.lua
 modules/tour.lua
 core.lua

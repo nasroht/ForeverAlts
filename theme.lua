@@ -237,3 +237,135 @@ function ForeverAlts:Hex(token, alpha)
     end
     return 1, 1, 1, alpha or 1
 end
+
+-- ============================================================================
+-- Phase 1 Architecture Primitives: Pixel Snapping, Templates & Shared Tooltips
+-- (Clean-room, zero external dependencies, nil-safe on headless Lua 5.1)
+-- ============================================================================
+local TEMPLATE_SPECS = {
+    window       = { bg = "bg",     bgAlpha = 0.96, border = "line",   borderAlpha = 0.90, inset = 1 },
+    panel        = { bg = "panel",  bgAlpha = 0.85, border = "line",   borderAlpha = 0.65, inset = 1 },
+    raised       = { bg = "raised", bgAlpha = 0.92, border = "line",   borderAlpha = 0.75, inset = 1 },
+    row          = { bg = "panel",  bgAlpha = 0.72, border = "line",   borderAlpha = 0.45, inset = 1 },
+    rowActive    = { bg = "raised", bgAlpha = 0.95, border = "brand",  borderAlpha = 1.00, inset = 1 },
+    input        = { bg = "bg",     bgAlpha = 0.95, border = "line",   borderAlpha = 0.80, inset = 1 },
+    button       = { bg = "raised", bgAlpha = 0.90, border = "line",   borderAlpha = 0.85, inset = 1 },
+    buttonActive = { bg = "raised", bgAlpha = 1.00, border = "brand",  borderAlpha = 1.00, inset = 1 },
+    trackOn      = { bg = "ready",  bgAlpha = 0.28, border = "ready",  borderAlpha = 1.00, inset = 1 },
+    trackOff     = { bg = "bg",     bgAlpha = 0.90, border = "muted",  borderAlpha = 0.65, inset = 1 },
+}
+
+function ForeverAlts:GetPixelScale(frame)
+    local effScale = (frame and frame.GetEffectiveScale and frame:GetEffectiveScale())
+        or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+        or 1
+    if type(effScale) ~= "number" or effScale ~= effScale or effScale <= 0 then
+        effScale = 1
+    end
+    local physH = nil
+    if GetPhysicalScreenSize then
+        local ok, _, h = pcall(GetPhysicalScreenSize)
+        if ok and type(h) == "number" and h == h and h > 0 then
+            physH = h
+        end
+    end
+    if not physH then
+        return 1
+    end
+    local mult = 768 / physH / effScale
+    if mult ~= mult or mult <= 0 or mult == math.huge then
+        return 1
+    end
+    return mult
+end
+
+function ForeverAlts:PixelSnap(value, frame)
+    if type(value) ~= "number" or value ~= value then
+        return 0
+    end
+    if value == 0 then
+        return 0
+    end
+    if not GetPhysicalScreenSize then
+        return value
+    end
+    local mult = self:GetPixelScale(frame)
+    if not mult or mult <= 0 then
+        return value
+    end
+    local snapped = math.floor((value / mult) + 0.5) * mult
+    if snapped == 0 then
+        return (value > 0) and mult or -mult
+    end
+    return snapped
+end
+
+function ForeverAlts:ApplyTemplate(frame, kind, overrides)
+    if not frame then return frame end
+    local spec = TEMPLATE_SPECS[kind] or TEMPLATE_SPECS.panel
+    local bgTok = (overrides and overrides.bgToken) or spec.bg
+    local brTok = (overrides and overrides.borderToken) or spec.border
+    local bgAlpha = (overrides and overrides.bgAlpha ~= nil) and overrides.bgAlpha or spec.bgAlpha
+    local brAlpha = (overrides and overrides.borderAlpha ~= nil) and overrides.borderAlpha or spec.borderAlpha
+    local inset = (overrides and overrides.inset ~= nil) and overrides.inset or spec.inset
+
+    local edgeSz = self:PixelSnap(1, frame)
+    if edgeSz < 1 then edgeSz = 1 end
+
+    if frame.SetBackdrop and (frame._lastTemplateEdge ~= edgeSz or frame._lastTemplateInset ~= inset) then
+        frame:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = edgeSz,
+            insets = { left = inset, right = inset, top = inset, bottom = inset },
+        })
+        frame._lastTemplateEdge = edgeSz
+        frame._lastTemplateInset = inset
+    end
+    if frame.SetBackdropColor then
+        local r, g, b, a = self:Hex(bgTok, bgAlpha)
+        frame:SetBackdropColor(r, g, b, a)
+    end
+    if frame.SetBackdropBorderColor then
+        local r, g, b, a = self:Hex(brTok, brAlpha)
+        frame:SetBackdropBorderColor(r, g, b, a)
+    end
+    return frame
+end
+
+function ForeverAlts:AttachTooltip(widget, ttTitle, ttBody, ttNote, anchor)
+    if not widget or not widget.HookScript then return end
+    local tipAnchor = anchor or "ANCHOR_TOP"
+    widget:HookScript("OnEnter", function(sSelf)
+        if not GameTooltip then return end
+        if GameTooltip.SetOwner then
+            GameTooltip:SetOwner(sSelf, tipAnchor)
+        end
+        if GameTooltip.ClearLines then
+            GameTooltip:ClearLines()
+        end
+        local tText = ttTitle
+        if type(ttTitle) == "function" then tText = ttTitle(sSelf) end
+        local bText = ttBody
+        if type(ttBody) == "function" then bText = ttBody(sSelf) end
+        local nText = ttNote
+        if type(ttNote) == "function" then nText = ttNote(sSelf) end
+        if tText and tText ~= "" and GameTooltip.AddLine then
+            GameTooltip:AddLine(tText, 1, 0.82, 0)
+        end
+        if bText and bText ~= "" and GameTooltip.AddLine then
+            GameTooltip:AddLine(bText, 0.9, 0.9, 0.9, true)
+        end
+        if nText and nText ~= "" and GameTooltip.AddLine then
+            GameTooltip:AddLine(nText, 0.65, 0.72, 0.82, true)
+        end
+        if GameTooltip.Show then
+            GameTooltip:Show()
+        end
+    end)
+    widget:HookScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then
+            GameTooltip:Hide()
+        end
+    end)
+end

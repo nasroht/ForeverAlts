@@ -328,6 +328,32 @@ ForeverAlts.THEMES = {
         barFill = "|cffbd93f9",
         barEmpty = "|cff382b4a",
     },
+    ["OBSIDIAN"] = {
+        name = "Obsidian Gold",
+        tag = "OBS",
+        bg = { 0.055, 0.051, 0.043, 0.96 },
+        panelBg = { 0.078, 0.067, 0.051, 0.92 },
+        text = { 0.937, 0.925, 0.902 },
+        muted = { 0.627, 0.588, 0.525 },
+        primary = { 0.941, 0.753, 0.251 },
+        secondary = { 0.780, 0.608, 0.231 },
+        border = { 0.290, 0.231, 0.133 },
+        dim = { 0.431, 0.400, 0.349 },
+        highlight = { 1.0, 0.820, 0.0 },
+        primaryHex = "f0c040",
+        secondaryHex = "c79b3b",
+        borderHex = "4a3b22",
+        dimHex = "6e6659",
+        highlightHex = "ffd100",
+        textHex = "efece6",
+        mutedHex = "a09686",
+        accentHex = "64c8f5",
+        readyHex = "4ad165",
+        pendingHex = "f5b041",
+        blockedHex = "e55b5b",
+        barFill = "|cffc79b3b",
+        barEmpty = "|cff2f2618",
+    },
 }
 
 ForeverAlts.THEME_MAP = {
@@ -352,9 +378,11 @@ ForeverAlts.THEME_MAP = {
     syn = "SYNTHWAVE",
     dracula = "DRACULA",
     dra = "DRACULA",
+    obsidian = "OBSIDIAN",
+    obs = "OBSIDIAN",
 }
 
-local THEME_ORDER = { "DEFAULT", "BLIZZARD", "AMBER", "GREEN", "CYAN", "MONO", "COLORBLIND", "SYNTHWAVE", "DRACULA" }
+local THEME_ORDER = { "DEFAULT", "BLIZZARD", "AMBER", "GREEN", "CYAN", "MONO", "COLORBLIND", "SYNTHWAVE", "DRACULA", "OBSIDIAN" }
 local SCALES = { 0.8, 0.9, 1.0, 1.15, 1.3, 1.45 }
 
 function ForeverAlts:GetTheme()
@@ -388,6 +416,7 @@ function ForeverAlts:CycleTheme()
     end
     ForeverAltsDB.settings.theme = nextTheme
     ForeverAltsDB.settings.themeExplicit = true
+    ForeverAltsDB.settings.blizzUiPreview = (nextTheme == "OBSIDIAN")
     self:ApplyTheme()
     self:Render()
 end
@@ -563,6 +592,7 @@ local function CreateRetroButton(parent, text, width, height, onClick, fontSz)
     return btn
 end
 ForeverAlts.CreateRetroButton = CreateRetroButton
+ForeverAlts.PlayRetroSound = PlayRetroSound
 
 -- ----------------------------------------------------------------------------
 -- Circular Progress Meter / Speedometer Widget
@@ -1356,6 +1386,7 @@ local function AttachSlimScrollBar(scrollFrame, scrollChild, stepPx)
 
     return bar, thumb
 end
+ForeverAlts.AttachSlimScrollBar = AttachSlimScrollBar
 
 function ForeverAlts:SaveWindowSize(frame)
     frame = frame or mainFrame
@@ -1527,8 +1558,7 @@ function ForeverAlts:GetFontSizeForScale(scale)
 end
 
 function ForeverAlts:SetScale(scale, skipFont)
-    scale = tonumber(scale) or 1.0
-    scale = math.min(1.8, math.max(0.7, scale))
+    scale = (self.NormalizeScale and self:NormalizeScale(scale)) or math.min(1.8, math.max(0.7, tonumber(scale) or 1.0))
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.scale = scale
     end
@@ -1565,7 +1595,8 @@ function ForeverAlts:SetScale(scale, skipFont)
 end
 
 function ForeverAlts:CycleScale()
-    local cur = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
+    local rawCur = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+    local cur = (self.NormalizeScale and self:NormalizeScale(rawCur)) or tonumber(rawCur) or 1.0
     local nextScale = 1.0
     for i, s in ipairs(SCALES) do
         if math.abs(s - cur) < 0.05 then
@@ -2689,7 +2720,11 @@ function ForeverAlts:CreateModernMainFrame()
     end
 
     -- Restore saved window scale, size & position
-    local s = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
+    local rawScale = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+    local s = (self.NormalizeScale and self:NormalizeScale(rawScale)) or 1.0
+    if ForeverAltsDB and ForeverAltsDB.settings and rawScale ~= nil then
+        ForeverAltsDB.settings.scale = s
+    end
     frame:SetScale(s)
     self:RestoreWindowSize(frame)
     self:RestoreWindowPosition(frame)
@@ -3035,6 +3070,7 @@ function ForeverAlts:CreateModernMainFrame()
             else
                 badgeText:SetTextColor(warnR, warnG, warnB)
             end
+            badge.kind = def.isBeta and "beta" or ((def.isOverview or def.isMail) and "fill" or "warn")
             badge.text = badgeText
             navBtn.badge = badge
         end
@@ -3043,8 +3079,10 @@ function ForeverAlts:CreateModernMainFrame()
             ForeverAlts:SwitchTab(thisTabId)
         end)
         navBtn:SetScript("OnEnter", function(self)
-            if self.SetBackdropColor then self:SetBackdropColor(raisedR, raisedG, raisedB, 0.6) end
-            self.label:SetTextColor(1, 1, 1)
+            local rR, rG, rB = ForeverAlts:Hex("raised")
+            if self.SetBackdropColor then self:SetBackdropColor(rR, rG, rB, 0.6) end
+            local tR, tG, tB = ForeverAlts:Hex("text")
+            self.label:SetTextColor(tR, tG, tB)
             if GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 local bCount = self.badge and self.badge.text and self.badge.text:GetText()
@@ -3081,17 +3119,22 @@ function ForeverAlts:CreateModernMainFrame()
         navBtn:SetScript("OnLeave", function(self)
             if GameTooltip then GameTooltip:Hide() end
             local curTab = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
-            local onFeatPage = (settingsDialog and settingsDialog.activeSettingsPage == "features")
+            local sd = ForeverAlts.GetSettingsDialog and ForeverAlts:GetSettingsDialog()
+            local onFeatPage = (sd and sd.activeSettingsPage == "features")
             local active = (self.tabId == 12) and (curTab == 8 and onFeatPage)
                 or (self.tabId == 8) and (curTab == 8 and not onFeatPage)
                 or (self.tabId ~= 8 and self.tabId ~= 12 and curTab == self.tabId)
+            local rR, rG, rB = ForeverAlts:Hex("raised")
+            local lR, lG, lB = ForeverAlts:Hex("line")
+            local mR, mG, mB = ForeverAlts:Hex("muted")
+            local bR, bG, bB = ForeverAlts:Hex("brand")
             if self.SetBackdropColor then
-                self:SetBackdropColor(active and raisedR or 0, active and raisedG or 0, active and raisedB or 0, active and 0.85 or 0)
+                self:SetBackdropColor(active and rR or 0, active and rG or 0, active and rB or 0, active and 0.85 or 0)
             end
             if self.SetBackdropBorderColor then
-                self:SetBackdropBorderColor(active and lineR or 0, active and lineG or 0, active and lineB or 0, active and 0.8 or 0)
+                self:SetBackdropBorderColor(active and lR or 0, active and lG or 0, active and lB or 0, active and 0.8 or 0)
             end
-            self.label:SetTextColor(active and 1 or mutedR, active and 1 or mutedG, active and 1 or mutedB)
+            self.label:SetTextColor(active and bR or mR, active and bG or mG, active and bB or mB)
         end)
 
         table.insert(frame.tabButtons, navBtn)
@@ -6707,86 +6750,77 @@ function ForeverAlts:ApplyTheme()
     if not mainFrame then return end
     local t = self:GetTheme()
 
-    local bgR, bgG, bgB, bgA = self:Hex("bg")
-        local lineR, lineG, lineB, lineA = self:Hex("line")
-        local panelR, panelG, panelB, panelA = self:Hex("panel")
-        local raisedR, raisedG, raisedB, raisedA = self:Hex("raised")
-        local brandR, brandG, brandB = self:Hex("brand")
-        local textR, textG, textB = self:Hex("text")
-        local mutedR, mutedG, mutedB = self:Hex("muted")
-        local fillR, fillG, fillB = self:Hex("fill")
-
-        if mainFrame.SetBackdropColor then mainFrame:SetBackdropColor(bgR, bgG, bgB, bgA) end
-        if mainFrame.SetBackdropBorderColor then mainFrame:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-
-        if mainFrame.topBar then
-            if mainFrame.topBar.SetBackdropColor then mainFrame.topBar:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if mainFrame.topBar.SetBackdropBorderColor then mainFrame.topBar:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-        end
-        if mainFrame.logoText then mainFrame.logoText:SetTextColor(brandR, brandG, brandB) end
-        if mainFrame.searchBox then
-            if mainFrame.searchBox.SetBackdropColor then mainFrame.searchBox:SetBackdropColor(raisedR, raisedG, raisedB, raisedA) end
-            if mainFrame.searchBox.SetBackdropBorderColor then mainFrame.searchBox:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-            if mainFrame.searchBox.placeholder then mainFrame.searchBox.placeholder:SetTextColor(mutedR, mutedG, mutedB) end
-            if mainFrame.searchBox.SetTextColor then mainFrame.searchBox:SetTextColor(textR, textG, textB) end
-        end
-        if mainFrame.sidebar then
-            if mainFrame.sidebar.SetBackdropColor then mainFrame.sidebar:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if mainFrame.sidebar.SetBackdropBorderColor then mainFrame.sidebar:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-        end
-        if mainFrame.wealthWidget then
-            if mainFrame.wealthWidget.title then mainFrame.wealthWidget.title:SetTextColor(mutedR, mutedG, mutedB) end
-            if mainFrame.wealthWidget.total then mainFrame.wealthWidget.total:SetTextColor(textR, textG, textB) end
-            if mainFrame.wealthWidget.delta then mainFrame.wealthWidget.delta:SetTextColor(fillR, fillG, fillB) end
-        end
-        if mainFrame.detailPanel then
-            local dp = mainFrame.detailPanel
-            if dp.SetBackdropColor then dp:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if dp.SetBackdropBorderColor then dp:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-            local cards = { dp.restedCard, dp.infoCard, dp.profCard, dp.lockCard, dp.mailCard }
-            for _, card in ipairs(cards) do
-                if card then
-                    if card.SetBackdropColor then card:SetBackdropColor(raisedR, raisedG, raisedB, 0.8) end
-                    if card.SetBackdropBorderColor then card:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-                end
-            end
-            if dp.restedCard and dp.restedCard.barBg and dp.restedCard.barBg.SetBackdropColor then
-                dp.restedCard.barBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
-            end
-            for _, r in ipairs(rowFrames) do
-                if r.restBarBg and r.restBarBg.SetBackdropColor then
-                    r.restBarBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
-                end
-                if r.colRestBarBg and r.colRestBarBg.SetBackdropColor then
-                    r.colRestBarBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
-                end
-            end
-        end
-        if mainFrame.cmdBar then
-            if mainFrame.cmdBar.SetBackdropColor then mainFrame.cmdBar:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if mainFrame.cmdBar.SetBackdropBorderColor then mainFrame.cmdBar:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-        end
-        if mainFrame.promptBox then
-            if mainFrame.promptBox.SetBackdropColor then mainFrame.promptBox:SetBackdropColor(raisedR, raisedG, raisedB, 0.75) end
-            if mainFrame.promptBox.SetBackdropBorderColor then mainFrame.promptBox:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-            if mainFrame.promptBox.SetTextColor then mainFrame.promptBox:SetTextColor(textR, textG, textB) end
-        end
-        if mainFrame.cmdPromptIndicator then mainFrame.cmdPromptIndicator:SetTextColor(mutedR, mutedG, mutedB) end
-        if mainFrame.legendText then mainFrame.legendText:SetTextColor(mutedR, mutedG, mutedB) end
-
-    -- Modern UI: Restyle recPanel, kpiCards, and subview texts using modern design tokens
-    local panelR, panelG, panelB, panelA = self:Hex("panel")
-    local lineR, lineG, lineB, lineA = self:Hex("line")
+    local lineR, lineG, lineB = self:Hex("line")
     local brandR, brandG, brandB = self:Hex("brand")
     local textR, textG, textB = self:Hex("text")
     local mutedR, mutedG, mutedB = self:Hex("muted")
+    local fillR, fillG, fillB = self:Hex("fill")
     local warnR, warnG, warnB = self:Hex("warn")
     local readyR, readyG, readyB = self:Hex("ready")
 
-    if mainFrame.recPanel then
-        if mainFrame.recPanel.SetBackdropColor then mainFrame.recPanel:SetBackdropColor(panelR, panelG, panelB, panelA) end
-        if mainFrame.recPanel.SetBackdropBorderColor then mainFrame.recPanel:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+    if self.ApplyTemplate then
+        self:ApplyTemplate(mainFrame, "window")
+        if mainFrame.topBar then self:ApplyTemplate(mainFrame.topBar, "panel") end
+        if mainFrame.searchBox then self:ApplyTemplate(mainFrame.searchBox, "input") end
+        if mainFrame.sidebar then self:ApplyTemplate(mainFrame.sidebar, "panel") end
+        if mainFrame.cmdBar then self:ApplyTemplate(mainFrame.cmdBar, "panel") end
+        if mainFrame.promptBox then self:ApplyTemplate(mainFrame.promptBox, "input", { bgToken = "raised", bgAlpha = 0.75 }) end
+        if mainFrame.recPanel then self:ApplyTemplate(mainFrame.recPanel, "panel") end
     end
+    if mainFrame.logoText then mainFrame.logoText:SetTextColor(brandR, brandG, brandB) end
+    if mainFrame.searchBox then
+        if mainFrame.searchBox.placeholder then mainFrame.searchBox.placeholder:SetTextColor(mutedR, mutedG, mutedB) end
+        if mainFrame.searchBox.SetTextColor then mainFrame.searchBox:SetTextColor(textR, textG, textB) end
+    end
+    if mainFrame.wealthWidget then
+        if mainFrame.wealthWidget.title then mainFrame.wealthWidget.title:SetTextColor(mutedR, mutedG, mutedB) end
+        if mainFrame.wealthWidget.total then mainFrame.wealthWidget.total:SetTextColor(textR, textG, textB) end
+        if mainFrame.wealthWidget.delta then mainFrame.wealthWidget.delta:SetTextColor(fillR, fillG, fillB) end
+    end
+    if mainFrame.detailPanel then
+        local dp = mainFrame.detailPanel
+        if self.ApplyTemplate then self:ApplyTemplate(dp, "panel") end
+        local cards = { dp.restedCard, dp.infoCard, dp.profCard, dp.lockCard, dp.mailCard }
+        for _, card in ipairs(cards) do
+            if card and self.ApplyTemplate then
+                self:ApplyTemplate(card, "raised", { bgAlpha = 0.80 })
+            end
+        end
+        if dp.restedCard and dp.restedCard.barBg and dp.restedCard.barBg.SetBackdropColor then
+            dp.restedCard.barBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
+        end
+        for _, r in ipairs(rowFrames) do
+            if r.restBarBg and r.restBarBg.SetBackdropColor then
+                r.restBarBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
+            end
+            if r.colRestBarBg and r.colRestBarBg.SetBackdropColor then
+                r.colRestBarBg:SetBackdropColor(lineR, lineG, lineB, 1.0)
+            end
+        end
+    end
+    if mainFrame.sidebarNavButtons then
+        for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
+            local badge = navBtn.badge
+            if badge and badge.kind ~= "beta" then
+                local isFill = (badge.kind == "fill")
+                local bR = isFill and fillR or warnR
+                local bG = isFill and fillG or warnG
+                local bB = isFill and fillB or warnB
+                if badge.SetBackdropColor then
+                    badge:SetBackdropColor(bR, bG, bB, isFill and 0.25 or 0.22)
+                end
+                if badge.SetBackdropBorderColor then
+                    badge:SetBackdropBorderColor(bR, bG, bB, isFill and 0.6 or 0.75)
+                end
+                if badge.text and badge.text.SetTextColor then
+                    badge.text:SetTextColor(bR, bG, bB)
+                end
+            end
+        end
+    end
+    if mainFrame.cmdPromptIndicator then mainFrame.cmdPromptIndicator:SetTextColor(mutedR, mutedG, mutedB) end
+    if mainFrame.legendText then mainFrame.legendText:SetTextColor(mutedR, mutedG, mutedB) end
+
     if mainFrame.nextBanner then
         if mainFrame.nextBanner.title then mainFrame.nextBanner.title:SetTextColor(brandR, brandG, brandB) end
         if mainFrame.nextBanner.subtitle then mainFrame.nextBanner.subtitle:SetTextColor(mutedR, mutedG, mutedB) end
@@ -6802,8 +6836,7 @@ function ForeverAlts:ApplyTheme()
 
     if mainFrame.kpiCards then
         for _, card in pairs(mainFrame.kpiCards) do
-            if card.SetBackdropColor then card:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if card.SetBackdropBorderColor then card:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
+            if self.ApplyTemplate then self:ApplyTemplate(card, "panel") end
             if card.title then card.title:SetTextColor(brandR, brandG, brandB) end
             if card.val then card.val:SetTextColor(textR, textG, textB) end
             if card.sub then card.sub:SetTextColor(mutedR, mutedG, mutedB) end
@@ -7265,11 +7298,12 @@ function ForeverAlts:ExecutePromptCommand(input)
             if choice and self.THEMES and self.THEMES[choice] then
                 ForeverAltsDB.settings.theme = choice
                 ForeverAltsDB.settings.themeExplicit = true
+                ForeverAltsDB.settings.blizzUiPreview = (choice == "OBSIDIAN")
                 self:ApplyTheme()
                 self:Render()
                 self:SetPromptFeedback(string.format("Theme set to %s (%s)", choice, self.THEMES[choice] and self.THEMES[choice].tag or choice))
             else
-                self:SetPromptFeedback("Themes: default, blizzard, amber, green, cyan, mono, safe, synthwave, dracula", true)
+                self:SetPromptFeedback("Themes: default, blizzard, amber, green, cyan, mono, safe, synthwave, dracula, obsidian", true)
             end
         else
             self:CycleTheme()
@@ -7694,7 +7728,7 @@ function ForeverAlts:AutoCompletePrompt(editBox)
                 end
             end
         elseif cmd == "theme" then
-            local themes = { "default", "blizzard", "wow", "amber", "green", "cyan", "mono", "safe", "colorblind", "synthwave", "dracula" }
+            local themes = { "default", "blizzard", "wow", "amber", "green", "cyan", "mono", "safe", "colorblind", "synthwave", "dracula", "obsidian" }
             for _, th in ipairs(themes) do
                 if th:sub(1, #arg) == arg:lower() and th ~= arg:lower() then
                     editBox:SetText("theme " .. th)
@@ -7772,8 +7806,8 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             edgeSize = 2,
             insets = { left = 2, right = 2, top = 2, bottom = 2 }
         })
-        dp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-        dp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+        if dp.SetBackdropColor then dp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if dp.SetBackdropBorderColor then dp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
         local body = dp:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(body, 12)
@@ -7944,8 +7978,8 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
 
     dossierPopup.charData = char
     local t = self:GetTheme()
-    dossierPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    dossierPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+    if dossierPopup.SetBackdropColor then dossierPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if dossierPopup.SetBackdropBorderColor then dossierPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
     if dossierPopup.body then
         dossierPopup.body:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
@@ -8177,8 +8211,8 @@ function ForeverAlts:ShowCustomRolePrompt(char)
             insets = { left = 2, right = 2, top = 2, bottom = 2 }
         })
         local t = self:GetTheme()
-        cp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-        cp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+        if cp.SetBackdropColor then cp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if cp.SetBackdropBorderColor then cp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
         local title = cp:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(title, 13, "")
@@ -8208,7 +8242,7 @@ function ForeverAlts:ShowCustomRolePrompt(char)
         local function SaveRole()
             local text = (eb:GetText() or ""):match("^%s*(.-)%s*$")
             if cp.targetChar then
-                local charName = cp.targetChar.fullName or cp.targetChar.name or (cp.targetChar.fullName and cp.targetChar.fullName:match("^(%S+)"))
+                local charName = cp.targetChar.fullName or cp.targetChar.name
                 if charName then
                     ForeverAlts:SetCharacterSupplyRole(charName, text)
                     ForeverAlts:ShowDossierPopup(cp.targetChar)
@@ -8233,8 +8267,8 @@ function ForeverAlts:ShowCustomRolePrompt(char)
 
     customRolePopup.targetChar = char
     local t = self:GetTheme()
-    customRolePopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    customRolePopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+    if customRolePopup.SetBackdropColor then customRolePopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if customRolePopup.SetBackdropBorderColor then customRolePopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
     customRolePopup.title:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
     customRolePopup.subtitle:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
     customRolePopup.title:SetText(string.format("SET SUPPLY ROLE: %s", cleanName))
@@ -8352,8 +8386,8 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
                 edgeSize = 1,
                 insets = { left = 1, right = 1, top = 1, bottom = 1 }
             })
-            btn:SetBackdropColor(0, 0, 0, 0)
-            btn:SetBackdropBorderColor(0, 0, 0, 0)
+            if btn.SetBackdropColor then btn:SetBackdropColor(0, 0, 0, 0) end
+            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(0, 0, 0, 0) end
 
             local lbl = btn:CreateFontString(nil, "OVERLAY")
             self:SetWidgetFont(lbl, 11)
@@ -8365,8 +8399,8 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
 
             btn:SetScript("OnEnter", function(self)
                 local t = ForeverAlts:GetTheme()
-                self:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.35)
-                self:SetBackdropBorderColor(t.highlight[1], t.highlight[2], t.highlight[3], 0.8)
+                if self.SetBackdropColor then self:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.35) end
+                if self.SetBackdropBorderColor then self:SetBackdropBorderColor(t.highlight[1], t.highlight[2], t.highlight[3], 0.8) end
                 if self.actKey == "delete" then
                     self.label:SetTextColor(1, 0.4, 0.4)
                 else
@@ -8374,8 +8408,8 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
                 end
             end)
             btn:SetScript("OnLeave", function(self)
-                self:SetBackdropColor(0, 0, 0, 0)
-                self:SetBackdropBorderColor(0, 0, 0, 0)
+                if self.SetBackdropColor then self:SetBackdropColor(0, 0, 0, 0) end
+                if self.SetBackdropBorderColor then self:SetBackdropBorderColor(0, 0, 0, 0) end
                 local t = ForeverAlts:GetTheme()
                 if self.actKey == "delete" then
                     self.label:SetTextColor(0.9, 0.5, 0.5)
@@ -8398,8 +8432,8 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
     end
 
     local t = self:GetTheme()
-    contextMenu:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    contextMenu:SetBackdropBorderColor(t.highlight[1], t.highlight[2], t.highlight[3], 1)
+    if contextMenu.SetBackdropColor then contextMenu:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if contextMenu.SetBackdropBorderColor then contextMenu:SetBackdropBorderColor(t.highlight[1], t.highlight[2], t.highlight[3], 1) end
     contextMenu.targetChar = charData
 
     local charName = charData.fullName or charData.name or "Character"
@@ -8408,8 +8442,8 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
 
     local r = self:GetWellRestedRank(charData)
     for _, btn in ipairs(contextMenu.buttons) do
-        btn:SetBackdropColor(0, 0, 0, 0)
-        btn:SetBackdropBorderColor(0, 0, 0, 0)
+        if btn.SetBackdropColor then btn:SetBackdropColor(0, 0, 0, 0) end
+        if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(0, 0, 0, 0) end
         if btn.actKey == "perk" then
             if self:IsRetail() then
                 btn.label:SetText("5. Well Rested: N/A (Retail)")
@@ -8798,8 +8832,8 @@ function ForeverAlts:ShowConfirmDelete(char)
             insets = { left = 2, right = 2, top = 2, bottom = 2 }
         })
         local t = self:GetTheme()
-        cp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-        cp:SetBackdropBorderColor(1, 0.2, 0.2, 1)
+        if cp.SetBackdropColor then cp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if cp.SetBackdropBorderColor then cp:SetBackdropBorderColor(1, 0.2, 0.2, 1) end
 
         local body = cp:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(body, 14)
@@ -8832,8 +8866,8 @@ function ForeverAlts:ShowConfirmDelete(char)
     confirmPopup.charKey = cleanKey
     confirmPopup.onConfirm = nil
     local t = self:GetTheme()
-    confirmPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    confirmPopup:SetBackdropBorderColor(1, 0.2, 0.2, 1)
+    if confirmPopup.SetBackdropColor then confirmPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if confirmPopup.SetBackdropBorderColor then confirmPopup:SetBackdropBorderColor(1, 0.2, 0.2, 1) end
 
     local msg = {
         string.format("|cff%sPURGE CHARACTER RECORD|r", t.blockedHex or "ff6b6b"),
@@ -8860,8 +8894,8 @@ function ForeverAlts:ShowConfirmPrunePopup(days, count, names)
     end
 
     local t = self:GetTheme()
-    confirmPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    confirmPopup:SetBackdropBorderColor(1, 0.2, 0.2, 1)
+    if confirmPopup.SetBackdropColor then confirmPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if confirmPopup.SetBackdropBorderColor then confirmPopup:SetBackdropBorderColor(1, 0.2, 0.2, 1) end
 
     confirmPopup.charKey = nil
     confirmPopup.onConfirm = function()
@@ -8902,8 +8936,8 @@ function ForeverAlts:ShowHelpPopup()
             insets = { left = 2, right = 2, top = 2, bottom = 2 }
         })
         local t = self:GetTheme()
-        hp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-        hp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+        if hp.SetBackdropColor then hp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if hp.SetBackdropBorderColor then hp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
         local body = hp:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(body, 11)
@@ -8922,8 +8956,8 @@ function ForeverAlts:ShowHelpPopup()
     end
 
     local t = self:GetTheme()
-    helpPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    helpPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+    if helpPopup.SetBackdropColor then helpPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if helpPopup.SetBackdropBorderColor then helpPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
     local sep = string.rep("-", 68)
     local helpText = {
@@ -9204,8 +9238,8 @@ function ForeverAlts:ShowExportPopup()
             insets = { left = 2, right = 2, top = 2, bottom = 2 }
         })
         local t = self:GetTheme()
-        ep:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-        ep:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+        if ep.SetBackdropColor then ep:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if ep.SetBackdropBorderColor then ep:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
 
         local title = ep:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(title, 14, "OUTLINE")
@@ -9244,8 +9278,8 @@ function ForeverAlts:ShowExportPopup()
     end
 
     local t = self:GetTheme()
-    exportPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    exportPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
+    if exportPopup.SetBackdropColor then exportPopup:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+    if exportPopup.SetBackdropBorderColor then exportPopup:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
     if exportPopup.title then
         exportPopup.title:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
     end
@@ -9263,1058 +9297,46 @@ function ForeverAlts:ShowExportPopup()
 end
 
 -- ----------------------------------------------------------------------------
--- Interactive Settings & Preferences Modal Dialog
--- ----------------------------------------------------------------------------
+-- [Modularized] Chat source dropdown moved to ui/tabs_settings.lua
 
-local function CreateChatDropdown(sd)
-    local dd = CreateFrame("Frame", "ForeverAltsChatDropdown", sd, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    dd:Hide()
-    dd:SetFrameStrata("TOOLTIP")
-    dd:EnableMouse(true)
-    tinsert(UISpecialFrames, "ForeverAltsChatDropdown")
-    dd:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 }
-    })
-    dd.buttons = {}
-    sd.chatDropdown = dd
-    return dd
+function ForeverAlts:GetMainFrame()
+    return mainFrame or self.mainFrame or _G["ForeverAltsMainFrame"]
 end
 
-function ForeverAlts:ToggleChatSourceDropdown()
-    local sd = settingsDialog
-    if not sd then return end
-    local dd = sd.chatDropdown or CreateChatDropdown(sd)
-    if dd:IsShown() then
-        dd:Hide()
-        return
-    end
-
-    local t = self:GetTheme()
-    if dd.SetBackdropColor then
-        dd:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98)
-    end
-    if dd.SetBackdropBorderColor then
-        dd:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1)
-    end
-
-    local profiles = self:GetChatProfilesList()
-    dd:ClearAllPoints()
-    dd:SetPoint("TOPLEFT", sd.btnChatSource, "BOTTOMLEFT", 0, -2)
-    dd:SetWidth(260)
-
-    for _, b in ipairs(dd.buttons) do b:Hide() end
-
-    if #profiles == 0 then
-        local btn = dd.buttons[1]
-        if not btn then
-            btn = CreateRetroButton(dd, "No saved chat snapshots", 252, 22, nil, 10)
-            table.insert(dd.buttons, btn)
-        end
-        btn:ClearAllPoints()
-        btn:SetPoint("TOPLEFT", dd, "TOPLEFT", 4, -4)
-        btn.label:SetText("(No chat snapshots saved yet)")
-        btn.label:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-        btn:SetScript("OnClick", function() dd:Hide() end)
-        btn:Show()
-        dd:SetHeight(30)
-    else
-        local itemH = 22
-        local spacing = 2
-        local totalH = 8 + (#profiles * (itemH + spacing))
-        dd:SetHeight(totalH)
-
-        for i, p in ipairs(profiles) do
-            local btn = dd.buttons[i]
-            if not btn then
-                btn = CreateRetroButton(dd, "", 252, itemH, nil, 10)
-                table.insert(dd.buttons, btn)
-            end
-            btn:ClearAllPoints()
-            btn:SetPoint("TOPLEFT", dd, "TOPLEFT", 4, -4 - ((i - 1) * (itemH + spacing)))
-
-            local isSelected = (sd.selectedChatSource == p.key)
-            local tag = p.isCurrent and " (Current)" or ""
-            local labelTxt = string.format("%s%s (%d tabs)%s", isSelected and "* " or "  ", p.name, p.numWindows, tag)
-            btn.label:SetText(labelTxt)
-            btn.label:SetJustifyH("LEFT")
-            btn.label:ClearAllPoints()
-            btn.label:SetPoint("LEFT", btn, "LEFT", 8, 0)
-
-            local classColor = (ForeverAlts.FALLBACK_CLASS_COLORS and ForeverAlts.FALLBACK_CLASS_COLORS[p.class]) or t.primary
-            if isSelected then
-                btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-                if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
-            else
-                btn.label:SetTextColor(classColor.r or t.primary[1], classColor.g or t.primary[2], classColor.b or t.primary[3])
-                if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.3) end
-            end
-
-            btn:SetScript("OnClick", function()
-                sd.selectedChatSource = p.key
-                sd.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", p.name, p.numWindows))
-                if sd.chatStatus then
-                    sd.chatStatus:SetText(string.format("Selected source: |cffffd700%s|r (%d windows). Click [ Copy Chat Layout ] to apply.", p.name, p.numWindows))
-                end
-                dd:Hide()
-                if ForeverAlts.UpdateSettingsDialog then ForeverAlts:UpdateSettingsDialog() end
-                if PlayRetroSound then PlayRetroSound() end
-            end)
-            btn:Show()
-        end
-    end
-
-    dd:Show()
+function ForeverAlts:SetMainFrame(frame)
+    mainFrame = frame
+    self.mainFrame = frame
+    return frame
 end
 
 function ForeverAlts:GetSettingsDialog()
     return settingsDialog
 end
 
-function ForeverAlts:CreateSettingsPanel()
-    if settingsDialog then return settingsDialog end
-
-    local parent = mainFrame or UIParent
-    local sd = CreateFrame("Frame", "ForeverAltsSettingsDialog", parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    sd:Hide()
-    sd:SetSize(680, 620)
-    sd:EnableMouse(true)
-    sd:SetScript("OnHide", function(self)
-        if self.chatDropdown then
-            self.chatDropdown:Hide()
-        end
-    end)
-
-    sd:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 }
-    })
-
-    -- Title & Subtitle
-    local function AttachSettingsTooltip(widget, ttTitle, ttBody, ttNote)
-        if not widget or not widget.HookScript then return end
-        widget:HookScript("OnEnter", function(sSelf)
-            if not GameTooltip then return end
-            GameTooltip:SetOwner(sSelf, "ANCHOR_TOP")
-            GameTooltip:ClearLines()
-            local tText = (type(ttTitle) == "function") and ttTitle(sSelf) or ttTitle
-            local bText = (type(ttBody) == "function") and ttBody(sSelf) or ttBody
-            local nText = (type(ttNote) == "function") and ttNote(sSelf) or ttNote
-            if tText and tText ~= "" then
-                GameTooltip:AddLine(tText, 1, 0.82, 0)
-            end
-            if bText and bText ~= "" then
-                GameTooltip:AddLine(bText, 0.9, 0.9, 0.9, true)
-            end
-            if nText and nText ~= "" then
-                GameTooltip:AddLine(nText, 0.65, 0.72, 0.82, true)
-            end
-            GameTooltip:Show()
-        end)
-        widget:HookScript("OnLeave", function()
-            if GameTooltip then GameTooltip:Hide() end
-        end)
-    end
-
-    local title = sd:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(title, 15, "OUTLINE")
-    title:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -16)
-    title:SetText("FOREVERALTS :: SETTINGS & PREFERENCES")
-    sd.title = title
-
-    local sub = sd:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(sub, 12, "")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    sub:SetText("Configure visual themes, typography size, UI scale, and addon automations.")
-    sd.sub = sub
-
-    local topClose = CreateRetroButton(sd, "[X]", 32, 20, function()
-        ForeverAlts:SwitchTab(1)
-    end)
-    topClose:SetPoint("TOPRIGHT", sd, "TOPRIGHT", -16, -16)
-    topClose:Hide()
-    sd.topClose = topClose
-
-        -- Section 1: Themes
-        local secTheme = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secTheme, 13, "OUTLINE")
-        secTheme:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -68)
-        secTheme:SetText("[ COLOR THEMES ]")
-        sd.secTheme = secTheme
-
-        local themes = {
-            { key = "DEFAULT", name = "Default" },
-            { key = "BLIZZARD", name = "Blizzard Gold" },
-            { key = "AMBER", name = "VT220 Amber" },
-            { key = "GREEN", name = "Phosphor CRT" },
-            { key = "CYAN", name = "Cyberdeck Cyan" },
-            { key = "MONO", name = "Monochrome" },
-            { key = "COLORBLIND", name = "Phosphor Safe" },
-            { key = "SYNTHWAVE", name = "Synthwave CRT" },
-            { key = "DRACULA", name = "Dracula Terminal" },
-        }
-        sd.themeButtons = {}
-        for i, info in ipairs(themes) do
-            local col = (i - 1) % 3
-            local row = math.floor((i - 1) / 3)
-            local btn = CreateRetroButton(sd, info.name, 206, 22, function()
-                ForeverAltsDB.settings = ForeverAltsDB.settings or {}
-                ForeverAltsDB.settings.theme = info.key
-                ForeverAltsDB.settings.themeExplicit = true
-                ForeverAlts:ApplyTheme()
-                ForeverAlts:Render()
-                ForeverAlts:UpdateSettingsDialog()
-            end, 11)
-            btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + (col * 217), -90 - (row * 26))
-            btn.themeKey = info.key
-            btn.themeName = info.name
-            AttachSettingsTooltip(btn, "Theme: " .. info.name, "Switch the dashboard color palette immediately.")
-            table.insert(sd.themeButtons, btn)
-        end
-
-        -- Section 2: Interface Font Size
-        local secFont = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secFont, 13, "OUTLINE")
-        secFont:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -174)
-        secFont:SetText("[ INTERFACE FONT SIZE ]")
-        sd.secFont = secFont
-
-        local fontSizes = { 12, 14, 16, 18, 20, 22, 24 }
-        sd.fontButtons = {}
-        for i, sz in ipairs(fontSizes) do
-            local label = (sz == 18) and string.format("%dpx*", sz) or string.format("%dpx", sz)
-            local btn = CreateRetroButton(sd, label, 85, 22, function()
-                ForeverAlts:SetFontSize(sz)
-                ForeverAlts:UpdateSettingsDialog()
-            end, 11)
-            btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + ((i - 1) * 92), -196)
-            btn.fontSize = sz
-            AttachSettingsTooltip(btn, string.format("Font Size: %dpx", sz), "Adjust text size across tables and panels.", (sz == 18) and "Default size." or nil)
-            table.insert(sd.fontButtons, btn)
-        end
-
-        -- Section 3: Display Scale
-        local secScale = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secScale, 13, "OUTLINE")
-        secScale:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -228)
-        secScale:SetText("[ DISPLAY & PANEL SCALE ]")
-        sd.secScale = secScale
-
-        local scaleList = { 0.8, 0.9, 1.0, 1.15, 1.3, 1.45 }
-        sd.scaleButtons = {}
-        for i, sc in ipairs(scaleList) do
-            local pct = math.floor(sc * 100 + 0.5)
-            local label = (math.abs(sc - 1.0) < 0.05) and string.format("%d%%*", pct) or string.format("%d%%", pct)
-            local btn = CreateRetroButton(sd, label, 100, 22, function()
-                ForeverAlts:SetScale(sc)
-                ForeverAlts:Render()
-                ForeverAlts:UpdateSettingsDialog()
-            end, 11)
-            btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + ((i - 1) * 108), -250)
-            btn.scaleVal = sc
-            AttachSettingsTooltip(btn, string.format("UI Scale: %d%%", pct), "Scale the entire ForeverAlts window larger or smaller.", (math.abs(sc - 1.0) < 0.05) and "Default scale." or nil)
-            table.insert(sd.scaleButtons, btn)
-        end
-
-        -- Section 4: Interface & Automation Toggles
-        local secToggles = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secToggles, 13, "OUTLINE")
-        secToggles:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -282)
-        secToggles:SetText("[ INTERFACE & AUTOMATION ]")
-        sd.secToggles = secToggles
-
-        -- Col 1 toggles (x = 20, width = 310)
-        local btnAudio = CreateRetroButton(sd, "Audio SFX: ENABLED", 310, 26, function()
-            ForeverAltsDB.settings = ForeverAltsDB.settings or {}
-            ForeverAltsDB.settings.soundDisabled = not ForeverAltsDB.settings.soundDisabled
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnAudio:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -306)
-        AttachSettingsTooltip(btnAudio, "Audio SFX", "Play or mute interface click and confirmation sounds.")
-        sd.btnAudio = btnAudio
-
-        local btnSort = CreateRetroButton(sd, "Bag Sort Button: ENABLED", 310, 26, function()
-            local cur = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showBagSortButton == false)
-            ForeverAlts:ToggleBagSortButton(not cur, true)
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnSort:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -336)
-        AttachSettingsTooltip(btnSort, "Bag [S] Sort Button", "Show or hide the compact [S] sort button on Blizzard bags.", "Auto-hides if Bagnon/Baganator/BetterBags is installed.")
-        sd.btnSort = btnSort
-
-        local btnTip = CreateRetroButton(sd, "Alt Count Tooltips: ENABLED", 310, 26, function()
-            local cur = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showAltCountTooltips == false)
-            ForeverAlts:ToggleAltCountTooltips(not cur, true)
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnTip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -366)
-        AttachSettingsTooltip(btnTip, "Alt Count Tooltips", "Show how many copies of an item each alt owns on hover.", "Auto-suppresses duplicate counts with third-party bag addons.")
-        sd.btnTip = btnTip
-
-        -- Col 2 toggles (x = 345, width = 310)
-        local btnMail = CreateRetroButton(sd, "Mail Auto-Fill: ENABLED", 310, 26, function()
-            local cur = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showMailAutoFillButton == false)
-            ForeverAlts:ToggleMailAutoFillButton(not cur)
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnMail:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -306)
-        AttachSettingsTooltip(btnMail, "Mail Auto-Fill Button", "Show or hide [ AUTO-FILL ] and [ TOP UP ] on Send Mail.")
-        sd.btnMail = btnMail
-
-        local btnCons = CreateRetroButton(sd, "Consumables & Buffs: ENABLED", 310, 26, function()
-            if ForeverAlts.TogglePotionAutoSend then
-                ForeverAlts:TogglePotionAutoSend()
-            else
-                local pdb = ForeverAlts.EnsurePotionsDB and ForeverAlts:EnsurePotionsDB()
-                if pdb then pdb.enabled = (pdb.enabled == false) end
-            end
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnCons:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -336)
-        btnCons:HookScript("OnEnter", function(sSelf)
-            if GameTooltip then
-                GameTooltip:SetOwner(sSelf, "ANCHOR_TOP")
-                GameTooltip:ClearLines()
-                GameTooltip:AddLine("Consumables & Buffs Router (Tab 11)", 1, 0.82, 0)
-                GameTooltip:AddLine("Controls reserve-protected routing for Potions, Elixirs,", 0.88, 0.88, 0.88)
-                GameTooltip:AddLine("Flasks, Stat Scrolls, Buff Food, and Weapon Imbues.", 0.88, 0.88, 0.88)
-                GameTooltip:AddLine("Plain food/water/bandages stay protected in bags (/falts mailconsumables).", 0.65, 0.72, 0.82)
-                GameTooltip:Show()
-            end
-        end)
-        btnCons:HookScript("OnLeave", function()
-            if GameTooltip then GameTooltip:Hide() end
-        end)
-        sd.btnCons = btnCons
-
-        local btnAutoSend = CreateRetroButton(sd, "Auto-Fill On Mail Open: ENABLED", 310, 26, function()
-            ForeverAltsDB.settings = ForeverAltsDB.settings or {}
-            ForeverAltsDB.settings.autoFillMailOnSend = (ForeverAltsDB.settings.autoFillMailOnSend == false)
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnAutoSend:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -366)
-        AttachSettingsTooltip(btnAutoSend, "Auto-Fill Next on Send", "After clicking Send Mail, automatically stage the next alt's package.")
-        sd.btnAutoSend = btnAutoSend
-
-        local btnGroupFaction = CreateRetroButton(sd, "Group By Faction: DISABLED", 310, 26, function()
-            ForeverAlts:ToggleGroupByFaction()
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnGroupFaction:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -396)
-        AttachSettingsTooltip(btnGroupFaction, "Group By Faction", "Keep Alliance and Horde characters grouped separately when sorting.")
-        sd.btnGroupFaction = btnGroupFaction
-
-        local btnSkipMaxed = CreateRetroButton(sd, "Overflow Maxed (300) to Bank: ENABLED", 310, 26, function()
-            ForeverAlts:ToggleSkipMaxedCrafters()
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnSkipMaxed:SetPoint("TOPLEFT", sd, "TOPLEFT", 345, -396)
-        AttachSettingsTooltip(btnSkipMaxed, "Overflow Maxed Crafters (Skill 300)", "300 is the max Artisan profession skill level in WoW Classic/Forever. When ON, extra materials for a crafter already at 300/300 overflow to your Bank Alt instead.", "Explicit mail stream checkboxes still override this rule.")
-        sd.btnSkipMaxed = btnSkipMaxed
-
-        -- Section 5: Chat Layout Cloner
-        local secChat = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secChat, 13, "OUTLINE")
-        secChat:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -436)
-        secChat:SetText("[ CHAT LAYOUT CLONER ]")
-        sd.secChat = secChat
-
-        local chatDesc = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(chatDesc, 11, "")
-        chatDesc:SetPoint("TOPLEFT", secChat, "BOTTOMLEFT", 0, -4)
-        chatDesc:SetText("Clone chat windows, tabs, font sizes, message groups, channels, and positions from an alt to this character.")
-        sd.chatDesc = chatDesc
-
-        local btnChatSource = CreateRetroButton(sd, "Source: [Select Alt] [v]", 260, 26, function()
-            ForeverAlts:ToggleChatSourceDropdown()
-        end, 11)
-        btnChatSource:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -476)
-        AttachSettingsTooltip(btnChatSource, "Chat Source Alt", "Pick a character whose saved chat layout you want to copy or sync.")
-        sd.btnChatSource = btnChatSource
-
-        local btnChatCopy = CreateRetroButton(sd, "[ Copy Chat Layout ]", 160, 26, function()
-            if not sd.selectedChatSource then
-                if sd.chatStatus then
-                    sd.chatStatus:SetText("|cffff4444Please select a source alt from the dropdown first.|r")
-                end
-                return
-            end
-            local ok, msg = ForeverAlts:CopyChatSettings(sd.selectedChatSource)
-            if sd.chatStatus then
-                sd.chatStatus:SetText(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-            end
-            ForeverAlts:Print(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-        end, 11)
-        btnChatCopy:SetPoint("LEFT", btnChatSource, "RIGHT", 10, 0)
-        AttachSettingsTooltip(btnChatCopy, "Copy Chat Layout", "Apply the selected alt's chat windows, tabs, fonts, and channels to this character.")
-        sd.btnChatCopy = btnChatCopy
-
-        local btnChatSave = CreateRetroButton(sd, "[ Save Current ]", 140, 26, function()
-            local ok, count = ForeverAlts:CaptureChatSettings()
-            if ok then
-                local msg = string.format("Snapshot saved (%d chat windows captured).", count)
-                if sd.chatStatus then
-                    sd.chatStatus:SetText("|cff00ff66" .. msg .. "|r")
-                end
-                ForeverAlts:Print("|cff00ff66" .. msg .. "|r")
-                ForeverAlts:UpdateSettingsDialog()
-            else
-                local msg = tostring(count or "Failed to capture chat.")
-                if sd.chatStatus then
-                    sd.chatStatus:SetText("|cffff4444" .. msg .. "|r")
-                end
-                ForeverAlts:Print("|cffff4444" .. msg .. "|r")
-            end
-        end, 11)
-        btnChatSave:SetPoint("LEFT", btnChatCopy, "RIGHT", 10, 0)
-        AttachSettingsTooltip(btnChatSave, "Save Current Chat", "Snapshot this character's current chat window layout and channels.")
-        sd.btnChatSave = btnChatSave
-
-        local btnChatAutoSync = CreateRetroButton(sd, "Auto-Sync All Alts on Login: OFF", 370, 26, function()
-            local enabled, masterKey = ForeverAlts:GetChatAutoSyncConfig()
-            local selected = sd.selectedChatSource
-            local ok, msg
-            if enabled and (not selected or masterKey == selected) then
-                ok, msg = ForeverAlts:SetChatAutoSync(false)
-            else
-                if not selected or selected == "" then
-                    if sd.chatStatus then
-                        sd.chatStatus:SetText("|cffff4444Please select a source alt from the dropdown first.|r")
-                    end
-                    return
-                end
-                ok, msg = ForeverAlts:SetChatAutoSync(true, selected)
-            end
-            if sd.chatStatus then
-                sd.chatStatus:SetText(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-            end
-            ForeverAlts:Print(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnChatAutoSync:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -508)
-        AttachSettingsTooltip(btnChatAutoSync, "Auto-Sync Chat on Login", "Automatically apply the selected master chat layout to every alt when they log in.")
-        sd.btnChatAutoSync = btnChatAutoSync
-
-        local btnChatSyncReset = CreateRetroButton(sd, "[ Re-Sync All Alts ]", 200, 26, function()
-            local ok, msg = ForeverAlts:ForceResyncAllAltsChat(sd.selectedChatSource)
-            if sd.chatStatus then
-                sd.chatStatus:SetText(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-            end
-            ForeverAlts:Print(ok and ("|cff00ff66" .. msg .. "|r") or ("|cffff4444" .. msg .. "|r"))
-            ForeverAlts:UpdateSettingsDialog()
-        end, 11)
-        btnChatSyncReset:SetPoint("LEFT", btnChatAutoSync, "RIGHT", 10, 0)
-        AttachSettingsTooltip(btnChatSyncReset, "Re-Sync All Alts", "Reset sync stamps so every alt re-applies the master chat layout on next login.")
-        sd.btnChatSyncReset = btnChatSyncReset
-
-        local chatStatus = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(chatStatus, 11, "")
-        chatStatus:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -540)
-        chatStatus:SetText("Select a source alt above and click [ Copy Chat Layout ] or enable Auto-Sync.")
-        sd.chatStatus = chatStatus
-
-        -- Tip Note
-        local tip = sd:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(tip, 11, "")
-        tip:SetPoint("TOPLEFT", sd, "TOPLEFT", 20, -558)
-        tip:SetText("Tip: Commands /falts copychat <alt>, /falts syncchat <alt / now / off>, /falts theme <name> also work.")
-        sd.tip = tip
-
-        -- Bottom utility buttons
-        local btnCenter = CreateRetroButton(sd, "[ Center Window ]", 150, 26, function()
-            if mainFrame then
-                mainFrame:ClearAllPoints()
-                mainFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-                if ForeverAltsDB and ForeverAltsDB.settings then
-                    ForeverAltsDB.settings.windowPos = nil
-                end
-                ForeverAlts:Print("Main window centered on screen.")
-            end
-        end, 11)
-        btnCenter:SetPoint("BOTTOMLEFT", sd, "BOTTOMLEFT", 20, 14)
-        AttachSettingsTooltip(btnCenter, "Center Window", "Move the ForeverAlts dashboard back to the center of your screen.")
-        sd.btnCenter = btnCenter
-
-        local btnReset = CreateRetroButton(sd, "[ Reset Defaults ]", 140, 26, function()
-            ForeverAltsDB.settings = ForeverAltsDB.settings or {}
-            ForeverAltsDB.settings.theme = "DEFAULT"
-            ForeverAltsDB.settings.themeExplicit = true
-            ForeverAlts:SetScale(1.0)
-            ForeverAlts:SetFontSize(18)
-            ForeverAlts:ResetWindowGeometry(mainFrame)
-            ForeverAlts:ApplyTheme()
-            ForeverAlts:Render()
-            ForeverAlts:UpdateSettingsDialog()
-            ForeverAlts:Print("Visual settings, window size, and position reset to defaults.")
-        end, 11)
-        btnReset:SetPoint("LEFT", btnCenter, "RIGHT", 12, 0)
-        AttachSettingsTooltip(btnReset, "Reset Defaults", "Restore default theme, scale (100%), font size (18px), window size, and position.")
-        sd.btnReset = btnReset
-
-        local btnClose = CreateRetroButton(sd, "[ Close ]", 90, 26, function()
-            ForeverAlts:SwitchTab(1)
-        end, 11)
-        btnClose:SetPoint("LEFT", btnReset, "RIGHT", 12, 0)
-        AttachSettingsTooltip(btnClose, "Close Settings", "Return to Overview (Tab 1).")
-        sd.btnClose = btnClose
-
-        settingsDialog = sd
-
-        -- Scrollable Features Page (ON/OFF pill sliders grouped by category)
-        local fPage = CreateFrame("Frame", "ForeverAltsFeaturesPage", sd, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        fPage:SetPoint("TOPLEFT", sd, "TOPLEFT", 16, -60)
-        fPage:SetPoint("BOTTOMRIGHT", sd, "BOTTOMRIGHT", -16, 16)
-        fPage:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        fPage:Hide()
-        sd.featuresPage = fPage
-
-        local fNote = fPage:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(fNote, 11, "")
-        fNote:SetPoint("TOPLEFT", fPage, "TOPLEFT", 12, -10)
-        fNote:SetPoint("TOPRIGHT", fPage, "TOPRIGHT", -12, -10)
-        fNote:SetJustifyH("LEFT")
-        fNote:SetText("Toggle tabs, tooltips, and automations safely. Passive scanning & tracked-buff protection stay always ON.")
-        fPage.note = fNote
-
-        local fScrollWrap = CreateFrame("Frame", nil, fPage)
-        fScrollWrap:SetPoint("TOPLEFT", fPage, "TOPLEFT", 8, -32)
-        fScrollWrap:SetPoint("BOTTOMRIGHT", fPage, "BOTTOMRIGHT", -8, 8)
-        fPage.scrollWrap = fScrollWrap
-
-        local fScroll = CreateFrame("ScrollFrame", "ForeverAltsFeaturesScroll", fScrollWrap)
-        fScroll:SetPoint("TOPLEFT", fScrollWrap, "TOPLEFT", 0, 0)
-        fScroll:SetPoint("BOTTOMRIGHT", fScrollWrap, "BOTTOMRIGHT", -12, 0)
-        fScroll:EnableMouseWheel(true)
-        local fContent = CreateFrame("Frame", nil, fScroll)
-        fContent:SetSize(616, 100)
-        fScroll:SetScrollChild(fContent)
-        fScroll:SetScript("OnMouseWheel", function(sSelf, delta)
-            local cur = sSelf:GetVerticalScroll() or 0
-            local maxS = math.max(0, (fContent:GetHeight() or 0) - (sSelf:GetHeight() or 0))
-            local nxt = math.max(0, math.min(maxS, cur - (delta * 36)))
-            sSelf:SetVerticalScroll(nxt)
-        end)
-        fPage.scroll = fScroll
-        fPage.content = fContent
-
-        fPage.rows = {}
-        fPage.catHeaders = {}
-        local curY = -4
-        local lastCat = nil
-        local registry = self.FEATURE_REGISTRY or {}
-        for _, fdef in ipairs(registry) do
-            if fdef.category ~= lastCat then
-                lastCat = fdef.category
-                local cHdr = fContent:CreateFontString(nil, "OVERLAY")
-                self:SetWidgetFont(cHdr, 12, "OUTLINE")
-                cHdr:SetPoint("TOPLEFT", fContent, "TOPLEFT", 6, curY - 6)
-                cHdr:SetText("[ " .. string.upper(fdef.category) .. " ]")
-                table.insert(fPage.catHeaders, cHdr)
-                curY = curY - 26
-            end
-
-            local row = CreateFrame("Button", nil, fContent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-            row:SetSize(600, 40)
-            row:SetPoint("TOPLEFT", fContent, "TOPLEFT", 4, curY)
-            row:SetBackdrop({
-                bgFile = "Interface\\Buttons\\WHITE8X8",
-                edgeFile = "Interface\\Buttons\\WHITE8X8",
-                edgeSize = 1,
-                insets = { left = 1, right = 1, top = 1, bottom = 1 },
-            })
-            row.featureKey = fdef.key
-            row.featureDef = fdef
-
-            local lbl = row:CreateFontString(nil, "OVERLAY")
-            self:SetWidgetFont(lbl, 12, "OUTLINE")
-            lbl:SetPoint("TOPLEFT", row, "TOPLEFT", (fdef.dependsOn and 26 or 10), -5)
-            lbl:SetText(fdef.label)
-            row.lbl = lbl
-
-            local desc = row:CreateFontString(nil, "OVERLAY")
-            self:SetWidgetFont(desc, 10, "")
-            desc:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (fdef.dependsOn and 26 or 10), 5)
-            desc:SetPoint("RIGHT", row, "RIGHT", -76, 0)
-            desc:SetJustifyH("LEFT")
-            desc:SetWordWrap(false)
-            desc:SetText(fdef.desc)
-            row.desc = desc
-
-            -- Pill toggle slider track + knob
-            local track = CreateFrame("Frame", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
-            track:SetSize(48, 20)
-            track:SetPoint("RIGHT", row, "RIGHT", -12, 0)
-            track:SetBackdrop({
-                bgFile = "Interface\\Buttons\\WHITE8X8",
-                edgeFile = "Interface\\Buttons\\WHITE8X8",
-                edgeSize = 1,
-                insets = { left = 1, right = 1, top = 1, bottom = 1 },
-            })
-            row.track = track
-
-            local knob = CreateFrame("Frame", nil, track, BackdropTemplateMixin and "BackdropTemplate" or nil)
-            knob:SetSize(18, 16)
-            knob:SetPoint("LEFT", track, "LEFT", 2, 0)
-            knob:SetBackdrop({
-                bgFile = "Interface\\Buttons\\WHITE8X8",
-                edgeFile = "Interface\\Buttons\\WHITE8X8",
-                edgeSize = 1,
-            })
-            row.knob = knob
-
-            local stateTxt = track:CreateFontString(nil, "OVERLAY")
-            self:SetWidgetFont(stateTxt, 9, "OUTLINE")
-            stateTxt:SetPoint("CENTER", track, "CENTER", 0, 0)
-            stateTxt:SetText("ON")
-            row.stateTxt = stateTxt
-
-            local fk = fdef.key
-            AttachSettingsTooltip(
-                row,
-                function()
-                    local def = ForeverAlts:GetFeatureDef(fk)
-                    return def and def.label or fk
-                end,
-                function()
-                    local def = ForeverAlts:GetFeatureDef(fk)
-                    return def and def.desc or ""
-                end,
-                function()
-                    local def = ForeverAlts:GetFeatureDef(fk)
-                    if def and def.dependsOn and not ForeverAlts:IsFeatureEnabled(def.dependsOn) then
-                        return "Disabled while '" .. tostring(def.dependsOn) .. "' is OFF (saved preference is kept)."
-                    end
-                    return "Click to toggle ON or OFF."
-                end
-            )
-            row:SetScript("OnClick", function()
-                local def = ForeverAlts:GetFeatureDef(fk)
-                if def and def.dependsOn and not ForeverAlts:IsFeatureEnabled(def.dependsOn) then
-                    return
-                end
-                local cur = ForeverAlts:IsFeatureRawEnabled(fk)
-                ForeverAlts:SetFeatureEnabled(fk, not cur)
-                PlayRetroSound()
-            end)
-
-            table.insert(fPage.rows, row)
-            curY = curY - 44
-        end
-        fContent:SetHeight(math.max(120, math.abs(curY) + 12))
-        sd.activeSettingsPage = "general"
-
-        return settingsDialog
+function ForeverAlts:SetSettingsDialog(sd)
+    settingsDialog = sd
+    return sd
 end
 
-function ForeverAlts:ApplyFeatureVisibility()
-    if not mainFrame or not mainFrame.sidebarNavButtons then return end
-    local tabFeatureMap = {
-        [4] = "tabProfessions",
-        [6] = "tabWorldLocks",
-        [7] = "mailRouter",
-        [10] = "tabBagsBank",
-        [11] = "tabConsumables",
-    }
-    local prevBtn = nil
-    for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
-        local fKey = tabFeatureMap[navBtn.tabId]
-        local visible = true
-        if fKey and self.IsFeatureEnabled then
-            visible = self:IsFeatureEnabled(fKey)
-        end
-        if visible then
-            navBtn:ClearAllPoints()
-            if not prevBtn then
-                navBtn:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPLEFT", 10, -14)
-            else
-                navBtn:SetPoint("TOPLEFT", prevBtn, "BOTTOMLEFT", 0, -6)
-            end
-            navBtn:Show()
-            prevBtn = navBtn
-        else
-            navBtn:Hide()
-        end
-    end
+function ForeverAlts:GetCurrentPage()
+    return currentPage
 end
 
-function ForeverAlts:ShowSettingsDialog()
-    if not mainFrame then
-        self:Toggle(true)
-    elseif not mainFrame:IsShown() then
-        mainFrame:Show()
-    end
-    self:SwitchTab(8)
-    local sd = self:GetSettingsDialog() or self:CreateSettingsPanel()
-    if sd and sd.Show then
-        sd:Show()
-    end
+function ForeverAlts:SetCurrentPage(page)
+    currentPage = tonumber(page) or 1
+    return currentPage
 end
 
-function ForeverAlts:UpdateSettingsDialog()
-    if not settingsDialog then return end
-    local t = self:GetTheme()
-
-    if settingsDialog.SetBackdropColor then
-        settingsDialog:SetBackdropColor(0, 0, 0, 0)
-        settingsDialog:SetBackdropBorderColor(0, 0, 0, 0)
-    end
-    local onFeatures = (settingsDialog.activeSettingsPage == "features")
-    if settingsDialog.GetChildren then
-        local children = { settingsDialog:GetChildren() }
-        local keepAlways = {
-            [settingsDialog.topClose or false] = true,
-            [settingsDialog.featuresPage or false] = true,
-        }
-        for _, ch in ipairs(children) do
-            if not keepAlways[ch] then
-                if onFeatures then
-                    if ch.Hide then ch:Hide() end
-                else
-                    if ch.Show then ch:Show() end
-                end
-            end
-        end
-    end
-    if settingsDialog.GetRegions then
-        local keepReg = {
-            [settingsDialog.title or false] = true,
-            [settingsDialog.sub or false] = true,
-        }
-        local regs = { settingsDialog:GetRegions() }
-        for _, reg in ipairs(regs) do
-            if not keepReg[reg] then
-                if onFeatures then
-                    if reg.Hide then reg:Hide() end
-                else
-                    if reg.Show then reg:Show() end
-                end
-            end
-        end
-    end
-    if settingsDialog.featuresPage then
-        local fp = settingsDialog.featuresPage
-        if onFeatures then
-            if fp.Show then fp:Show() end
-            if fp.SetBackdropColor then fp:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.85) end
-            if fp.SetBackdropBorderColor then fp:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.65) end
-            if fp.note then fp.note:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-            for _, hdr in ipairs(fp.catHeaders or {}) do
-                hdr:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
-            end
-            local blizzOn = self.IsBlizzUiPreviewEnabled and self:IsBlizzUiPreviewEnabled()
-            local rowH = blizzOn and 56 or 40
-            local rowGap = blizzOn and 6 or 4
-            local layoutY = -4
-            local lastLayoutCat = nil
-            local catIdx = 0
-            for _, row in ipairs(fp.rows or {}) do
-                local def = row.featureDef
-                if def and def.category ~= lastLayoutCat then
-                    lastLayoutCat = def.category
-                    catIdx = catIdx + 1
-                    local cHdr = fp.catHeaders and fp.catHeaders[catIdx]
-                    if cHdr then
-                        cHdr:ClearAllPoints()
-                        cHdr:SetPoint("TOPLEFT", fp.content, "TOPLEFT", 6, layoutY - (blizzOn and 8 or 6))
-                    end
-                    layoutY = layoutY - (blizzOn and 30 or 26)
-                end
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", fp.content, "TOPLEFT", 4, layoutY)
-                row:SetHeight(rowH)
-                layoutY = layoutY - (rowH + rowGap)
-                local depBlocked = def and def.dependsOn and (not self:IsFeatureEnabled(def.dependsOn))
-                local isOn = self:IsFeatureRawEnabled(row.featureKey)
-                local effectiveOn = isOn and not depBlocked
-                row:SetAlpha(depBlocked and 0.5 or 1.0)
-                if row.SetBackdropColor then row:SetBackdropColor(t.panel and t.panel[1] or 0.08, t.panel and t.panel[2] or 0.10, t.panel and t.panel[3] or 0.14, 0.72) end
-                if row.SetBackdropBorderColor then row:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], depBlocked and 0.25 or 0.45) end
-                if row.lbl then row.lbl:SetTextColor(effectiveOn and 0.94 or t.muted[1], effectiveOn and 0.96 or t.muted[2], effectiveOn and 1.0 or t.muted[3]) end
-                if row.desc then
-                    if depBlocked then
-                        row.desc:SetText("(Requires " .. tostring(def.dependsOn) .. ") " .. (def.desc or ""))
-                    else
-                        row.desc:SetText(def.desc or "")
-                    end
-                    row.desc:SetTextColor(t.muted[1], t.muted[2], t.muted[3])
-                end
-                if row.track then
-                    if effectiveOn then
-                        if row.track.SetBackdropColor then row.track:SetBackdropColor(0.12, 0.46, 0.30, 0.95) end
-                        if row.track.SetBackdropBorderColor then row.track:SetBackdropBorderColor(0.33, 0.89, 0.60, 1.0) end
-                        if row.knob then
-                            row.knob:ClearAllPoints()
-                            row.knob:SetPoint("RIGHT", row.track, "RIGHT", -2, 0)
-                            if row.knob.SetBackdropColor then row.knob:SetBackdropColor(0.92, 1.0, 0.95, 1.0) end
-                            if row.knob.SetBackdropBorderColor then row.knob:SetBackdropBorderColor(0.33, 0.89, 0.60, 1.0) end
-                        end
-                        if row.stateTxt then
-                            row.stateTxt:ClearAllPoints()
-                            row.stateTxt:SetPoint("LEFT", row.track, "LEFT", 6, 0)
-                            row.stateTxt:SetText("ON")
-                            row.stateTxt:SetTextColor(0.85, 1.0, 0.90)
-                        end
-                    else
-                        if row.track.SetBackdropColor then row.track:SetBackdropColor(0.16, 0.16, 0.20, 0.9) end
-                        if row.track.SetBackdropBorderColor then row.track:SetBackdropBorderColor(0.45, 0.45, 0.52, 0.8) end
-                        if row.knob then
-                            row.knob:ClearAllPoints()
-                            row.knob:SetPoint("LEFT", row.track, "LEFT", 2, 0)
-                            if row.knob.SetBackdropColor then row.knob:SetBackdropColor(0.72, 0.72, 0.78, 0.95) end
-                            if row.knob.SetBackdropBorderColor then row.knob:SetBackdropBorderColor(0.5, 0.5, 0.58, 0.9) end
-                        end
-                        if row.stateTxt then
-                            row.stateTxt:ClearAllPoints()
-                            row.stateTxt:SetPoint("RIGHT", row.track, "RIGHT", -5, 0)
-                            row.stateTxt:SetText("OFF")
-                            row.stateTxt:SetTextColor(0.75, 0.75, 0.82)
-                        end
-                    end
-                end
-            end
-            if fp.content and fp.content.SetHeight then
-                fp.content:SetHeight(math.max(120, math.abs(layoutY) + 12))
-            end
-        else
-            if fp.Hide then fp:Hide() end
-        end
-    end
-    if settingsDialog.topClose then
-        settingsDialog.topClose:Hide()
-    end
-
-    if settingsDialog.title then settingsDialog.title:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3]) end
-    if settingsDialog.sub then settingsDialog.sub:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
-    if settingsDialog.secTheme then settingsDialog.secTheme:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.secFont then settingsDialog.secFont:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.secScale then settingsDialog.secScale:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.secToggles then settingsDialog.secToggles:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.tip then settingsDialog.tip:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
-
-    -- Theme buttons
-    local curTheme = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or "DEFAULT"
-    for _, btn in ipairs(settingsDialog.themeButtons or {}) do
-        local isSel = (btn.themeKey == curTheme)
-        btn.isSelected = isSel
-        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", btn.themeName or ""))
-        if isSel then
-            btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
-            if btn.SetBackdropColor then btn:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.35) end
-        else
-            btn.label:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.4) end
-            local pBg = t.panelBg or { 0.098, 0.082, 0.047, 0.90 }
-            if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.75) end
-        end
-    end
-
-    -- Font size buttons
-    local curFont = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.fontSize) or 18
-    for _, btn in ipairs(settingsDialog.fontButtons or {}) do
-        local isSel = (btn.fontSize == curFont)
-        btn.isSelected = isSel
-        local base = (btn.fontSize == 18) and string.format("%dpx*", btn.fontSize) or string.format("%dpx", btn.fontSize)
-        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", base))
-        if isSel then
-            btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
-            if btn.SetBackdropColor then btn:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.35) end
-        else
-            btn.label:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.4) end
-            local pBg = t.panelBg or { 0.098, 0.082, 0.047, 0.90 }
-            if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.75) end
-        end
-    end
-
-    -- Scale buttons
-    local curScale = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
-    for _, btn in ipairs(settingsDialog.scaleButtons or {}) do
-        local isSel = (math.abs(btn.scaleVal - curScale) < 0.05)
-        btn.isSelected = isSel
-        local pct = math.floor(btn.scaleVal * 100 + 0.5)
-        local base = (math.abs(btn.scaleVal - 1.0) < 0.05) and string.format("%d%%*", pct) or string.format("%d%%", pct)
-        btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", base))
-        if isSel then
-            btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
-            if btn.SetBackdropColor then btn:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.35) end
-        else
-            btn.label:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.4) end
-            local pBg = t.panelBg or { 0.098, 0.082, 0.047, 0.90 }
-            if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.75) end
-        end
-    end
-
-    -- Toggles
-    local sfxOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.soundDisabled)
-    if settingsDialog.btnAudio then
-        settingsDialog.btnAudio.label:SetText(string.format("Audio SFX: %s", sfxOn and "|cff00ff66ENABLED|r" or "|cffff4444MUTED|r"))
-    end
-
-    local sortOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showBagSortButton == false)
-    if settingsDialog.btnSort then
-        local labelText
-        if sortOn then
-            labelText = "Bag Sort Button: |cff00ff66ENABLED|r"
-        else
-            local detected = ForeverAlts.detectedBagAddon or (ForeverAlts.DetectThirdPartyBagAddon and ForeverAlts:DetectThirdPartyBagAddon())
-            if detected then
-                labelText = string.format("Bag Sort Button: |cffff4444DISABLED|r |cff888888(%s)|r", detected)
-            else
-                labelText = "Bag Sort Button: |cffff4444DISABLED|r"
-            end
-        end
-        settingsDialog.btnSort.label:SetText(labelText)
-    end
-
-    local tipOn = not (ForeverAltsDB and ForeverAltsDB.settings and (ForeverAltsDB.settings.showAltCountTooltips == false or ForeverAltsDB.settings.showInventoryTooltips == false))
-    if settingsDialog.btnTip then
-        local labelText
-        if tipOn then
-            labelText = "Alt Count Tooltips: |cff00ff66ENABLED|r"
-        else
-            local detected = ForeverAlts.detectedAltCountAddon or (ForeverAlts.DetectAltCountTooltipAddon and ForeverAlts:DetectAltCountTooltipAddon())
-            if detected then
-                labelText = string.format("Alt Count Tooltips: |cffff4444DISABLED|r |cff888888(%s)|r", detected)
-            else
-                labelText = "Alt Count Tooltips: |cffff4444DISABLED|r"
-            end
-        end
-        settingsDialog.btnTip.label:SetText(labelText)
-    end
-
-    local mailOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.showMailAutoFillButton == false)
-    if settingsDialog.btnMail then
-        settingsDialog.btnMail.label:SetText(string.format("Mail Auto-Fill: %s", mailOn and "|cff00ff66ENABLED|r" or "|cffff4444DISABLED|r"))
-    end
-
-    local buffsOn = not (ForeverAltsDB and ForeverAltsDB.potions and ForeverAltsDB.potions.enabled == false)
-    if settingsDialog.btnCons then
-        settingsDialog.btnCons.label:SetText(string.format("Consumables & Buffs: %s", buffsOn and "|cff00ff66ENABLED|r" or "|cffffb033PAUSED|r"))
-    end
-
-    local autoSendOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoFillMailOnSend == false)
-    if settingsDialog.btnAutoSend and settingsDialog.btnAutoSend.label then
-        settingsDialog.btnAutoSend.label:SetText(string.format("Auto-Fill On Mail Open: %s", autoSendOn and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
-    end
-
-    local groupFactionOn = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.groupByFaction == true)
-    if settingsDialog.btnGroupFaction and settingsDialog.btnGroupFaction.label then
-        settingsDialog.btnGroupFaction.label:SetText(string.format("Group By Faction: %s", groupFactionOn and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
-    end
-
-    local skipMaxedOn = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.skipMaxedCrafters == true)
-    if settingsDialog.btnSkipMaxed and settingsDialog.btnSkipMaxed.label then
-        settingsDialog.btnSkipMaxed.label:SetText(string.format("Overflow Maxed (300) to Bank: %s", skipMaxedOn and "|cff00ff66ENABLED|r" or "|cffffb033DISABLED|r"))
-    end
-
-    -- Section 5: Chat Layout Cloner Controls
-    if settingsDialog.secChat then settingsDialog.secChat:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.chatDesc then settingsDialog.chatDesc:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
-    if settingsDialog.chatStatus then
-        local curStatus = settingsDialog.chatStatus:GetText() or ""
-        if not curStatus:find("|c") then
-            settingsDialog.chatStatus:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-        end
-    end
-
-    local profiles = self:GetChatProfilesList()
-    local autoSyncOn, masterKey = self:GetChatAutoSyncConfig()
-    if not settingsDialog.selectedChatSource and #profiles > 0 then
-        local preferred = nil
-        if autoSyncOn and masterKey then
-            for _, p in ipairs(profiles) do
-                if p.key == masterKey then
-                    preferred = p.key
-                    break
-                end
-            end
-        end
-        settingsDialog.selectedChatSource = preferred or profiles[1].key
-    end
-
-    local selProfile = nil
-    local masterDisplay = masterKey
-    for _, p in ipairs(profiles) do
-        if p.key == settingsDialog.selectedChatSource then
-            selProfile = p
-        end
-        if masterKey and p.key == masterKey then
-            masterDisplay = p.name
-        end
-    end
-
-    if settingsDialog.btnChatSource then
-        if selProfile then
-            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", selProfile.name, selProfile.numWindows))
-        elseif #profiles > 0 then
-            settingsDialog.btnChatSource.label:SetText(string.format("Source: %s (%d tabs) [v]", profiles[1].name, profiles[1].numWindows))
-            settingsDialog.selectedChatSource = profiles[1].key
-            selProfile = profiles[1]
-        else
-            settingsDialog.btnChatSource.label:SetText("Source: [No Alts Saved] [v]")
-        end
-
-        settingsDialog.btnChatSource.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-        if settingsDialog.btnChatSource.SetBackdropBorderColor then
-            settingsDialog.btnChatSource:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 0.8)
-        end
-    end
-
-    if settingsDialog.btnChatCopy then
-        settingsDialog.btnChatCopy.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-        if settingsDialog.btnChatCopy.SetBackdropBorderColor then
-            settingsDialog.btnChatCopy:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 0.8)
-        end
-    end
-
-    if settingsDialog.btnChatSave then
-        settingsDialog.btnChatSave.label:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
-        if settingsDialog.btnChatSave.SetBackdropBorderColor then
-            settingsDialog.btnChatSave:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.6)
-        end
-    end
-
-    if settingsDialog.btnChatAutoSync then
-        if autoSyncOn and masterKey then
-            if settingsDialog.selectedChatSource and settingsDialog.selectedChatSource ~= masterKey then
-                local selName = (selProfile and selProfile.name) or settingsDialog.selectedChatSource
-                settingsDialog.btnChatAutoSync.label:SetText("Switch Auto-Sync to: " .. selName)
-            else
-                settingsDialog.btnChatAutoSync.label:SetText("Auto-Sync All Alts: ON (" .. tostring(masterDisplay) .. ")")
-            end
-            settingsDialog.btnChatAutoSync.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
-            if settingsDialog.btnChatAutoSync.SetBackdropBorderColor then
-                settingsDialog.btnChatAutoSync:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 0.9)
-            end
-        else
-            settingsDialog.btnChatAutoSync.label:SetText("Auto-Sync All Alts on Login: OFF")
-            settingsDialog.btnChatAutoSync.label:SetTextColor(t.dim[1], t.dim[2], t.dim[3])
-            if settingsDialog.btnChatAutoSync.SetBackdropBorderColor then
-                settingsDialog.btnChatAutoSync:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.6)
-            end
-        end
-    end
-
-    if settingsDialog.btnChatSyncReset then
-        settingsDialog.btnChatSyncReset.label:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
-        if settingsDialog.btnChatSyncReset.SetBackdropBorderColor then
-            settingsDialog.btnChatSyncReset:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.6)
-        end
-    end
+function ForeverAlts:GetTotalPages()
+    return totalPages
 end
+
+function ForeverAlts:SetTotalPages(pages)
+    totalPages = tonumber(pages) or 1
+    return totalPages
+end
+
+-- [Modularized] Settings & Features panel (Tab 8 / Tab 12) moved to ui/tabs_settings.lua
 
 -- ----------------------------------------------------------------------------
 -- Window Toggle & Refresh
@@ -11221,1104 +10243,7 @@ function ForeverAlts:ToggleMailAutoFillButton(enable)
 end
 
 -- ----------------------------------------------------------------------------
--- Tab 10: Bags & Bank Overview Panel
--- ----------------------------------------------------------------------------
-local function GetBagSlotTierStyle(self, slot)
-    local panelR, panelG, panelB = self:Hex("panel")
-    local raisedR, raisedG, raisedB = self:Hex("raised")
-    local lineR, lineG, lineB = self:Hex("line")
-    local textR, textG, textB = self:Hex("text")
-    local mutedR, mutedG, mutedB = self:Hex("muted")
-    local warnR, warnG, warnB = self:Hex("warn")
-    local readyR, readyG, readyB = self:Hex("ready")
-    local dangerR, dangerG, dangerB = self:Hex("danger")
-
-    if not slot or slot.locked then
-        return mutedR, mutedG, mutedB, 0.45, panelR, panelG, panelB, 0.45, mutedR, mutedG, mutedB
-    end
-    if slot.isBase then
-        return lineR, lineG, lineB, 0.90, raisedR, raisedG, raisedB, 0.85, textR, textG, textB
-    end
-    local sz = slot.size or 0
-    if sz <= 0 then
-        return dangerR, dangerG, dangerB, 0.90, dangerR * 0.18, dangerG * 0.10, dangerB * 0.10, 0.60, dangerR, dangerG, dangerB
-    elseif sz <= 8 then
-        return warnR, warnG, warnB, 0.95, warnR * 0.20, warnG * 0.16, warnB * 0.08, 0.60, warnR, warnG, warnB
-    elseif sz <= 12 then
-        return 0.35, 0.68, 1.00, 0.95, 0.10, 0.20, 0.34, 0.60, 0.48, 0.78, 1.00
-    else
-        return readyR, readyG, readyB, 0.95, readyR * 0.12, readyG * 0.22, readyB * 0.16, 0.60, readyR, readyG, readyB
-    end
-end
-
-local function GetBagSlotUpgradeHint(slot, scope)
-    if not slot then
-        return "Select or hover a slot"
-    end
-    if slot.locked then
-        return "Purchase slot or tab at a Bank NPC"
-    end
-    if slot.isBase then
-        return "Base bank vault (fixed slots)"
-    end
-    local sz = slot.size or 0
-    if sz <= 0 then
-        return (scope == "carried") and "Equip a spare bag (10-14 slots)" or "Place a spare bag in this bank slot"
-    elseif sz <= 8 then
-        return "Upgrade candidate - replace with 10+ slot bag"
-    elseif sz <= 12 then
-        return "Solid mid-tier capacity"
-    end
-    return "Well-equipped"
-end
-
-function ForeverAlts:UpdateBagsInspector(char, slot, scope)
-    if not mainFrame or not mainFrame.bagsPanel or not mainFrame.bagsPanel.inspector then
-        return
-    end
-    local insp = mainFrame.bagsPanel.inspector
-    if not char or not slot then
-        local panelR, panelG, panelB = self:Hex("panel")
-        local lineR, lineG, lineB = self:Hex("line")
-        local textR, textG, textB = self:Hex("text")
-        local mutedR, mutedG, mutedB = self:Hex("muted")
-        if insp.badge then
-            if insp.badge.SetBackdropColor then insp.badge:SetBackdropColor(panelR, panelG, panelB, 0.85) end
-            if insp.badge.SetBackdropBorderColor then insp.badge:SetBackdropBorderColor(lineR, lineG, lineB, 0.85) end
-            if insp.badge.text then
-                insp.badge.text:SetText("--")
-                insp.badge.text:SetTextColor(mutedR, mutedG, mutedB)
-            end
-        end
-        if insp.title then
-            if self.GetWhoNeedsBagList then
-                local wnb = self:GetWhoNeedsBagList(10)
-                local parts = {}
-                if wnb and wnb.selfUpgrade then
-                    table.insert(parts, string.format("You (%s)", wnb.selfUpgrade.label))
-                end
-                if wnb and wnb.alts then
-                    for i = 1, math.min(#wnb.alts, 3) do
-                        local a = wnb.alts[i]
-                        table.insert(parts, string.format("#%d %s (%s)", i, a.name, a.label))
-                    end
-                end
-                if #parts > 0 then
-                    insp.title:SetText("Who Needs Bag (10-slot): " .. table.concat(parts, "  ·  "))
-                else
-                    insp.title:SetText("Who Needs Bag: All scanned alts have 10+ slot bags")
-                end
-            else
-                insp.title:SetText("Select or hover any bag or bank slot above to inspect")
-            end
-            insp.title:SetTextColor(textR, textG, textB)
-        end
-        if insp.detail then
-            insp.detail:SetText("Hover or click any slot to inspect · Type /falts whoneedsbag [size] for priority list.")
-            insp.detail:SetTextColor(mutedR, mutedG, mutedB)
-        end
-        if insp.hintText then
-            local isCohort = self.IsBagPreferCohortEnabled and self:IsBagPreferCohortEnabled()
-            insp.hintText:SetText(isCohort and "Priority: Cohort" or "Priority: Level")
-            insp.hintText:SetTextColor(mutedR, mutedG, mutedB)
-        end
-        return
-    end
-
-    local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetBagSlotTierStyle(self, slot)
-    if insp.badge then
-        if insp.badge.SetBackdropColor then insp.badge:SetBackdropColor(fr, fg, fb, fa) end
-        if insp.badge.SetBackdropBorderColor then insp.badge:SetBackdropBorderColor(br, bg, bb, ba) end
-        if insp.badge.text then
-            local badgeStr = slot.locked and "LK" or ((slot.size or 0) <= 0 and "--" or tostring(slot.size))
-            insp.badge.text:SetText(badgeStr)
-            insp.badge.text:SetTextColor(tr, tg, tb)
-        end
-    end
-
-    local tag = slot.tag or "?"
-    local scopeLabel
-    if scope == "carried" then
-        if tag == "BP" then
-            scopeLabel = "Backpack"
-        elseif tag == "R" then
-            scopeLabel = "Reagent Bag Slot"
-        else
-            scopeLabel = "Carried Bag Slot " .. tag
-        end
-    else
-        scopeLabel = slot.isBase and "Base Bank" or ("Bank Slot " .. tag)
-    end
-
-    local charLabel = string.format("%s (Lv %d %s)", char.name or char.fullName or "Alt", char.level or 1, char.class or char.className or "")
-    local bagName = slot.name or scopeLabel
-    if insp.title then
-        insp.title:SetText(string.format("%s · %s — %s", charLabel, scopeLabel, bagName))
-    end
-
-    if insp.detail then
-        if slot.locked then
-            insp.detail:SetText("Slot is not purchased yet on this character.")
-        elseif (slot.size or 0) <= 0 then
-            insp.detail:SetText("0 capacity — this slot currently has no bag equipped.")
-        else
-            local sz = slot.size or 0
-            local used = slot.used or 0
-            local free = math.max(0, sz - used)
-            insp.detail:SetText(string.format("Capacity: %d slots · Used: %d · Free: %d", sz, used, free))
-        end
-    end
-
-    if insp.hintText then
-        insp.hintText:SetText(GetBagSlotUpgradeHint(slot, scope))
-        insp.hintText:SetTextColor(tr, tg, tb)
-    end
-end
-
-local function CreateSlotBoxButton(self, parent, sizePx)
-    local btn = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    btn:SetSize(sizePx, sizePx)
-    btn:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-
-    local numText = btn:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(numText, 12, "OUTLINE", "mono")
-    numText:SetPoint("CENTER", btn, "CENTER", 0, 5)
-    numText:SetText("--")
-    btn.numText = numText
-
-    local tagText = btn:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(tagText, 10, "")
-    tagText:SetPoint("CENTER", btn, "CENTER", 0, -10)
-    tagText:SetText("")
-    btn.tagText = tagText
-
-    btn:SetScript("OnEnter", function(sSelf)
-        if not sSelf.charData or not sSelf.slotData then return end
-        if sSelf.SetBackdropBorderColor then
-            sSelf:SetBackdropBorderColor(1.0, 0.92, 0.55, 1.0)
-        end
-        ForeverAlts:UpdateBagsInspector(sSelf.charData, sSelf.slotData, sSelf.slotScope)
-        if GameTooltip then
-            GameTooltip:SetOwner(sSelf, "ANCHOR_TOP")
-            local slot = sSelf.slotData
-            local title = slot.link or slot.name or "Bag Slot"
-            GameTooltip:AddLine(title, 1, 1, 1)
-            if slot.locked then
-                GameTooltip:AddLine("Locked: purchase at a Bank NPC.", 0.7, 0.7, 0.7)
-            elseif (slot.size or 0) <= 0 then
-                GameTooltip:AddLine("Empty slot (0 capacity)", 1, 0.35, 0.35)
-            else
-                local free = math.max(0, (slot.size or 0) - (slot.used or 0))
-                GameTooltip:AddDoubleLine("Capacity:", string.format("%d slots", slot.size or 0), 0.8, 0.8, 0.8, 1, 1, 1)
-                GameTooltip:AddDoubleLine("Usage:", string.format("%d used · %d free", slot.used or 0, free), 0.8, 0.8, 0.8, 0.33, 0.89, 0.60)
-            end
-            GameTooltip:AddLine(GetBagSlotUpgradeHint(slot, sSelf.slotScope), 1, 0.82, 0, true)
-            GameTooltip:Show()
-        end
-    end)
-
-    btn:SetScript("OnLeave", function(sSelf)
-        if GameTooltip then GameTooltip:Hide() end
-        if sSelf.slotData then
-            local br, bg, bb, ba = GetBagSlotTierStyle(ForeverAlts, sSelf.slotData)
-            if sSelf.isSelectedSlot then
-                br, bg, bb, ba = 1.0, 0.92, 0.55, 1.0
-            end
-            if sSelf.SetBackdropBorderColor then
-                sSelf:SetBackdropBorderColor(br, bg, bb, ba)
-            end
-        end
-    end)
-
-    btn:SetScript("OnClick", function(sSelf)
-        if not sSelf.charData or not sSelf.slotData then return end
-        local bp = mainFrame and mainFrame.bagsPanel
-        if bp then
-            bp.selectedSlotKey = sSelf.slotKey
-        end
-        ForeverAlts.selectedCharKey = sSelf.charData.fullName or sSelf.charData.name
-        PlayRetroSound()
-        ForeverAlts:UpdateBagsInspector(sSelf.charData, sSelf.slotData, sSelf.slotScope)
-        ForeverAlts:RenderBagsPanel()
-    end)
-
-    return btn
-end
-
-function ForeverAlts:CreateBagsPanel()
-    if not mainFrame then return nil end
-    if mainFrame.bagsPanel then return mainFrame.bagsPanel end
-
-    local panelR, panelG, panelB, panelA = self:Hex("panel")
-    local raisedR, raisedG, raisedB = self:Hex("raised")
-    local lineR, lineG, lineB, lineA = self:Hex("line")
-    local textR, textG, textB = self:Hex("text")
-    local mutedR, mutedG, mutedB = self:Hex("muted")
-    local brandR, brandG, brandB = self:Hex("brand")
-    local readyR, readyG, readyB = self:Hex("ready")
-    local warnR, warnG, warnB = self:Hex("warn")
-    local dangerR, dangerG, dangerB = self:Hex("danger")
-
-    local bp = CreateFrame("Frame", "ForeverAltsBagsPanel", mainFrame)
-    bp:SetSize(1206, 702)
-    bp:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPRIGHT", 12, -8)
-    bp:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -12, 42)
-    bp:Hide()
-    mainFrame.bagsPanel = bp
-
-    -- 1. Header & Bank Mode Switcher
-    local hdr = CreateFrame("Frame", nil, bp)
-    hdr:SetPoint("TOPLEFT", bp, "TOPLEFT", 0, 0)
-    hdr:SetPoint("TOPRIGHT", bp, "TOPRIGHT", 0, 0)
-    hdr:SetHeight(38)
-    bp.headerBar = hdr
-
-    local hdrTitle = hdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(hdrTitle, 15, "OUTLINE")
-    hdrTitle:SetPoint("TOPLEFT", hdr, "TOPLEFT", 2, -2)
-    hdrTitle:SetText("BAGS & BANK")
-    hdrTitle:SetTextColor(brandR, brandG, brandB)
-    bp.hdrTitle = hdrTitle
-
-    local hdrSub = hdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(hdrSub, 11, "")
-    hdrSub:SetPoint("TOPLEFT", hdrTitle, "BOTTOMLEFT", 0, -2)
-    hdrSub:SetText("Who Needs Bag — equipped bags, bank storage, and alt bag upgrade priority.")
-    hdrSub:SetTextColor(mutedR, mutedG, mutedB)
-    bp.hdrSub = hdrSub
-
-    local modeWrap = CreateFrame("Frame", "ForeverAltsBankModeSwitcher", hdr, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    modeWrap:SetSize(296, 26)
-    modeWrap:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", 0, -4)
-    modeWrap:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    if modeWrap.SetBackdropColor then modeWrap:SetBackdropColor(panelR, panelG, panelB, panelA) end
-    if modeWrap.SetBackdropBorderColor then modeWrap:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-    bp.modeWrap = modeWrap
-
-    local btnModeBags = CreateRetroButton(modeWrap, "Bank Bag Slots", 132, 20, function()
-        ForeverAlts:SetBagBankMode("bags")
-        PlayRetroSound()
-        ForeverAlts:RenderBagsPanel()
-    end, 11)
-    btnModeBags:SetPoint("LEFT", modeWrap, "LEFT", 3, 0)
-    bp.btnModeBags = btnModeBags
-
-    local btnModeTabs = CreateRetroButton(modeWrap, "Bank Tabs (98-slot)", 154, 20, function()
-        ForeverAlts:SetBagBankMode("tabs")
-        PlayRetroSound()
-        ForeverAlts:RenderBagsPanel()
-    end, 11)
-    btnModeTabs:SetPoint("LEFT", btnModeBags, "RIGHT", 4, 0)
-    bp.btnModeTabs = btnModeTabs
-
-    local modeLabel = hdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(modeLabel, 11, "")
-    modeLabel:SetPoint("RIGHT", modeWrap, "LEFT", -8, 0)
-    modeLabel:SetText("Bank Mode:")
-    modeLabel:SetTextColor(mutedR, mutedG, mutedB)
-    bp.modeLabel = modeLabel
-
-    -- 2. Four Compact KPI Cards
-    local kpiWrap = CreateFrame("Frame", nil, bp)
-    kpiWrap:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -8)
-    kpiWrap:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -8)
-    kpiWrap:SetHeight(64)
-    bp.kpiWrap = kpiWrap
-
-    local kpiDefs = {
-        { key = "carried", title = "TOTAL CARRIED SLOTS" },
-        { key = "bank", title = "TOTAL BANK SLOTS" },
-        { key = "empty", title = "EMPTY BAG SLOTS" },
-        { key = "smallest", title = "SMALLEST EQUIPPED BAG" },
-    }
-    bp.kpis = {}
-    local prevKpi = nil
-    for _, kd in ipairs(kpiDefs) do
-        local card = CreateFrame("Frame", nil, kpiWrap, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        card:SetSize(294, 62)
-        if not prevKpi then
-            card:SetPoint("TOPLEFT", kpiWrap, "TOPLEFT", 0, 0)
-        else
-            card:SetPoint("TOPLEFT", prevKpi, "TOPRIGHT", 10, 0)
-        end
-        card:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        if card.SetBackdropColor then card:SetBackdropColor(panelR, panelG, panelB, panelA) end
-        if card.SetBackdropBorderColor then card:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-
-        local cTitle = card:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(cTitle, 11, "")
-        cTitle:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -8)
-        cTitle:SetText(kd.title)
-        cTitle:SetTextColor(mutedR, mutedG, mutedB)
-        card.title = cTitle
-
-        local cVal = card:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(cVal, 17, "OUTLINE", "mono")
-        cVal:SetPoint("TOPLEFT", cTitle, "BOTTOMLEFT", 0, -4)
-        cVal:SetText("--")
-        cVal:SetTextColor(textR, textG, textB)
-        card.val = cVal
-
-        local cSub = card:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(cSub, 11, "")
-        cSub:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 7)
-        cSub:SetPoint("RIGHT", card, "RIGHT", -10, 0)
-        cSub:SetJustifyH("LEFT")
-        cSub:SetWordWrap(false)
-        cSub:SetText("--")
-        cSub:SetTextColor(mutedR, mutedG, mutedB)
-        card.sub = cSub
-
-        bp.kpis[kd.key] = card
-        prevKpi = card
-    end
-
-    kpiWrap:SetScript("OnSizeChanged", function(kSelf)
-        local kw = kSelf:GetWidth() or 1200
-        local cw = math.floor((kw - 30) / 4)
-        if cw < 150 then cw = 150 end
-        for _, kd in ipairs(kpiDefs) do
-            if bp.kpis[kd.key] then
-                bp.kpis[kd.key]:SetWidth(cw)
-            end
-        end
-    end)
-
-    -- 3. Controls Bar: Filter Chips, Tier Legend, Sort Button
-    local ctrlBar = CreateFrame("Frame", nil, bp)
-    ctrlBar:SetPoint("TOPLEFT", kpiWrap, "BOTTOMLEFT", 0, -8)
-    ctrlBar:SetPoint("TOPRIGHT", kpiWrap, "BOTTOMRIGHT", 0, -8)
-    ctrlBar:SetHeight(28)
-    bp.ctrlBar = ctrlBar
-
-    local bagsChipDefs = {
-        { key = "all", label = "All Alts", w = 90 },
-        { key = "needs", label = "Needs Bags", w = 104 },
-        { key = "empty", label = "Empty Slots", w = 104 },
-        { key = "small", label = "Small (<10)", w = 104 },
-        { key = "unscanned", label = "Bank Unscanned", w = 128 },
-    }
-    bp.filterChips = {}
-    local prevFChip = nil
-    for i, fdef in ipairs(bagsChipDefs) do
-        local chip = CreateRetroButton(ctrlBar, fdef.label, fdef.w, 22, function()
-            ForeverAlts.bagsFilter = fdef.key
-            currentPage = 1
-            PlayRetroSound()
-            ForeverAlts:RenderBagsPanel()
-        end, 11)
-        chip.filterKey = fdef.key
-        chip.baseLabel = fdef.label
-        if not prevFChip then
-            chip:SetPoint("LEFT", ctrlBar, "LEFT", 0, 0)
-        else
-            chip:SetPoint("LEFT", prevFChip, "RIGHT", 6, 0)
-        end
-        bp.filterChips[i] = chip
-        prevFChip = chip
-    end
-
-    local btnSort = CreateRetroButton(ctrlBar, "Sort: Smallest Bags", 184, 22, function()
-        local cycle = { "smallest", "empty", "capacity", "level", "name" }
-        local cur = ForeverAlts.bagsSort or "smallest"
-        local nextSort = "smallest"
-        for idx, k in ipairs(cycle) do
-            if k == cur then
-                nextSort = cycle[(idx % #cycle) + 1]
-                break
-            end
-        end
-        ForeverAlts.bagsSort = nextSort
-        currentPage = 1
-        PlayRetroSound()
-        ForeverAlts:RenderBagsPanel()
-    end, 11)
-    btnSort:SetPoint("RIGHT", ctrlBar, "RIGHT", 0, 0)
-    bp.btnSort = btnSort
-
-    local tierLegend = ctrlBar:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(tierLegend, 11, "")
-    tierLegend:SetPoint("RIGHT", btnSort, "LEFT", -14, 0)
-    tierLegend:SetText(string.format(
-        "|cff%02x%02x%02x[Empty]|r  |cff%02x%02x%02x[6-8]|r  |cff5aaeff[10-12]|r  |cff%02x%02x%02x[14+]|r",
-        math.floor(dangerR * 255), math.floor(dangerG * 255), math.floor(dangerB * 255),
-        math.floor(warnR * 255), math.floor(warnG * 255), math.floor(warnB * 255),
-        math.floor(readyR * 255), math.floor(readyG * 255), math.floor(readyB * 255)
-    ))
-    bp.tierLegend = tierLegend
-
-    -- 4. Table Column Headers + Pagination
-    local colHdr = CreateFrame("Frame", nil, bp, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    colHdr:SetPoint("TOPLEFT", ctrlBar, "BOTTOMLEFT", 0, -8)
-    colHdr:SetPoint("TOPRIGHT", ctrlBar, "BOTTOMRIGHT", 0, -8)
-    colHdr:SetHeight(24)
-    colHdr:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    if colHdr.SetBackdropColor then colHdr:SetBackdropColor(raisedR, raisedG, raisedB, 0.75) end
-    if colHdr.SetBackdropBorderColor then colHdr:SetBackdropBorderColor(lineR, lineG, lineB, 0.55) end
-    bp.colHdr = colHdr
-
-    local colChar = colHdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(colChar, 11, "OUTLINE")
-    colChar:SetPoint("LEFT", colHdr, "LEFT", 12, 0)
-    colChar:SetText("CHARACTER")
-    colChar:SetTextColor(brandR, brandG, brandB)
-
-    local colCarried = colHdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(colCarried, 11, "OUTLINE")
-    colCarried:SetPoint("LEFT", colHdr, "LEFT", 270, 0)
-    colCarried:SetText("EQUIPPED BAGS (BP + 4 Bags + Reagent)")
-    colCarried:SetTextColor(brandR, brandG, brandB)
-
-    local colBank = colHdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(colBank, 11, "OUTLINE")
-    colBank:SetPoint("LEFT", colHdr, "LEFT", 570, 0)
-    colBank:SetText("BANK STORAGE")
-    colBank:SetTextColor(brandR, brandG, brandB)
-    bp.colBank = colBank
-
-    local btnPageNext = CreateRetroButton(colHdr, ">", 24, 18, function()
-        if currentPage < (bp.totalPages or 1) then
-            currentPage = currentPage + 1
-            PlayRetroSound()
-            ForeverAlts:RenderBagsPanel()
-        end
-    end, 11)
-    btnPageNext:SetPoint("RIGHT", colHdr, "RIGHT", -6, 0)
-    bp.btnPageNext = btnPageNext
-
-    local pageLabel = colHdr:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(pageLabel, 11, "", "mono")
-    pageLabel:SetPoint("RIGHT", btnPageNext, "LEFT", -6, 0)
-    pageLabel:SetText("1 / 1")
-    pageLabel:SetTextColor(mutedR, mutedG, mutedB)
-    bp.pageLabel = pageLabel
-
-    local btnPagePrev = CreateRetroButton(colHdr, "<", 24, 18, function()
-        if currentPage > 1 then
-            currentPage = currentPage - 1
-            PlayRetroSound()
-            ForeverAlts:RenderBagsPanel()
-        end
-    end, 11)
-    btnPagePrev:SetPoint("RIGHT", pageLabel, "LEFT", -6, 0)
-    bp.btnPagePrev = btnPagePrev
-
-    -- 5. Bottom Slot Inspector Bar (anchored at bottom)
-    local insp = CreateFrame("Frame", "ForeverAltsBagsInspector", bp, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    insp:SetPoint("BOTTOMLEFT", bp, "BOTTOMLEFT", 0, 0)
-    insp:SetPoint("BOTTOMRIGHT", bp, "BOTTOMRIGHT", 0, 0)
-    insp:SetHeight(50)
-    insp:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    if insp.SetBackdropColor then insp:SetBackdropColor(panelR, panelG, panelB, panelA) end
-    if insp.SetBackdropBorderColor then insp:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-    bp.inspector = insp
-
-    local inspBadge = CreateFrame("Frame", nil, insp, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    inspBadge:SetSize(36, 36)
-    inspBadge:SetPoint("LEFT", insp, "LEFT", 12, 0)
-    inspBadge:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    local inspBadgeText = inspBadge:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(inspBadgeText, 13, "OUTLINE", "mono")
-    inspBadgeText:SetPoint("CENTER", inspBadge, "CENTER", 0, 0)
-    inspBadgeText:SetText("--")
-    inspBadge.text = inspBadgeText
-    insp.badge = inspBadge
-
-    local inspHint = CreateFrame("Frame", nil, insp, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    inspHint:SetSize(280, 24)
-    inspHint:SetPoint("RIGHT", insp, "RIGHT", -12, 0)
-    inspHint:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    if inspHint.SetBackdropColor then inspHint:SetBackdropColor(raisedR, raisedG, raisedB, 0.85) end
-    if inspHint.SetBackdropBorderColor then inspHint:SetBackdropBorderColor(lineR, lineG, lineB, 0.7) end
-    local inspHintText = inspHint:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(inspHintText, 11, "")
-    inspHintText:SetPoint("CENTER", inspHint, "CENTER", 0, 0)
-    inspHintText:SetText("Ready")
-    insp.hintFrame = inspHint
-    insp.hintText = inspHintText
-
-    local inspTitle = insp:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(inspTitle, 12, "OUTLINE")
-    inspTitle:SetPoint("TOPLEFT", inspBadge, "TOPRIGHT", 10, -2)
-    inspTitle:SetPoint("RIGHT", inspHint, "LEFT", -10, 0)
-    inspTitle:SetJustifyH("LEFT")
-    inspTitle:SetWordWrap(false)
-    inspTitle:SetText("Select or hover any bag or bank slot above to inspect")
-    insp.title = inspTitle
-
-    local inspDetail = insp:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(inspDetail, 11, "")
-    inspDetail:SetPoint("BOTTOMLEFT", inspBadge, "BOTTOMRIGHT", 10, 2)
-    inspDetail:SetPoint("RIGHT", inspHint, "LEFT", -10, 0)
-    inspDetail:SetJustifyH("LEFT")
-    inspDetail:SetWordWrap(false)
-    inspDetail:SetText("Displays bag name, slot capacity, used/free counts, and upgrade recommendations.")
-    insp.detail = inspDetail
-
-    -- 6. Character Rows Container (Clipped ScrollFrame with slim scrollbar)
-    local listContainer = CreateFrame("ScrollFrame", "ForeverAltsBagsList", bp)
-    listContainer:SetPoint("TOPLEFT", colHdr, "BOTTOMLEFT", 0, -4)
-    listContainer:SetPoint("BOTTOMRIGHT", insp, "TOPRIGHT", 0, 6)
-    local bagsScrollChild = CreateFrame("Frame", "ForeverAltsBagsScrollChild", listContainer)
-    bagsScrollChild:SetSize(1180, 420)
-    AttachSlimScrollBar(listContainer, bagsScrollChild, 54)
-    bp.listContainer = listContainer
-    bp.scrollChild = bagsScrollChild
-
-    local emptyListMsg = listContainer:CreateFontString(nil, "OVERLAY")
-    self:SetWidgetFont(emptyListMsg, 13, "OUTLINE")
-    emptyListMsg:SetPoint("CENTER", listContainer, "CENTER", 0, 0)
-    emptyListMsg:SetText("No characters match the active filter.")
-    emptyListMsg:SetTextColor(mutedR, mutedG, mutedB)
-    emptyListMsg:Hide()
-    bp.emptyListMsg = emptyListMsg
-
-    bp.rows = {}
-    local function CreateBagsRow(i)
-        local row = CreateFrame("Button", "ForeverAltsBagsRow" .. i, bagsScrollChild, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        row:SetHeight(50)
-        row:SetPoint("TOPLEFT", bagsScrollChild, "TOPLEFT", 0, -((i - 1) * 54))
-        row:SetPoint("RIGHT", bagsScrollChild, "RIGHT", 0, 0)
-        row:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row:SetScript("OnClick", function(rSelf, button)
-            if not rSelf.charData then return end
-            ForeverAlts.selectedCharKey = rSelf.charData.fullName or rSelf.charData.name
-            if button == "RightButton" then
-                ForeverAlts:ShowRowContextMenu(rSelf, rSelf.charData)
-            else
-                PlayRetroSound()
-                ForeverAlts:RenderBagsPanel()
-            end
-        end)
-
-        local classRing = CreateFrame("Frame", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        classRing:SetSize(32, 32)
-        classRing:SetPoint("LEFT", row, "LEFT", 12, 0)
-        classRing:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 2,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        row.classRing = classRing
-
-        local lvlText = classRing:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(lvlText, 13, "OUTLINE", "mono")
-        lvlText:SetPoint("CENTER", classRing, "CENTER", 0, 0)
-        lvlText:SetText("1")
-        row.lvlText = lvlText
-
-        local nameText = row:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(nameText, 14, "OUTLINE")
-        nameText:SetPoint("TOPLEFT", classRing, "TOPRIGHT", 10, -1)
-        nameText:SetPoint("RIGHT", row, "LEFT", 262, 0)
-        nameText:SetJustifyH("LEFT")
-        nameText:SetWordWrap(false)
-        nameText:SetText("")
-        row.nameText = nameText
-
-        local subText = row:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(subText, 11, "")
-        subText:SetPoint("BOTTOMLEFT", classRing, "BOTTOMRIGHT", 10, 1)
-        subText:SetPoint("RIGHT", row, "LEFT", 262, 0)
-        subText:SetJustifyH("LEFT")
-        subText:SetWordWrap(false)
-        subText:SetText("")
-        row.subText = subText
-
-        -- 6 Carried bag slot boxes (BP | 1 2 3 4 | R)
-        row.carriedSlots = {}
-        local xOffsets = { 270, 322, 365, 408, 451, 503 }
-        for j = 1, 6 do
-            local slotBtn = CreateSlotBoxButton(self, row, 38)
-            slotBtn:SetPoint("LEFT", row, "LEFT", xOffsets[j], 0)
-            row.carriedSlots[j] = slotBtn
-        end
-
-        local sep1 = row:CreateTexture(nil, "ARTWORK")
-        sep1:SetTexture("Interface\\Buttons\\WHITE8X8")
-        sep1:SetSize(1, 28)
-        sep1:SetPoint("LEFT", row, "LEFT", 315, 0)
-        sep1:SetVertexColor(lineR, lineG, lineB, 0.7)
-        row.sep1 = sep1
-
-        local sep2 = row:CreateTexture(nil, "ARTWORK")
-        sep2:SetTexture("Interface\\Buttons\\WHITE8X8")
-        sep2:SetSize(1, 28)
-        sep2:SetPoint("LEFT", row, "LEFT", 496, 0)
-        sep2:SetVertexColor(lineR, lineG, lineB, 0.7)
-        row.sep2 = sep2
-
-        local carriedNotice = row:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(carriedNotice, 11, "")
-        carriedNotice:SetPoint("LEFT", row, "LEFT", 270, 0)
-        carriedNotice:SetText("Log in on this alt to scan equipped bags")
-        carriedNotice:SetTextColor(mutedR, mutedG, mutedB)
-        carriedNotice:Hide()
-        row.carriedNotice = carriedNotice
-
-        -- 9 Bank storage slot boxes
-        row.bankSlots = {}
-        for j = 1, 9 do
-            local slotBtn = CreateSlotBoxButton(self, row, 38)
-            slotBtn:SetPoint("LEFT", row, "LEFT", 570 + ((j - 1) * 44), 0)
-            row.bankSlots[j] = slotBtn
-        end
-
-        local bankSep = row:CreateTexture(nil, "ARTWORK")
-        bankSep:SetTexture("Interface\\Buttons\\WHITE8X8")
-        bankSep:SetSize(1, 28)
-        bankSep:SetPoint("LEFT", row, "LEFT", 614, 0)
-        bankSep:SetVertexColor(lineR, lineG, lineB, 0.7)
-        bankSep:Hide()
-        row.bankSep = bankSep
-
-        local bankNoticeBtn = CreateFrame("Button", nil, row, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        bankNoticeBtn:SetSize(310, 32)
-        bankNoticeBtn:SetPoint("LEFT", row, "LEFT", 570, 0)
-        bankNoticeBtn:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        if bankNoticeBtn.SetBackdropColor then bankNoticeBtn:SetBackdropColor(panelR, panelG, panelB, 0.75) end
-        if bankNoticeBtn.SetBackdropBorderColor then bankNoticeBtn:SetBackdropBorderColor(lineR, lineG, lineB, 0.65) end
-        local bankNoticeText = bankNoticeBtn:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(bankNoticeText, 11, "")
-        bankNoticeText:SetPoint("CENTER", bankNoticeBtn, "CENTER", 0, 0)
-        bankNoticeText:SetText("Visit Bank on this alt to scan")
-        bankNoticeText:SetTextColor(mutedR, mutedG, mutedB)
-        bankNoticeBtn.label = bankNoticeText
-        bankNoticeBtn:SetScript("OnClick", function(nSelf)
-            if nSelf.targetMode then
-                ForeverAlts:SetBagBankMode(nSelf.targetMode)
-                PlayRetroSound()
-                ForeverAlts:RenderBagsPanel()
-            end
-        end)
-        bankNoticeBtn:Hide()
-        row.bankNoticeBtn = bankNoticeBtn
-
-        bp.rows[i] = row
-        return row
-    end
-    bp.createRow = CreateBagsRow
-    for i = 1, 8 do
-        CreateBagsRow(i)
-    end
-
-    self:UpdateBagsInspector(nil, nil, nil)
-    return bp
-end
-
-function ForeverAlts:RenderBagsPanel()
-    local bp = (mainFrame and mainFrame.bagsPanel) or self:CreateBagsPanel()
-    if not bp then return end
-
-    local bankMode = self:GetBagBankMode()
-    local activeFilter = self.bagsFilter or "all"
-    local activeSort = self.bagsSort or "smallest"
-
-    local panelR, panelG, panelB, panelA = self:Hex("panel")
-    local raisedR, raisedG, raisedB = self:Hex("raised")
-    local lineR, lineG, lineB, lineA = self:Hex("line")
-    local textR, textG, textB = self:Hex("text")
-    local mutedR, mutedG, mutedB = self:Hex("muted")
-    local brandR, brandG, brandB = self:Hex("brand")
-    local warnR, warnG, warnB = self:Hex("warn")
-    local readyR, readyG, readyB = self:Hex("ready")
-    local dangerR, dangerG, dangerB = self:Hex("danger")
-
-    if bp.hdrTitle then bp.hdrTitle:SetTextColor(brandR, brandG, brandB) end
-    if bp.hdrSub then bp.hdrSub:SetTextColor(mutedR, mutedG, mutedB) end
-    if bp.modeWrap then
-        if bp.modeWrap.SetBackdropColor then bp.modeWrap:SetBackdropColor(panelR, panelG, panelB, panelA) end
-        if bp.modeWrap.SetBackdropBorderColor then bp.modeWrap:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-    end
-    if bp.btnModeBags then
-        local isBags = (bankMode == "bags")
-        if bp.btnModeBags.SetBackdropColor then bp.btnModeBags:SetBackdropColor(isBags and raisedR or panelR, isBags and raisedG or panelG, isBags and raisedB or panelB, isBags and 1.0 or 0.4) end
-        if bp.btnModeBags.SetBackdropBorderColor then bp.btnModeBags:SetBackdropBorderColor(isBags and brandR or lineR, isBags and brandG or lineG, isBags and brandB or lineB, isBags and 1.0 or 0.4) end
-        if bp.btnModeBags.label then bp.btnModeBags.label:SetTextColor(isBags and brandR or mutedR, isBags and brandG or mutedG, isBags and brandB or mutedB) end
-    end
-    if bp.btnModeTabs then
-        local isTabs = (bankMode == "tabs")
-        if bp.btnModeTabs.SetBackdropColor then bp.btnModeTabs:SetBackdropColor(isTabs and raisedR or panelR, isTabs and raisedG or panelG, isTabs and raisedB or panelB, isTabs and 1.0 or 0.4) end
-        if bp.btnModeTabs.SetBackdropBorderColor then bp.btnModeTabs:SetBackdropBorderColor(isTabs and brandR or lineR, isTabs and brandG or lineG, isTabs and brandB or lineB, isTabs and 1.0 or 0.4) end
-        if bp.btnModeTabs.label then bp.btnModeTabs.label:SetTextColor(isTabs and brandR or mutedR, isTabs and brandG or mutedG, isTabs and brandB or mutedB) end
-    end
-    if bp.colBank then
-        bp.colBank:SetText(bankMode == "bags" and "BANK STORAGE (Base Vault + 6 Bag Slots)" or "BANK STORAGE (Purchased 98-Slot Bank Tabs)")
-    end
-
-    -- Gather characters & KPI metrics
-    local allChars = self:GetCharactersList("name", true)
-    local metrics = self:GetRosterBagMetrics(allChars, bankMode)
-    if bp.kpis then
-        for _, card in pairs(bp.kpis) do
-            if card.SetBackdropColor then card:SetBackdropColor(panelR, panelG, panelB, panelA) end
-            if card.SetBackdropBorderColor then card:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-            if card.title then card.title:SetTextColor(mutedR, mutedG, mutedB) end
-            if card.sub then card.sub:SetTextColor(mutedR, mutedG, mutedB) end
-        end
-        if bp.kpis.carried then
-            bp.kpis.carried.val:SetText(string.format("%d slots", metrics.totalCarried))
-            bp.kpis.carried.val:SetTextColor(textR, textG, textB)
-            bp.kpis.carried.sub:SetText(string.format("Across %d alts (avg %d/alt)", metrics.totalAlts, metrics.avgCarried))
-        end
-        if bp.kpis.bank then
-            bp.kpis.bank.val:SetText(string.format("%d slots", metrics.totalBank))
-            bp.kpis.bank.val:SetTextColor(textR, textG, textB)
-            bp.kpis.bank.sub:SetText(string.format("%d of %d banks scanned", metrics.scannedBanks, metrics.totalAlts))
-        end
-        if bp.kpis.empty then
-            bp.kpis.empty.val:SetText(string.format("%d slots", metrics.emptyBagSlots))
-            if metrics.emptyBagSlots > 0 then
-                bp.kpis.empty.val:SetTextColor(dangerR, dangerG, dangerB)
-            else
-                bp.kpis.empty.val:SetTextColor(readyR, readyG, readyB)
-            end
-            bp.kpis.empty.sub:SetText(string.format("%d alts with open bag slots", metrics.altsMissingBags))
-        end
-        if bp.kpis.smallest then
-            if metrics.smallestBagSize then
-                bp.kpis.smallest.val:SetText(string.format("%d-slot", metrics.smallestBagSize))
-                if metrics.smallestBagSize <= 8 then
-                    bp.kpis.smallest.val:SetTextColor(warnR, warnG, warnB)
-                else
-                    bp.kpis.smallest.val:SetTextColor(readyR, readyG, readyB)
-                end
-                bp.kpis.smallest.sub:SetText("First seen on " .. (metrics.smallestBagOwner or "--"))
-            else
-                bp.kpis.smallest.val:SetText("--")
-                bp.kpis.smallest.val:SetTextColor(mutedR, mutedG, mutedB)
-                bp.kpis.smallest.sub:SetText("Scan alts to detect bags")
-            end
-        end
-    end
-
-    -- Filter counts & chips styling
-    local counts = { all = #allChars, needs = 0, empty = 0, small = 0, unscanned = 0 }
-    local summaries = {}
-    for _, c in ipairs(allChars) do
-        local s = self:GetCharacterBagSummary(c, bankMode)
-        summaries[c] = s
-        if s.emptyBagSlots > 0 then counts.empty = counts.empty + 1 end
-        if s.hasSmallBag then counts.small = counts.small + 1 end
-        if s.emptyBagSlots > 0 or s.hasSmallBag then counts.needs = counts.needs + 1 end
-        if not s.bankScanned then counts.unscanned = counts.unscanned + 1 end
-    end
-
-    for _, chip in ipairs(bp.filterChips or {}) do
-        local cnt = counts[chip.filterKey] or 0
-        local lbl = string.format("%s (%d)", chip.baseLabel, cnt)
-        chip.label:SetText(lbl)
-        local isAct = (chip.filterKey == activeFilter)
-        if chip.SetBackdropColor then chip:SetBackdropColor(isAct and raisedR or panelR, isAct and raisedG or panelG, isAct and raisedB or panelB, isAct and 1.0 or 0.75) end
-        if chip.SetBackdropBorderColor then chip:SetBackdropBorderColor(isAct and brandR or lineR, isAct and brandG or lineG, isAct and brandB or lineB, isAct and 1.0 or 0.75) end
-        chip.label:SetTextColor(isAct and brandR or mutedR, isAct and brandG or mutedG, isAct and brandB or mutedB)
-    end
-
-    local sortLabels = {
-        smallest = "Sort: Smallest Bags",
-        empty = "Sort: Most Empty",
-        capacity = "Sort: Capacity",
-        level = "Sort: Level",
-        name = "Sort: Name",
-    }
-    if bp.btnSort and bp.btnSort.label then
-        bp.btnSort.label:SetText(sortLabels[activeSort] or "Sort: Smallest Bags")
-    end
-
-    -- Filter & sort visible character list
-    local filtered = {}
-    for _, c in ipairs(allChars) do
-        local s = summaries[c]
-        local keep = true
-        if activeFilter == "needs" then
-            keep = (s.emptyBagSlots > 0 or s.hasSmallBag == true)
-        elseif activeFilter == "empty" then
-            keep = (s.emptyBagSlots > 0)
-        elseif activeFilter == "small" then
-            keep = (s.hasSmallBag == true)
-        elseif activeFilter == "unscanned" then
-            keep = (not s.bankScanned)
-        end
-        if keep then
-            table.insert(filtered, c)
-        end
-    end
-
-    table.sort(filtered, function(a, b)
-        local sa = summaries[a]
-        local sb = summaries[b]
-        if activeSort == "smallest" then
-            local ma = sa.smallestBag or (sa.scanned and 99 or 999)
-            local mb = sb.smallestBag or (sb.scanned and 99 or 999)
-            if ma ~= mb then return ma < mb end
-            if sa.emptyBagSlots ~= sb.emptyBagSlots then return sa.emptyBagSlots > sb.emptyBagSlots end
-        elseif activeSort == "empty" then
-            if sa.emptyBagSlots ~= sb.emptyBagSlots then return sa.emptyBagSlots > sb.emptyBagSlots end
-            local ma = sa.smallestBag or 99
-            local mb = sb.smallestBag or 99
-            if ma ~= mb then return ma < mb end
-        elseif activeSort == "capacity" then
-            local ta = sa.carriedTotal + sa.bankTotal
-            local tb = sb.carriedTotal + sb.bankTotal
-            if ta ~= tb then return ta > tb end
-        elseif activeSort == "level" then
-            local la = a.level or 0
-            local lb = b.level or 0
-            if la ~= lb then return la > lb end
-        end
-        return (a.name or "") < (b.name or "")
-    end)
-
-    bp.totalPages = 1
-    totalPages = 1
-    currentPage = 1
-
-    if bp.pageLabel then
-        bp.pageLabel:SetText(string.format("%d Alts", #filtered))
-    end
-    if bp.btnPagePrev then bp.btnPagePrev:Hide() end
-    if bp.btnPageNext then bp.btnPageNext:Hide() end
-
-    if bp.createRow and #filtered > #(bp.rows or {}) then
-        for i = #(bp.rows or {}) + 1, #filtered do
-            bp.createRow(i)
-        end
-    end
-
-    if bp.emptyListMsg then
-        if #filtered == 0 then bp.emptyListMsg:Show() else bp.emptyListMsg:Hide() end
-    end
-
-    local bagRowPitch = (self.IsBlizzUiPreviewEnabled and self:IsBlizzUiPreviewEnabled()) and 62 or 54
-    for rowIdx, row in ipairs(bp.rows or {}) do
-        if row and row.SetHeight and row.ClearAllPoints and row.GetParent then
-            row:SetHeight(bagRowPitch - 2)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", 0, -((rowIdx - 1) * bagRowPitch))
-            row:SetPoint("TOPRIGHT", row:GetParent(), "TOPRIGHT", 0, -((rowIdx - 1) * bagRowPitch))
-        end
-        local char = filtered[rowIdx]
-        if char then
-            local s = summaries[char]
-            local isSelected = (ForeverAlts.selectedCharKey and (char.fullName == ForeverAlts.selectedCharKey or char.name == ForeverAlts.selectedCharKey))
-            if isSelected then
-                if row.SetBackdropColor then row:SetBackdropColor(raisedR, raisedG, raisedB, 0.95) end
-                if row.SetBackdropBorderColor then row:SetBackdropBorderColor(brandR, brandG, brandB, 1.0) end
-            else
-                local bgR = (rowIdx % 2 == 0) and raisedR or panelR
-                local bgG = (rowIdx % 2 == 0) and raisedG or panelG
-                local bgB = (rowIdx % 2 == 0) and raisedB or panelB
-                if row.SetBackdropColor then row:SetBackdropColor(bgR, bgG, bgB, 0.65) end
-                if row.SetBackdropBorderColor then row:SetBackdropBorderColor(lineR, lineG, lineB, 0.40) end
-            end
-
-            row.charData = char
-            local classFile = char.classFile or "WARRIOR"
-            local cr, cg, cb = self:GetClassColor(classFile)
-            if row.classRing then
-                if row.classRing.SetBackdropBorderColor then row.classRing:SetBackdropBorderColor(cr, cg, cb, 0.95) end
-                if row.classRing.SetBackdropColor then row.classRing:SetBackdropColor(cr * 0.15, cg * 0.15, cb * 0.15, 0.70) end
-            end
-            if row.lvlText then
-                row.lvlText:SetText(tostring(char.level or 1))
-                row.lvlText:SetTextColor(cr, cg, cb)
-            end
-            if row.nameText then
-                local tierTag = (char.tier == "BANK") and " |cff33ccff[BANK]|r" or (char.tier == "CORE" and " |cffffd100[CORE]|r" or "")
-                row.nameText:SetText((char.name or "Unknown") .. tierTag)
-                row.nameText:SetTextColor(cr, cg, cb)
-            end
-            if row.subText then
-                local className = char.class or char.className or classFile
-                local bankStr = s.bankScanned and tostring(s.bankTotal) or "--"
-                local carriedStr = s.scanned and tostring(s.carriedTotal) or "--"
-                local inMail = self.GetPendingBagTransitSummary and self:GetPendingBagTransitSummary(char) or 0
-                local mailStr = (inMail > 0) and string.format(" · |cff57d6e8+%d mail|r", inMail) or ""
-                row.subText:SetText(string.format("Lv %d %s · %s / %s slots%s", char.level or 1, className, carriedStr, bankStr, mailStr))
-                row.subText:SetTextColor(mutedR, mutedG, mutedB)
-            end
-
-            -- Carried Bag Slots
-            if s.scanned then
-                if row.carriedNotice then row.carriedNotice:Hide() end
-                if row.sep1 then row.sep1:Show() end
-                if row.sep2 then row.sep2:Show() end
-                for j = 1, 6 do
-                    local btn = row.carriedSlots[j]
-                    local slotData = s.carried[j]
-                    if btn and slotData then
-                        local skey = (char.fullName or char.name or "") .. ":c:" .. (slotData.tag or j)
-                        btn.charData = char
-                        btn.slotData = slotData
-                        btn.slotScope = "carried"
-                        btn.slotKey = skey
-                        btn.isSelectedSlot = (bp.selectedSlotKey == skey)
-                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetBagSlotTierStyle(self, slotData)
-                        if btn.isSelectedSlot then
-                            br, bg, bb, ba = 1.0, 0.92, 0.55, 1.0
-                        end
-                        if btn.SetBackdropColor then btn:SetBackdropColor(fr, fg, fb, fa) end
-                        if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(br, bg, bb, ba) end
-                        local numStr = (slotData.size or 0) <= 0 and "--" or tostring(slotData.size)
-                        btn.numText:SetText(numStr)
-                        btn.numText:SetTextColor(tr, tg, tb)
-                        btn.tagText:SetText(slotData.tag or tostring(j))
-                        btn.tagText:SetTextColor(mutedR, mutedG, mutedB)
-                        btn:Show()
-                    elseif btn then
-                        btn.charData = nil
-                        btn.slotData = nil
-                        btn:Hide()
-                    end
-                end
-            else
-                if row.sep1 then row.sep1:Hide() end
-                if row.sep2 then row.sep2:Hide() end
-                for j = 1, 6 do
-                    if row.carriedSlots[j] then
-                        row.carriedSlots[j].charData = nil
-                        row.carriedSlots[j].slotData = nil
-                        row.carriedSlots[j]:Hide()
-                    end
-                end
-                if row.carriedNotice then row.carriedNotice:Show() end
-            end
-
-            -- Bank Storage Slots
-            local bankSlots = s.bankSlots or {}
-            if not s.bankScanned or #bankSlots == 0 then
-                if row.bankSep then row.bankSep:Hide() end
-                for j = 1, 9 do
-                    if row.bankSlots[j] then
-                        row.bankSlots[j].charData = nil
-                        row.bankSlots[j].slotData = nil
-                        row.bankSlots[j]:Hide()
-                    end
-                end
-                if row.bankNoticeBtn then
-                    row.bankNoticeBtn.targetMode = nil
-                    if not s.bankScanned then
-                        row.bankNoticeBtn.label:SetText("Visit Bank on this alt to scan")
-                    elseif bankMode == "bags" and s.altBankHasTabs then
-                        row.bankNoticeBtn.label:SetText("Scanned via Bank Tabs — Click to switch mode")
-                        row.bankNoticeBtn.targetMode = "tabs"
-                    elseif bankMode == "tabs" and s.altBankHasBags then
-                        row.bankNoticeBtn.label:SetText("Scanned via Bank Bags — Click to switch mode")
-                        row.bankNoticeBtn.targetMode = "bags"
-                    else
-                        row.bankNoticeBtn.label:SetText("Visit Bank on this alt to scan")
-                    end
-                    row.bankNoticeBtn:Show()
-                end
-            else
-                if row.bankNoticeBtn then row.bankNoticeBtn:Hide() end
-                local hasBase = (bankSlots[1] and bankSlots[1].isBase == true)
-                if row.bankSep then
-                    if hasBase then row.bankSep:Show() else row.bankSep:Hide() end
-                end
-                for j = 1, 9 do
-                    local btn = row.bankSlots[j]
-                    local slotData = bankSlots[j]
-                    if btn and slotData then
-                        local xPos = 570 + ((j - 1) * 44) + ((hasBase and j > 1) and 8 or 0)
-                        btn:ClearAllPoints()
-                        btn:SetPoint("LEFT", row, "LEFT", xPos, 0)
-                        local skey = (char.fullName or char.name or "") .. ":b:" .. (slotData.tag or j)
-                        btn.charData = char
-                        btn.slotData = slotData
-                        btn.slotScope = "bank"
-                        btn.slotKey = skey
-                        btn.isSelectedSlot = (bp.selectedSlotKey == skey)
-                        btn:SetAlpha(slotData.locked and 0.55 or 1.0)
-                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetBagSlotTierStyle(self, slotData)
-                        if btn.isSelectedSlot then
-                            br, bg, bb, ba = 1.0, 0.92, 0.55, 1.0
-                        end
-                        if btn.SetBackdropColor then btn:SetBackdropColor(fr, fg, fb, fa) end
-                        if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(br, bg, bb, ba) end
-                        local numStr = slotData.locked and "LK" or ((slotData.size or 0) <= 0 and "--" or tostring(slotData.size))
-                        btn.numText:SetText(numStr)
-                        btn.numText:SetTextColor(tr, tg, tb)
-                        btn.tagText:SetText(slotData.tag or tostring(j))
-                        btn.tagText:SetTextColor(mutedR, mutedG, mutedB)
-                        btn:Show()
-                    elseif btn then
-                        btn.charData = nil
-                        btn.slotData = nil
-                        btn:Hide()
-                    end
-                end
-            end
-
-            row:Show()
-        else
-            row.charData = nil
-            row:Hide()
-        end
-    end
-    if bp.listContainer and bp.listContainer.UpdateScrollLayout then
-        bp.listContainer:UpdateScrollLayout(#filtered * bagRowPitch, false)
-    end
-
-    if bp.inspector then
-        if bp.inspector.SetBackdropColor then bp.inspector:SetBackdropColor(panelR, panelG, panelB, panelA) end
-        if bp.inspector.SetBackdropBorderColor then bp.inspector:SetBackdropBorderColor(lineR, lineG, lineB, lineA) end
-        if bp.inspector.hintFrame then
-            if bp.inspector.hintFrame.SetBackdropColor then bp.inspector.hintFrame:SetBackdropColor(raisedR, raisedG, raisedB, 0.85) end
-            if bp.inspector.hintFrame.SetBackdropBorderColor then bp.inspector.hintFrame:SetBackdropBorderColor(lineR, lineG, lineB, 0.7) end
-        end
-        if not bp.selectedSlotKey and self.UpdateBagsInspector then
-            self:UpdateBagsInspector(nil, nil, nil)
-        end
-    end
-end
+-- [Modularized] Tab 10 Bags & Bank panel moved to ui/tabs_bags.lua
 
 -- ----------------------------------------------------------------------------
 -- Tab 11: Potions Routing Panel (Embedded Panel)

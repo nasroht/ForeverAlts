@@ -5,6 +5,29 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-22
+
+### Added
+- **Obsidian Gold (Spacious) Theme (`ui.lua`, `ui/tabs_settings.lua`, `data.lua`, `core.lua`)**: Promoted the warm obsidian & gold spacious layout theme (`OBSIDIAN`) to a full selectable option in **Settings → Color Themes**, `CycleTheme()`, prompt autocomplete, and `/falts theme obsidian` (with `/falts blizzui [on|off]` kept as a shortcut). Selecting `OBSIDIAN` automatically enables the spacious row spacing (`IsBlizzUiPreviewEnabled()`). Thanks to **Raza** from the guild **Has-Epix** for testing the theme layout!
+- **Native Blizzard Settings Entry (`ui/tabs_settings.lua`, `core.lua`)**: Added idempotent `RegisterBlizzardSettingsPanel()` under **Options → AddOns → ForeverAlts** with `InCombatLockdown()`-guarded launcher buttons for Dashboard, Features, and Settings, plus legacy `InterfaceOptions_AddCategory` fallback.
+- **Shared Styling & Pooled UI Primitives (`theme.lua`, `ui/widgets.lua`)**: Added `TEMPLATE_SPECS`, `GetPixelScale`, `PixelSnap`, `ApplyTemplate`, `AttachTooltip`, shared widgets (`CreateSectionHeader`, `CreateToggleSwitch`, `CreateScrollArea`, `CreateActionButton`), and pooled `RenderFeatureSchema`.
+
+### Changed
+- **Modular Architecture Extraction**: Extracted `modules/professions.lua`, `modules/bags_routing.lua`, `modules/mail_router.lua`, `ui/tabs_bags.lua`, and `ui/tabs_settings.lua` from `data.lua` and `ui.lua` (preserving all existing APIs, compatibility aliases, and unconditional routing guards).
+
+### Fixed
+- **Phase 5 Hardening (`modules/mail_router.lua`, `data.lua`, `ui.lua`, `core.lua`, `ui/tabs_settings.lua`)**: Fixed global `GetItemInfo` / `GetItemInfoInstant` fallback arity so `self` is never passed as argument #1; added nil-guards to all remaining popup/context-menu `:SetBackdropColor` / `:SetBackdropBorderColor` pairs; removed dead branch in `SaveRole` and duplicate `THEME_MAP` fallback in `core.lua`; added `GameTooltip` method nil-guards and word-wrap on the Consumables Settings tooltip.
+
+## [1.12.4] - 2026-12-22
+
+### Fixed
+- **Black Minimap Button (`minimap.lua`)**: Added a proper `.icon` `ARTWORK` texture (FileDataID `133741` / `INV_Misc_Book_09` with `SetTexCoord(0.08, 0.92, 0.08, 0.92)`), switched minimap button layers to standard Blizzard FileDataIDs (`136467` background with `.background` alias, `136430` tracking border, `136477` zoom highlight), removed the legacy `[A]` FontString, and stopped tinting `bg` near-black with `t.bg` in `CreateMinimapButton()` and `UpdateMinimapTheme()`. Thanks to Raza from the guild Has-Epix for reporting this!
+
+## [1.12.3] - 2026-12-22
+
+### Fixed
+- **Saved UI Scale Sanitization (`data.lua`, `ui.lua`)**: Added `ForeverAlts:NormalizeScale(scale)` and applied it in `InitDB()`, `CreateModernMainFrame()`, `SetScale()`, and `CycleScale()`. Automatically converts percentage values (e.g. `100` written by a colliding SavedVariables file) to multiplier form (`1.0x`), replaces invalid/`NaN`/`inf` values with `1.0`, and clamps to `0.7–1.8`, preventing `Texture:SetTexCoord(): TexCoord out of range` crashes inside `Toggle()`. Thanks to Raza from the guild Has-Epix for reporting and beta-testing this fix!
+
 ## [1.12.2] - 2026-12-22
 
 ### Fixed & Improved

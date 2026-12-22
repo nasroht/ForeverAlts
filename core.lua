@@ -371,6 +371,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if ForeverAlts.ScanCurrentInventory then ForeverAlts:ScanCurrentInventory(false) end
         if ForeverAlts.CheckBagAddonConflict then ForeverAlts:CheckBagAddonConflict(false) end
         if ForeverAlts.InitBagSortButton then ForeverAlts:InitBagSortButton() end
+        if ForeverAlts.RegisterBlizzardSettingsPanel then pcall(ForeverAlts.RegisterBlizzardSettingsPanel, ForeverAlts) end
 
         -- Immediate snapshot
         local char = ForeverAlts:CollectCurrentCharacter(false, true, event)
@@ -1100,40 +1101,19 @@ local function SlashHandler(msg)
 
     elseif cmd == "theme" then
         if arg and arg ~= "" then
-            local map = ForeverAlts.THEME_MAP or {
-                default = "DEFAULT",
-                def = "DEFAULT",
-                blizzard = "BLIZZARD",
-                blizz = "BLIZZARD",
-                wow = "BLIZZARD",
-                dark = "DARK",
-                drk = "DARK",
-                amber = "AMBER",
-                amb = "AMBER",
-                green = "GREEN",
-                grn = "GREEN",
-                cyan = "CYAN",
-                cyn = "CYAN",
-                mono = "MONO",
-                safe = "COLORBLIND",
-                colorblind = "COLORBLIND",
-                cb = "COLORBLIND",
-                synthwave = "SYNTHWAVE",
-                syn = "SYNTHWAVE",
-                dracula = "DRACULA",
-                dra = "DRACULA",
-            }
+            local map = ForeverAlts.THEME_MAP or {}
             local choice = map[arg:lower()]
             if choice and ForeverAlts.THEMES and ForeverAlts.THEMES[choice] then
                 if ForeverAltsDB and ForeverAltsDB.settings then
                     ForeverAltsDB.settings.theme = choice
                     ForeverAltsDB.settings.themeExplicit = true
+                    ForeverAltsDB.settings.blizzUiPreview = (choice == "OBSIDIAN")
                 end
                 if ForeverAlts.ApplyTheme then ForeverAlts:ApplyTheme() end
                 if ForeverAlts.Render then ForeverAlts:Render() end
                 ForeverAlts:Print(string.format("Theme set to %s (%s).", choice, ForeverAlts.THEMES[choice].tag or choice))
             else
-                ForeverAlts:Print("Usage: |cff00ff66/fa theme <default|blizzard|amber|green|cyan|mono|safe|synthwave|dracula>|r")
+                ForeverAlts:Print("Usage: |cff00ff66/fa theme <default|blizzard|amber|green|cyan|mono|safe|synthwave|dracula|obsidian>|r")
             end
         else
             if ForeverAlts.CycleTheme then

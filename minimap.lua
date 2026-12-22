@@ -32,35 +32,34 @@ function ForeverAlts:CreateMinimapButton()
     minimapBtn:RegisterForDrag("LeftButton")
     minimapBtn:SetClampedToScreen(true)
 
-    local t = (ForeverAlts.GetTheme and ForeverAlts:GetTheme()) or {
-        bg = { 0.04, 0.08, 0.06 },
-        barFill = "|cff00ff66"
-    }
-
-    -- Background disc
+    -- Background disc (FileDataID 136467 = UI-Minimap-Background)
     local bg = minimapBtn:CreateTexture(nil, "BACKGROUND")
-    bg:SetSize(21, 21)
+    bg:SetSize(24, 24)
     bg:SetPoint("CENTER", 0, 0)
-    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    bg:SetVertexColor(t.bg[1], t.bg[2], t.bg[3], 1)
+    bg:SetTexture(136467)
     minimapBtn.bg = bg
+    minimapBtn.background = bg
 
-    -- Retro ASCII Icon text in center "[A]"
-    local iconText = minimapBtn:CreateFontString(nil, "ARTWORK")
-    iconText:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
-    iconText:SetPoint("CENTER", 0, 0)
-    iconText:SetText(string.format("%s[A]|r", t.barFill))
-    minimapBtn.iconText = iconText
+    -- Crisp book icon (FileDataID 133741 = Interface\Icons\INV_Misc_Book_09)
+    -- Exposing .icon on ARTWORK ensures both default WoW Forever and minimap skinners
+    -- (ElvUI, HidingBar, SexyMap, MBB, Masque) render the icon instead of a black disc.
+    local icon = minimapBtn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(18, 18)
+    icon:SetPoint("CENTER", 0, 0)
+    icon:SetTexture(133741)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetVertexColor(1, 1, 1, 1)
+    minimapBtn.icon = icon
 
-    -- Circular tracking border
+    -- Circular tracking border (FileDataID 136430 = MiniMap-TrackingBorder)
     local border = minimapBtn:CreateTexture(nil, "OVERLAY")
     border:SetSize(52, 52)
     border:SetPoint("TOPLEFT", 0, 0)
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetTexture(136430)
     minimapBtn.border = border
 
-    -- Mouse highlight
-    minimapBtn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-Button-Highlight")
+    -- Mouse highlight (FileDataID 136477 = UI-Minimap-ZoomButton-Highlight)
+    minimapBtn:SetHighlightTexture(136477, "ADD")
 
     -- Dragging handling: uses cursor delta threshold to distinguish actual drags from clicks
     minimapBtn:SetScript("OnDragStart", function(self)
@@ -238,13 +237,11 @@ end
 
 function ForeverAlts:UpdateMinimapTheme()
     if not minimapBtn then return end
-    local t = (CLIAlts.GetTheme and ForeverAlts:GetTheme())
-    if not t then return end
-    if minimapBtn.bg and t.bg then
-        minimapBtn.bg:SetVertexColor(t.bg[1], t.bg[2], t.bg[3], 1)
+    if minimapBtn.icon and minimapBtn.icon.SetVertexColor then
+        minimapBtn.icon:SetVertexColor(1, 1, 1, 1)
     end
-    if minimapBtn.iconText and t.barFill then
-        minimapBtn.iconText:SetText(string.format("%s[A]|r", t.barFill))
+    if minimapBtn.bg and minimapBtn.bg.SetVertexColor then
+        minimapBtn.bg:SetVertexColor(1, 1, 1, 1)
     end
 end
 
