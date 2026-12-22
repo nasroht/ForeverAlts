@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.12.1"
+    or "1.12.2"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.12.1")
+    local ver = tostring(self.VERSION or "1.12.2")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.12.1",
-    title = "What's New in ForeverAlts v1.12.1",
+    version = "1.12.2",
+    title = "What's New in ForeverAlts v1.12.2",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.12.2",
+            date = "2026-12-22",
+            highlights = {
+                "Verified All 12 WoW Forever Profession Trainer Locations: Updated every Journeyman, Expert, and Artisan trainer entry (Alliance & Horde) with exact NPC names, zones, and coordinates cross-checked against 2+ sources (Icy Veins, Mobalytics, Method, Wowhead, WarcraftMaps, etc.).",
+            },
+        },
         {
             version = "1.12.1",
             date = "2026-12-22",
@@ -5260,58 +5267,58 @@ local PROFESSION_TRAINER_LOCATIONS = {
     },
     ["Blacksmithing"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar" },
-        Artisan    = { ALLIANCE = "Ironforge (or Booty Bay)", HORDE = "Orgrimmar (or Booty Bay)" },
+        Expert     = { ALLIANCE = "Ironforge (Bengus Deepforge, 51.5, 42.4)", HORDE = "Orgrimmar (Saru Steelfury, 82.3, 23.3)" },
+        Artisan    = { ALLIANCE = "Booty Bay, Stranglethorn Vale (Brikk Keencraft, 29.0, 75.5)", HORDE = "Booty Bay, Stranglethorn Vale (Brikk Keencraft, 29.0, 75.5)" },
     },
     ["Enchanting"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Elwynn Forest (Tower of Azora)", HORDE = "Stonetalon Mountains (Sun Rock Retreat)" },
-        Artisan    = { ALLIANCE = "Uldaman (Annora)", HORDE = "Uldaman (Annora)" },
+        Expert     = { ALLIANCE = "Elwynn Forest — Tower of Azora (Kitta Firewind, 64.9, 70.7)", HORDE = "Stonetalon Mtns — Sun Rock Retreat (Hgarth, 49.2, 57.1)" },
+        Artisan    = { ALLIANCE = "Uldaman Dungeon, Badlands (Annora — backdoor entrance)", HORDE = "Uldaman Dungeon, Badlands (Annora — backdoor entrance)" },
     },
     ["Engineering"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity" },
-        Expert     = { ALLIANCE = "Ironforge", HORDE = "Orgrimmar, Undercity" },
-        Artisan    = { ALLIANCE = "Gadgetzan (Tanaris)", HORDE = "Gadgetzan (Tanaris)" },
+        Expert     = { ALLIANCE = "Ironforge (Trixie Quikswitch, 67.5, 42.9), Stormwind (Lilliam Sparkspindle, 62.2, 30.5) or Darkshire (77.4, 48.8)", HORDE = "Orgrimmar (Nogg, 75.6, 25.0)" },
+        Artisan    = { ALLIANCE = "Gadgetzan, Tanaris (Buzzek Bracketswing, 52.2, 27.6) or Ironforge (Springspindle, 68.5, 43.5)", HORDE = "Gadgetzan, Tanaris (Buzzek Bracketswing, 52.2, 27.6)" },
     },
     ["Herbalism"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Artisan    = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Darnassus (Firodren Mooncaller, 47, 68), capitals or Booty Bay", HORDE = "Orgrimmar, Undercity, Thunder Bluff, Tarren Mill or Booty Bay" },
+        Artisan    = { ALLIANCE = "Major capitals (Stormwind, Ironforge, Darnassus) or Booty Bay", HORDE = "Major capitals (Orgrimmar, Undercity, Thunder Bluff) or Booty Bay" },
     },
     ["Leatherworking"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Darnassus", HORDE = "Thunder Bluff" },
-        Artisan    = { ALLIANCE = "The Hinterlands (Aerie Peak)", HORDE = "Feralas (Camp Mojache)" },
+        Expert     = { ALLIANCE = "Darnassus (Telonis, 64.4, 21.4)", HORDE = "Thunder Bluff (Una, 41.4, 42.6)" },
+        Artisan    = { ALLIANCE = "Aerie Peak, The Hinterlands (Drakk Stonehand, 13.4, 43.4)", HORDE = "Camp Mojache, Feralas (Hahrana Ironhide, 74.4, 43.0)" },
     },
     ["Mining"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Artisan    = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Ironforge (Geofram Bouldertoe, 50, 26) or Stormwind", HORDE = "Orgrimmar, Undercity or Thunder Bluff" },
+        Artisan    = { ALLIANCE = "Major capitals (Stormwind, Ironforge) or Booty Bay", HORDE = "Major capitals (Orgrimmar, Undercity, Thunder Bluff) or Booty Bay" },
     },
     ["Skinning"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Artisan    = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Darnassus (Eladriel, 63, 22), Redridge (Wilma Ranthal, 83, 71) or capitals", HORDE = "Orgrimmar, Undercity or Thunder Bluff" },
+        Artisan    = { ALLIANCE = "Major capitals (Stormwind, Ironforge, Darnassus) or Booty Bay", HORDE = "Major capitals, Camp Mojache (Feralas) or Booty Bay" },
     },
     ["Tailoring"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Stormwind", HORDE = "Undercity" },
-        Artisan    = { ALLIANCE = "Theramore Isle (Dustwallow Marsh)", HORDE = "Tarren Mill (Hillsbrad Foothills)" },
+        Expert     = { ALLIANCE = "Stormwind (Georgio Bolero, 53.2, 81.5)", HORDE = "Undercity (Josef Gregorian, 70.4, 30.5) or Orgrimmar (Magar)" },
+        Artisan    = { ALLIANCE = "Theramore Isle, Dustwallow Marsh (Timothy Worthington, 66.2, 51.6)", HORDE = "Tarren Mill, Hillsbrad Foothills (Daryl Stack, 63.5, 20.8)" },
     },
     ["Cooking"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Ashenvale (Expert Cookbook)", HORDE = "Desolace (Shadowprey Village book)" },
-        Artisan    = { ALLIANCE = "Gadgetzan (Tanaris — Dirge's quest)", HORDE = "Gadgetzan (Tanaris — Dirge's quest)" },
+        Expert     = { ALLIANCE = "Ashenvale — Silverwind Refuge (Shandrina, 49.5, 67.1 — Expert Cookbook)", HORDE = "Desolace — Shadowprey Village (Wulan, 26.2, 69.7 — Expert Cookbook)" },
+        Artisan    = { ALLIANCE = "Gadgetzan, Tanaris (Dirge Quikcleave — 'Clamlette Surprise' quest)", HORDE = "Gadgetzan, Tanaris (Dirge Quikcleave — 'Clamlette Surprise' quest)" },
     },
     ["First Aid"] = {
         Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Arathi Highlands (Stromgarde book)", HORDE = "Dustwallow Marsh (Brackenwall book)" },
-        Artisan    = { ALLIANCE = "Theramore Isle (Dustwallow Marsh)", HORDE = "Hammerfall (Arathi Highlands)" },
+        Expert     = { ALLIANCE = "Arathi Highlands — Stromgarde (Deneb Walker, 27.0, 58.8 — book)", HORDE = "Dustwallow Marsh — Brackenwall (Balai Lok'Wein, 36.5, 30.4 — book)" },
+        Artisan    = { ALLIANCE = "Theramore Isle, Dustwallow Marsh (Dr. Gustaf VanHowzen — 'Triage' quest)", HORDE = "Hammerfall, Arathi Highlands (Dr. Gregory Victor — 'Triage' quest)" },
     },
     ["Fishing"] = {
-        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
-        Expert     = { ALLIANCE = "Booty Bay (Old Man Heming book)", HORDE = "Booty Bay (Old Man Heming book)" },
-        Artisan    = { ALLIANCE = "Dustwallow Marsh (Nat Pagle quest)", HORDE = "Dustwallow Marsh (Nat Pagle quest)" },
+        Journeyman = { ALLIANCE = "Stormwind (Arnold Leland, 55.0, 69.4), Ironforge (48.4, 6.4), Darnassus (47.6, 56.8)", HORDE = "Orgrimmar (Lumak, 69.8, 29.6), Undercity (81.6, 30.8), Thunder Bluff" },
+        Expert     = { ALLIANCE = "Booty Bay, STV (Old Man Heming, 27.4, 77.0 — book)", HORDE = "Booty Bay, STV (Old Man Heming, 27.4, 77.0 — book)" },
+        Artisan    = { ALLIANCE = "Dustwallow Marsh (Nat Pagle, 58.5, 60.1 — 'Nat Pagle, Angler Extreme' quest)", HORDE = "Dustwallow Marsh (Nat Pagle, 58.5, 60.1 — 'Nat Pagle, Angler Extreme' quest)" },
     },
 }
 

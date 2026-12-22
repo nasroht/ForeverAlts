@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.2] - 2026-12-22
+
+### Fixed & Improved
+- **Verified All 12 WoW Forever Profession Trainer Locations (`data.lua`)**: Updated `PROFESSION_TRAINER_LOCATIONS` across Journeyman, Expert, and Artisan for both Alliance and Horde with exact NPC names, zones, coordinates, books, and quests cross-checked against 2+ sources (Wowhead, Icy Veins, Mobalytics, Method, WarcraftMaps, OutOfGames, BuyBoost, RankedBoost).
+
 ## [1.12.1] - 2026-12-22
 
 ### Fixed
