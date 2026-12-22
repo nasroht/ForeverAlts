@@ -228,6 +228,7 @@ local function CreateDummyFrame(frameType, name, parent, template)
         tex.SetTexture = function() end
         tex.SetTexCoord = function() end
         tex.SetVertexColor = function() end
+        tex.SetColorTexture = function(self, r, g, b, a) self.colorTexture = { r, g, b, a } end
         return tex
     end
     return frame
@@ -577,12 +578,14 @@ local files = {
     "modules/professions.lua",
     "modules/bags_routing.lua",
     "modules/mail_router.lua",
+    "modules/route_explain.lua",
     "theme.lua",
     "ui/widgets.lua",
     "minimap.lua",
     "ui.lua",
     "ui/tabs_bags.lua",
     "ui/tabs_settings.lua",
+    "ui/tabs_routing_map.lua",
     "modules/tour.lua",
     "core.lua",
     "tests/selftest.lua",

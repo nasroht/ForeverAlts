@@ -4815,7 +4815,7 @@ function ForeverAlts:CreateModernMainFrame()
                     local charMaxXP = (row.charData and row.charData.maxXP and row.charData.maxXP > 0) and row.charData.maxXP or 1
                     local lvlPct = (curR / charMaxXP) * 100
                     local capRatioPct = (rested.maxRested and rested.maxRested > 0) and ((curR / rested.maxRested) * 100) or 0
-                    GameTooltip:AddLine(string.format("Current Rested: |cffffffff%s XP|r (|cff00ff66%.1f%% of level|r · %d%% of cap)", ForeverAlts:FormatNumber(curR), lvlPct, math.floor(capRatioPct + 0.5)), 0.8, 0.8, 0.8)
+                    GameTooltip:AddLine(string.format("Current Rested: |cffffffff%s XP|r (|cff00ff66%d%% of cap|r · %.1f%% of level)", ForeverAlts:FormatNumber(curR), math.floor(capRatioPct), lvlPct), 0.8, 0.8, 0.8)
                     GameTooltip:AddLine(string.format("Rested Cap: |cffffffff%s XP|r (%d%%)", ForeverAlts:FormatNumber(rested.maxRested or 0), rested.maxPercent or 150), 0.8, 0.8, 0.8)
                     if rested.isFull then
                         local wastedSec, wastedXP, _, timeStr = ForeverAlts:GetRestedWaste(row.charData)
@@ -5572,25 +5572,11 @@ function ForeverAlts:RenderCharRow(row, char, derived)
             else
                 local est = rested.isEstimate and "~" or ""
                 local curR = rested.currentRested or 0
-                local charMaxXP = (char and char.maxXP and char.maxXP > 0 and char.maxXP) or (row.charData and row.charData.maxXP and row.charData.maxXP > 0 and row.charData.maxXP) or 1
-                local rawLvlPct = (curR / charMaxXP) * 100
                 if curR <= 0 then
                     row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "0%")
                 else
-                    local pctStr
-                    if rawLvlPct >= 100 then
-                        pctStr = string.format("%s%d%%", est, math.floor(rawLvlPct + 0.5))
-                    else
-                        local floored = math.floor(rawLvlPct)
-                        local frac = math.floor((rawLvlPct - floored) * 10 + 0.5)
-                        if frac > 0 and frac < 10 then
-                            pctStr = string.format("%s%d.%d%%", est, floored, frac)
-                        elseif frac >= 10 then
-                            pctStr = string.format("%s%d%%", est, floored + 1)
-                        else
-                            pctStr = string.format("%s%d%%", est, floored)
-                        end
-                    end
+                    local capPct = math.floor(math.min(1.0, math.max(0.0, restRatio)) * 100)
+                    local pctStr = string.format("%s%d%%", est, capPct)
                     row.gaugeRest:SetProgress(restRatio, brandR, brandG, brandB, pctStr)
                 end
             end

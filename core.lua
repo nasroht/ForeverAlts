@@ -865,6 +865,11 @@ local function SlashHandler(msg)
             end
         end
 
+    elseif cmd == "routemap" or cmd == "map" then
+        if ForeverAlts.HandleRouteMapSlash then
+            ForeverAlts:HandleRouteMapSlash(arg)
+        end
+
     elseif cmd == "1" or cmd == "2" or cmd == "3" or cmd == "4" or cmd == "5" or cmd == "6" or cmd == "7" or cmd == "8" or cmd == "9" or cmd == "10" or cmd == "11" or cmd == "tab" then
         local tabId = tonumber(cmd)
         if cmd == "tab" and arg and arg ~= "" then

@@ -32,21 +32,29 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.13.1"
+    or "1.14.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.13.1")
+    local ver = tostring(self.VERSION or "1.14.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.13.1",
-    title = "What's New in ForeverAlts v1.13.1",
+    version = "1.14.0",
+    title = "What's New in ForeverAlts v1.14.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.14.0",
+            date = "2026-12-22",
+            highlights = {
+                "Route Map Viewer (/falts routemap or /falts map): Added a read-only diagnostic window with a live 9-gate Mail routing ladder, single-item trace (/falts routemap trace <itemID or link>), By Stream claimant & warning table (explicit overrides, hidden auto-routes, conflicts, legacy keyword over-claims), and a Consumables Act view with a sender simulator ('Plan as'), lazy source finder, and quantity-scaled flow diagram.",
+                "Aligned Overview Rested XP Ring to % of Cap: Updated the Overview Rested XP circular gauge text to display % of Cap (matching its filled arc and Tab 3's Rested XP Monitor) while keeping both % of cap and % of level in the hover tooltip.",
+            },
+        },
         {
             version = "1.13.1",
             date = "2026-12-22",

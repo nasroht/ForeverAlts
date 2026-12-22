@@ -5,6 +5,16 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-22
+
+### Added
+- **Route Map Viewer (`modules/route_explain.lua`, `ui/tabs_routing_map.lua`, `core.lua`, `ForeverAlts.toc`)**: Added a read-only, lazy-built diagnostic window opened with `/falts routemap [mail|cons|trace <itemID or link>|off]` (alias `/falts map`):
+  - **Mail View**: Live 9-gate Mail routing ladder with bag item counts and trace highlighting, single-item tracer (`/falts routemap trace <itemID or link>`), and a **By Stream** claimant & warning table flagging `NO_CLAIMANT`, `BANK_MISSING`, `CONFLICT_EXPLICIT`, `EXPLICIT_OVER_PROFESSION`, `HIDDEN_AUTO`, and `LEGACY_OVERCLAIM`.
+  - **Consumables View**: Category tabs (shortened **`Imbues`** label to fit cleanly), session-only **`Plan as`** sender simulator with explanatory tooltip, Act list with verbatim waiting causes and lazy **`Find sources`** lookup, quantity-scaled pooled texture flow diagram, and next-sender hint footer.
+
+### Fixed
+- **Overview Rested XP Ring Alignment (`ui.lua`)**: Updated the Overview `gaugeRest` circular gauge readout to display **`% of Cap`** (matching its filled arc and Tab 3's Rested XP Monitor instead of `% of level`), and reordered the hover tooltip to lead with `% of cap` alongside `% of level`.
+
 ## [1.13.1] - 2026-12-22
 
 ### Changed

@@ -4736,6 +4736,15 @@ function ForeverAlts:RunSelfTest()
         })
         Assert(row1.alpha == 1.0, "ConsolidatedOverview: active capped alt is fully opaque")
         Assert(row1.backdropBorderColor ~= nil, "ConsolidatedOverview: row has backdrop border set")
+
+        local partialChar = { name = "PartialAlt", level = 2, xp = 580, maxXP = 900, classFile = "WARLOCK", faction = "Alliance" }
+        self:RenderCharRow(row1, partialChar, {
+            xpData = { curXP = 580, maxXP = 900, percent = 64, ratio = 580 / 900, isMaxLevel = false },
+            rested = { currentRested = 801, maxRested = 1350, percent = 89, ratio = 801 / 1350, isFull = false, isMaxLevel = false },
+            wastedSec = 0, wastedXP = 0,
+        })
+        Assert(row1.gaugeRest.valText:GetText() == "59%",
+            "ConsolidatedOverview: gaugeRest displays % of Cap (59%) matching its arc and Tab 3, not % of level (89%)")
     end
 
     do
@@ -10020,6 +10029,381 @@ function ForeverAlts:RunSelfTest()
             Assert(okTheme, "MinimapIcon: UpdateMinimapTheme executes cleanly: " .. tostring(errTheme))
         end
         runMinimapIconTests()
+    end
+
+    do -- Route Map Prototype (T1 - T11)
+        local function runRouteMapPrototypeTests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevGetItemInfo = self.GetItemInfo
+            local prevGetItemInfoInstant = self.GetItemInfoInstant
+            local prevGlobalGetItemInfo = GetItemInfo
+            local prevGlobalGetItemInfoInstant = GetItemInfoInstant
+            local prevUnitFaction = UnitFactionGroup
+            local prevInCombat = InCombatLockdown
+            local prevPrint = self.Print
+            local prevChatAdd = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage
+
+            local function DeepCopy(val, seen)
+                if type(val) ~= "table" then return val end
+                seen = seen or {}
+                if seen[val] then return seen[val] end
+                local copy = {}
+                seen[val] = copy
+                for k, v in pairs(val) do
+                    copy[DeepCopy(k, seen)] = DeepCopy(v, seen)
+                end
+                return copy
+            end
+
+            local function DeepEqual(a, b, seen)
+                if a == b then return true end
+                if type(a) ~= "table" or type(b) ~= "table" then return false end
+                seen = seen or {}
+                if seen[a] and seen[a] == b then return true end
+                seen[a] = b
+                for k, v in pairs(a) do
+                    if not DeepEqual(v, b[k], seen) then return false end
+                end
+                for k in pairs(b) do
+                    if a[k] == nil then return false end
+                end
+                return true
+            end
+
+            local function mkChar(key, name, classFile, level, extra)
+                local c = {
+                    key = key,
+                    fullName = key,
+                    name = name or key,
+                    class = classFile,
+                    classFile = classFile,
+                    level = level or 60,
+                    ruleset = "NORMAL",
+                    faction = "Alliance",
+                    inventory = {},
+                }
+                if extra then
+                    for k, v in pairs(extra) do c[k] = v end
+                end
+                return c
+            end
+
+            local function mkDB(chars, settings, potions)
+                local s = {
+                    activeTab = 1,
+                    mailFullStacksOnly = false,
+                    mailProfitGuard = false,
+                    skipMaxedCrafters = false,
+                    autoMailConsumables = false,
+                }
+                if settings then
+                    for k, v in pairs(settings) do s[k] = v end
+                end
+                return {
+                    settings = s,
+                    characters = chars,
+                    potions = potions,
+                }
+            end
+
+            local function HasWarning(map, code, streamKey)
+                for _, w in ipairs(map.warnings or {}) do
+                    if w.code == code and (streamKey == nil or w.streamKey == streamKey) then
+                        return w
+                    end
+                end
+                return nil
+            end
+
+            local itemDB = {
+                [2589]  = { "Linen Cloth", "|cffffffff|Hitem:2589::::::::1:::::::|h[Linen Cloth]|h|r", 1, 1, 1, "Trade Goods", "Cloth", 20, "", 0, 13, 7, 5, 0 },
+                [2996]  = { "Bolt of Linen Cloth", "|cffffffff|Hitem:2996::::::::1:::::::|h[Bolt of Linen Cloth]|h|r", 1, 5, 1, "Trade Goods", "Cloth", 20, "", 0, 40, 7, 5, 0 },
+                [2447]  = { "Peacebloom", "|cffffffff|Hitem:2447::::::::1:::::::|h[Peacebloom]|h|r", 1, 5, 1, "Trade Goods", "Herb", 20, "", 0, 10, 7, 9, 0 },
+                [2770]  = { "Copper Ore", "|cffffffff|Hitem:2770::::::::1:::::::|h[Copper Ore]|h|r", 1, 5, 1, "Trade Goods", "Metal & Stone", 20, "", 0, 5, 7, 7, 0 },
+                [2318]  = { "Light Leather", "|cffffffff|Hitem:2318::::::::1:::::::|h[Light Leather]|h|r", 1, 5, 1, "Trade Goods", "Leather", 20, "", 0, 15, 7, 6, 0 },
+                [10940] = { "Strange Dust", "|cffffffff|Hitem:10940::::::::1:::::::|h[Strange Dust]|h|r", 1, 10, 1, "Trade Goods", "Enchanting", 20, "", 0, 20, 7, 12, 0 },
+                [215257] = { "Scroll of Comprehension", "|cff1eff00|Hitem:215257::::::::1:::::::|h[Scroll of Comprehension]|h|r", 2, 10, 1, "Consumable", "Scroll", 1, "", 0, 100, 0, 4, 0 },
+                [50001] = { "Green BoE Blade", "|cff1eff00|Hitem:50001::::::::20:::::::|h[Green BoE Blade]|h|r", 2, 20, 15, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 0, 500, 2, 7, 2 },
+                [4632]  = { "Ornate Bronze Lockbox", "|cffffffff|Hitem:4632::::::::1:::::::|h[Ornate Bronze Lockbox]|h|r", 1, 20, 1, "Miscellaneous", "Junk", 1, "", 0, 100, 15, 0, 0 },
+                [2598]  = { "Pattern: Red Linen Robe", "|cffffffff|Hitem:2598::::::::1:::::::|h[Pattern: Red Linen Robe]|h|r", 1, 10, 1, "Recipe", "Tailoring", 1, "", 0, 50, 9, 2, 0 },
+                [13446] = { "Major Healing Potion", "|cffffffff|Hitem:13446::::::::60:::::::|h[Major Healing Potion]|h|r", 1, 55, 45, "Consumable", "Potion", 5, "", 0, 100, 0, 1, 0 },
+            }
+
+            local function MockGetItemInfo(idOrLink)
+                local id = tonumber(idOrLink)
+                if not id and type(idOrLink) == "string" then
+                    id = tonumber(idOrLink:match("item:(%d+)"))
+                end
+                local row = id and itemDB[id]
+                if row then return unpack(row) end
+                return nil
+            end
+
+            local okAll, errAll = pcall(function()
+                self.GetItemInfo = MockGetItemInfo
+                GetItemInfo = MockGetItemInfo
+                self.GetItemInfoInstant = nil
+                GetItemInfoInstant = nil
+                UnitFactionGroup = function() return "Alliance" end
+                InCombatLockdown = function() return false end
+
+                -- T1: Parity between RouteMap, GetMailRoutingOverview, and GetMaterialDestination
+                local charsT1 = {
+                    ["Main"]    = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Tailor"]  = mkChar("Tailor", "Tailor", "MAGE", 40, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 120 } } } }),
+                    ["Alch"]    = mkChar("Alch", "Alch", "PRIEST", 42, { tier = "CORE", professions = { primary = { { name = "Alchemy", rank = 150 } } } }),
+                    ["Miner"]   = mkChar("Miner", "Miner", "PALADIN", 45, { tier = "CORE", professions = { primary = { { name = "Blacksmithing", rank = 140 } } } }),
+                    ["Skinner"] = mkChar("Skinner", "Skinner", "HUNTER", 38, { tier = "CORE", professions = { primary = { { name = "Leatherworking", rank = 110 } } } }),
+                    ["Ench"]    = mkChar("Ench", "Ench", "WARLOCK", 50, { tier = "CORE", professions = { primary = { { name = "Enchanting", rank = 160 } } } }),
+                    ["Mule"]    = mkChar("Mule", "Mule", "ROGUE", 10, { tier = "BANK", mailStreams = { bank_overflow = true } }),
+                }
+                ForeverAltsDB = mkDB(charsT1)
+                self.curPlayerKey = "Main"
+                self.curPlayerPrimary = "Main"
+                self.curPlayerName = "Main"
+                self.curPlayerFullName = "Main"
+
+                local mapT1 = self:GetRouteMapMail()
+                local ovT1 = self:GetMailRoutingOverview()
+                local ovByKey = {}
+                for _, e in ipairs(ovT1) do ovByKey[e.key] = e end
+                Assert(#mapT1.gates == 9, "RouteMap T1: ladder has exactly 9 gates")
+
+                local parityItems = {
+                    { key = "cloth",   id = 2589,  sub = 5 },
+                    { key = "herbs",   id = 2447,  sub = 9 },
+                    { key = "ore",     id = 2770,  sub = 7 },
+                    { key = "leather", id = 2318,  sub = 6 },
+                    { key = "ench",    id = 10940, sub = 12 },
+                }
+                for _, pi in ipairs(parityItems) do
+                    local st = mapT1.streamsByKey[pi.key]
+                    local ov = ovByKey[pi.key]
+                    local real = self:GetMaterialDestination(pi.id, nil, 7, pi.sub, 1)
+                    Assert(st ~= nil and ov ~= nil and real ~= nil, "RouteMap T1: stream/overview/dest exist for " .. pi.key)
+                    Assert(st.winner == ov.destChar and st.winnerName == ov.destName, "RouteMap T1: winner matches overview for " .. pi.key)
+                    Assert(st.winnerName == real.destName, "RouteMap T1: winner matches GetMaterialDestination for " .. pi.key)
+                end
+
+                -- First Aid nuance: overview routes any cloth to First Aid, while router only sends raw bandage cloth (not bolts)
+                ForeverAltsDB = mkDB({
+                    ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Medic"] = mkChar("Medic", "Medic", "PRIEST", 30, { routeFirstAid = true }),
+                })
+                local mapFA = self:GetRouteMapMail()
+                local destRaw = self:GetMaterialDestination(2589, nil, 7, 5, 1)
+                local destBolt = self:GetMaterialDestination(2996, nil, 7, 5, 1)
+                Assert(mapFA.streamsByKey["cloth"].winnerName == "Medic", "RouteMap T1 FA nuance: overview routes cloth stream to First Aid Medic")
+                Assert(destRaw ~= nil and destRaw.destName == "Medic", "RouteMap T1 FA nuance: raw Linen Cloth routes to First Aid Medic")
+                Assert(destBolt == nil, "RouteMap T1 FA nuance: Bolt of Linen Cloth does NOT route to First Aid")
+
+                -- T2: HIDDEN_AUTO
+                ForeverAltsDB = mkDB({
+                    ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Alch"] = mkChar("Alch", "Alch", "PRIEST", 40, {
+                        mailStreams = { cloth = true },
+                        professions = { primary = { { name = "Alchemy", rank = 200 } } },
+                    }),
+                    ["Mule"] = mkChar("Mule", "Mule", "ROGUE", 1, { tier = "BANK", mailStreams = { bank_overflow = true } }),
+                })
+                local mapT2 = self:GetRouteMapMail()
+                local herbT2 = mapT2.streamsByKey["herbs"]
+                Assert(herbT2 and herbT2.winnerName == "Alch", "RouteMap T2: Herbs winner is Alch")
+                Assert(herbT2 and herbT2.tier == "profession", "RouteMap T2: Herbs tier is profession")
+                Assert(HasWarning(mapT2, "HIDDEN_AUTO", "herbs") ~= nil, "RouteMap T2: HIDDEN_AUTO warning emitted for herbs")
+
+                -- T3: EXPLICIT_OVER_PROFESSION
+                ForeverAltsDB = mkDB({
+                    ["Main"]    = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Tailor"]  = mkChar("Tailor", "Tailor", "MAGE", 60, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 50 } } } }),
+                    ["Hoarder"] = mkChar("Hoarder", "Hoarder", "ROGUE", 20, { mailStreams = { cloth = true } }),
+                })
+                local mapT3 = self:GetRouteMapMail()
+                local clothT3 = mapT3.streamsByKey["cloth"]
+                local wT3 = HasWarning(mapT3, "EXPLICIT_OVER_PROFESSION", "cloth")
+                Assert(clothT3 and clothT3.winnerName == "Hoarder" and clothT3.tier == "explicit", "RouteMap T3: Hoarder wins cloth explicitly")
+                Assert(wT3 ~= nil and wT3.text:find("Tailor", 1, true) ~= nil, "RouteMap T3: EXPLICIT_OVER_PROFESSION names Tailor")
+
+                -- T4: CONFLICT_EXPLICIT
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["MinerA"] = mkChar("MinerA", "MinerA", "PALADIN", 40, { tier = "RESERVE", mailStreams = { ore = true } }),
+                    ["MinerB"] = mkChar("MinerB", "MinerB", "WARRIOR", 40, { tier = "CORE", mailStreams = { ore = true } }),
+                })
+                local mapT4 = self:GetRouteMapMail()
+                local oreT4 = mapT4.streamsByKey["ore"]
+                local wT4 = HasWarning(mapT4, "CONFLICT_EXPLICIT", "ore")
+                Assert(oreT4 and oreT4.winnerName == "MinerB", "RouteMap T4: CORE MinerB wins ore conflict")
+                Assert(wT4 ~= nil and wT4.text:find("MinerA", 1, true) ~= nil, "RouteMap T4: CONFLICT_EXPLICIT lists MinerA")
+
+                -- T5: LEGACY_OVERCLAIM
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Legacy"] = mkChar("Legacy", "Legacy", "PRIEST", 40, { supply_role = "Herbs" }),
+                })
+                local mapT5a = self:GetRouteMapMail()
+                Assert(HasWarning(mapT5a, "LEGACY_OVERCLAIM", "ore") ~= nil, "RouteMap T5a: 'Herbs' reports LEGACY_OVERCLAIM on ore")
+
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Legacy"] = mkChar("Legacy", "Legacy", "HUNTER", 40, { supply_role = "Leather & Hides" }),
+                })
+                local mapT5b = self:GetRouteMapMail()
+                Assert(HasWarning(mapT5b, "LEGACY_OVERCLAIM", "ench") ~= nil, "RouteMap T5b: 'Leather & Hides' reports LEGACY_OVERCLAIM on ench")
+                Assert(HasWarning(mapT5b, "LEGACY_OVERCLAIM", "boe") ~= nil, "RouteMap T5b: 'Leather & Hides' reports LEGACY_OVERCLAIM on boe")
+
+                -- T6: NO_CLAIMANT and BANK_MISSING
+                ForeverAltsDB = mkDB({
+                    ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
+                })
+                local mapT6 = self:GetRouteMapMail()
+                Assert(HasWarning(mapT6, "NO_CLAIMANT", nil) ~= nil, "RouteMap T6: NO_CLAIMANT warning emitted")
+                Assert(HasWarning(mapT6, "BANK_MISSING", nil) ~= nil, "RouteMap T6: BANK_MISSING warning emitted")
+
+                -- T7: Consumable status buckets + Act model
+                Assert(self:GetConsumableStatusBucket("ok") == "STOCKED", "RouteMap T7: ok -> STOCKED")
+                Assert(self:GetConsumableStatusBucket("sender-exact") == "STOCKED", "RouteMap T7: sender-exact -> STOCKED")
+                Assert(self:GetConsumableStatusBucket("sender-surplus") == "STOCKED", "RouteMap T7: sender-surplus -> STOCKED")
+                Assert(self:GetConsumableStatusBucket("queued") == "INCOMING", "RouteMap T7: queued -> INCOMING")
+                Assert(self:GetConsumableStatusBucket("partial") == "INCOMING", "RouteMap T7: partial -> INCOMING")
+                Assert(self:GetConsumableStatusBucket("locked") == "WAITING", "RouteMap T7: locked -> WAITING")
+                Assert(self:GetConsumableStatusBucket("empty-surplus") == "WAITING", "RouteMap T7: empty-surplus -> WAITING")
+                Assert(self:GetConsumableStatusBucket("sender-low") == "WAITING", "RouteMap T7: sender-low -> WAITING")
+                Assert(self:GetConsumableStatusBucket("na") == "NA", "RouteMap T7: na -> NA")
+                Assert(self:GetConsumableStatusBucket("paused") == "NA", "RouteMap T7: paused -> NA")
+
+                ForeverAltsDB = mkDB({
+                    ["Main"]  = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                    ["Alt20"] = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                    ["Alt58"] = mkChar("Alt58", "Alt58", "WARRIOR", 58),
+                }, nil, { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3 })
+                local rawDist = self:ComputePotionDistribution({ senderKey = "Main", categoryId = "potions" })
+                local act = self:GetConsumablesActModel({ planAsKey = "Main", categoryId = "potions" })
+                local row20, row58 = nil, nil
+                for _, r in ipairs(act.rows) do
+                    if r.altKey == "Alt20" then row20 = r end
+                    if r.altKey == "Alt58" then row58 = r end
+                end
+                Assert(row20 ~= nil and #row20.waiting > 0, "RouteMap T7: Alt20 is WAITING")
+                Assert(row20 and rawDist.cellPlan["Alt20:healing"] and row20.waiting[1].cause == rawDist.cellPlan["Alt20:healing"].reason,
+                    "RouteMap T7: Alt20 waiting cause matches engine reason verbatim")
+                Assert(row58 ~= nil and #row58.incoming > 0, "RouteMap T7: Alt58 is INCOMING")
+                Assert(#act.flows > 0 and act.flows[1].destKey == "Alt58", "RouteMap T7: flow targets Alt58")
+
+                -- T8: Strictly read-only (both with nil potions and initialized potions)
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                    ["Tailor"] = mkChar("Tailor", "Tailor", "MAGE", 50, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 120 } } } }),
+                    ["Alt20"]  = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                }, nil, nil)
+                local snapNil = DeepCopy(ForeverAltsDB)
+                self:GetRouteMapMail()
+                self:TraceMailItem(2589)
+                self:GetRouteMapBagFlow()
+                self:GetConsumablesActModel({ planAsKey = "Main", categoryId = "potions" })
+                self:FindConsumableSourcesFor("Alt20", "potions")
+                Assert(DeepEqual(ForeverAltsDB, snapNil), "RouteMap T8: ForeverAltsDB unchanged when potions was nil")
+
+                ForeverAltsDB.potions = { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3 }
+                local snapInit = DeepCopy(ForeverAltsDB)
+                self:ClearRouteMapCaches()
+                self:GetRouteMapMail()
+                self:TraceMailItem(2589)
+                self:GetRouteMapBagFlow()
+                self:GetConsumablesActModel({ planAsKey = "Main", categoryId = "potions" })
+                self:FindConsumableSourcesFor("Alt20", "potions")
+                Assert(DeepEqual(ForeverAltsDB, snapInit), "RouteMap T8: ForeverAltsDB unchanged when potions was initialized")
+
+                -- T9: Wire pool creates 0 new textures on second render
+                local wireParent = CreateFrame("Frame", nil, UIParent)
+                local texCount = 0
+                local origCreateTex = wireParent.CreateTexture
+                wireParent.CreateTexture = function(selfRef, ...)
+                    texCount = texCount + 1
+                    return origCreateTex(selfRef, ...)
+                end
+                local w1 = self.RouteMap.AcquireWire(wireParent)
+                local w2 = self.RouteMap.AcquireWire(wireParent)
+                local w3 = self.RouteMap.AcquireWire(wireParent)
+                w1:Place(10, 10, 100, 10, { thickness = 2, r = 1, g = 1, b = 1, a = 1 })
+                w2:Place(10, 20, 100, 60, { thickness = 3, r = 0, g = 1, b = 1, a = 1, lane = 0.4 })
+                w3:Place(20, 10, 20, 80, { thickness = 2, r = 1, g = 0, b = 0, a = 1 })
+                local afterFirst = texCount
+                self.RouteMap.ReleaseAll(wireParent)
+                local w4 = self.RouteMap.AcquireWire(wireParent)
+                local w5 = self.RouteMap.AcquireWire(wireParent)
+                local w6 = self.RouteMap.AcquireWire(wireParent)
+                w4:Place(10, 10, 100, 10, { thickness = 2, r = 1, g = 1, b = 1, a = 1 })
+                w5:Place(10, 20, 100, 60, { thickness = 3, r = 0, g = 1, b = 1, a = 1, lane = 0.6 })
+                w6:Place(20, 10, 20, 80, { thickness = 2, r = 1, g = 0, b = 0, a = 1 })
+                Assert(afterFirst > 0 and texCount == afterFirst, "RouteMap T9: Wire pool creates 0 new textures on second acquire/place")
+
+                -- T10: TraceMailItem covers 5 gates + nil route note
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Mage"]   = mkChar("Mage", "Mage", "MAGE", 40, { routeMageScrolls = true }),
+                    ["Tailor"] = mkChar("Tailor", "Tailor", "PRIEST", 40, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 120 } } } }),
+                    ["Ench"]   = mkChar("Ench", "Ench", "WARLOCK", 40, { tier = "CORE", professions = { primary = { { name = "Enchanting", rank = 120 } } } }),
+                    ["Rogue"]  = mkChar("Rogue", "Rogue", "ROGUE", 40),
+                })
+                local trScroll = self:TraceMailItem(215257)
+                local trTrade  = self:TraceMailItem(2589)
+                local trBoe    = self:TraceMailItem(50001)
+                local trLock   = self:TraceMailItem(4632)
+                local trRecipe = self:TraceMailItem(2598)
+                local trNil    = self:TraceMailItem(13446)
+                Assert(trScroll.gateId == "scrolls" and trScroll.dest == "Mage", "RouteMap T10: scroll traces to scrolls gate -> Mage")
+                Assert(trTrade.gateId == "trade" and trTrade.dest == "Tailor", "RouteMap T10: linen cloth traces to trade gate -> Tailor")
+                Assert(trBoe.gateId == "boe" and trBoe.dest == "Ench", "RouteMap T10: green BoE traces to boe gate -> Ench")
+                Assert(trLock.gateId == "lockbox" and trLock.dest == "Rogue", "RouteMap T10: lockbox traces to lockbox gate -> Rogue")
+                Assert(trRecipe.gateId == "recipe" and trRecipe.dest == "Tailor", "RouteMap T10: recipe traces to recipe gate -> Tailor")
+                Assert(trNil.dest == nil and trNil.note:find("kept in bags", 1, true) ~= nil, "RouteMap T10: nil route returns kept in bags note")
+
+                -- T11: Slash command integration
+                local printed = {}
+                self.Print = function(_, msg) table.insert(printed, tostring(msg)) end
+                if DEFAULT_CHAT_FRAME then
+                    DEFAULT_CHAT_FRAME.AddMessage = function(_, msg) table.insert(printed, tostring(msg)) end
+                end
+                local slash = SlashCmdList["FOREVERALTS"]
+                Assert(type(slash) == "function", "RouteMap T11: FOREVERALTS slash handler exists")
+                local ok1 = pcall(slash, "routemap")
+                local ok2 = pcall(slash, "routemap mail")
+                local ok3 = pcall(slash, "routemap cons")
+                printed = {}
+                local ok4 = pcall(slash, "routemap trace 2589")
+                local traceLineCount = #printed
+                local ok5 = pcall(slash, "routemap off")
+                Assert(ok1 and ok2 and ok3 and ok4 and ok5, "RouteMap T11: all slash subcommands run without error")
+                Assert(traceLineCount == 1, "RouteMap T11: trace prints exactly 1 line (got " .. tostring(traceLineCount) .. ")")
+                InCombatLockdown = function() return true end
+                local okCombat = pcall(slash, "routemap")
+                Assert(okCombat, "RouteMap T11: combat lockdown refuses cleanly without error")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self.GetItemInfo = prevGetItemInfo
+            self.GetItemInfoInstant = prevGetItemInfoInstant
+            GetItemInfo = prevGlobalGetItemInfo
+            GetItemInfoInstant = prevGlobalGetItemInfoInstant
+            UnitFactionGroup = prevUnitFaction
+            InCombatLockdown = prevInCombat
+            self.Print = prevPrint
+            if DEFAULT_CHAT_FRAME then
+                DEFAULT_CHAT_FRAME.AddMessage = prevChatAdd
+            end
+            self:ClearRouteMapCaches()
+            Assert(okAll, "RouteMap Prototype: Test block error: " .. tostring(errAll))
+        end
+        runRouteMapPrototypeTests()
     end
 
     -- Restore master state
