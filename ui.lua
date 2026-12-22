@@ -1527,8 +1527,7 @@ function ForeverAlts:GetFontSizeForScale(scale)
 end
 
 function ForeverAlts:SetScale(scale, skipFont)
-    scale = tonumber(scale) or 1.0
-    scale = math.min(1.8, math.max(0.7, scale))
+    scale = (self.NormalizeScale and self:NormalizeScale(scale)) or math.min(1.8, math.max(0.7, tonumber(scale) or 1.0))
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.scale = scale
     end
@@ -1565,7 +1564,8 @@ function ForeverAlts:SetScale(scale, skipFont)
 end
 
 function ForeverAlts:CycleScale()
-    local cur = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
+    local rawCur = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+    local cur = (self.NormalizeScale and self:NormalizeScale(rawCur)) or tonumber(rawCur) or 1.0
     local nextScale = 1.0
     for i, s in ipairs(SCALES) do
         if math.abs(s - cur) < 0.05 then
@@ -2689,7 +2689,11 @@ function ForeverAlts:CreateModernMainFrame()
     end
 
     -- Restore saved window scale, size & position
-    local s = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
+    local rawScale = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+    local s = (self.NormalizeScale and self:NormalizeScale(rawScale)) or 1.0
+    if ForeverAltsDB and ForeverAltsDB.settings and rawScale ~= nil then
+        ForeverAltsDB.settings.scale = s
+    end
     frame:SetScale(s)
     self:RestoreWindowSize(frame)
     self:RestoreWindowPosition(frame)

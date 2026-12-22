@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.3] - 2026-12-22
+
+### Fixed
+- **Saved UI Scale Sanitization (`data.lua`, `ui.lua`)**: Added `ForeverAlts:NormalizeScale(scale)` and applied it in `InitDB()`, `CreateModernMainFrame()`, `SetScale()`, and `CycleScale()`. Automatically converts percentage values (e.g. `100` written by a colliding SavedVariables file) to multiplier form (`1.0x`), replaces invalid/`NaN`/`inf` values with `1.0`, and clamps to `0.7–1.8`, preventing `Texture:SetTexCoord(): TexCoord out of range` crashes inside `Toggle()`. Thanks to Raza from the guild Has-Epix for reporting and beta-testing this fix!
+
 ## [1.12.2] - 2026-12-22
 
 ### Fixed & Improved

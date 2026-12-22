@@ -8593,6 +8593,54 @@ function ForeverAlts:RunSelfTest()
         self:InvalidateBoeUpgradeCache()
     end
 
+    do
+        local function runScaleSanitizationTests()
+            local prevDB = ForeverAltsDB
+            local prevCLI = CLIAltsDB
+            local prevInit = self.dbInitialized
+            local prevScale = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale
+            local okS, errS = pcall(function()
+                Assert(self:NormalizeScale(100) == 1.0, "ScaleFix: NormalizeScale(100) == 1.0")
+                Assert(self:NormalizeScale(125) == 1.25, "ScaleFix: NormalizeScale(125) == 1.25")
+                Assert(self:NormalizeScale(80) == 0.8, "ScaleFix: NormalizeScale(80) == 0.8")
+                Assert(self:NormalizeScale(500) == 1.8, "ScaleFix: NormalizeScale(500) == 1.8")
+                Assert(self:NormalizeScale(0) == 0.7, "ScaleFix: NormalizeScale(0) == 0.7")
+                Assert(self:NormalizeScale(-10) == 0.7, "ScaleFix: NormalizeScale(-10) == 0.7")
+                Assert(self:NormalizeScale(0 / 0) == 1.0, "ScaleFix: NormalizeScale(NaN) == 1.0")
+                Assert(self:NormalizeScale("bad") == 1.0, "ScaleFix: NormalizeScale('bad') == 1.0")
+                Assert(self:NormalizeScale(1.2) == 1.2, "ScaleFix: NormalizeScale(1.2) == 1.2")
+
+                local corruptDB = {
+                    dbVersion = 3,
+                    settings = { scale = 100 },
+                    characters = { ["Keep-Realm"] = { name = "Keep", level = 12 } },
+                }
+                ForeverAltsDB = corruptDB
+                CLIAltsDB = corruptDB
+                self.dbInitialized = false
+                self:InitDB()
+                Assert(ForeverAltsDB.settings.scale == 1.0, "ScaleFix: InitDB normalizes scale 100 -> 1.0")
+                Assert(ForeverAltsDB.characters["Keep-Realm"] ~= nil, "ScaleFix: InitDB preserves existing characters")
+
+                local ok1 = pcall(function() self:SetScale(100) end)
+                Assert(ok1 and ForeverAltsDB.settings.scale == 1.0, "ScaleFix: SetScale(100) normalizes to 1.0")
+                local ok2 = pcall(function() self:SetScale(0 / 0) end)
+                Assert(ok2 and ForeverAltsDB.settings.scale == 1.0, "ScaleFix: SetScale(NaN) normalizes to 1.0")
+            end)
+            ForeverAltsDB = prevDB
+            CLIAltsDB = prevCLI
+            self.dbInitialized = prevInit
+            if prevScale ~= nil and ForeverAltsDB and ForeverAltsDB.settings then
+                ForeverAltsDB.settings.scale = prevScale
+            end
+            if self.SetScale and prevScale ~= nil then
+                pcall(function() self:SetScale(prevScale, true) end)
+            end
+            Assert(okS, "ScaleFix: Test block error: " .. tostring(errS))
+        end
+        runScaleSanitizationTests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db; ForeverAltsDB = ForeverAltsDB

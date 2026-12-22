@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.12.2"
+    or "1.12.3"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.12.2")
+    local ver = tostring(self.VERSION or "1.12.3")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.12.2",
-    title = "What's New in ForeverAlts v1.12.2",
+    version = "1.12.3",
+    title = "What's New in ForeverAlts v1.12.3",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.12.3",
+            date = "2026-12-22",
+            highlights = {
+                "Fixed UI Toggle TexCoord Crash on Saved Scale: Added automatic scale normalization and clamping (0.7x–1.8x, auto-converting legacy/colliding percentage values like 100 to 1.0x) during database load and window creation to prevent Texture:SetTexCoord(): TexCoord out of range errors. Thanks to Raza (guild Has-Epix) for reporting and beta-testing this fix!",
+            },
+        },
         {
             version = "1.12.2",
             date = "2026-12-22",
@@ -810,6 +817,22 @@ end
 -- ----------------------------------------------------------------------------
 -- Database Initialization & Two-Name Migration
 -- ----------------------------------------------------------------------------
+function ForeverAlts:NormalizeScale(scale)
+    local s = tonumber(scale)
+    if not s or s ~= s or s == math.huge or s == -math.huge then
+        return 1.0
+    end
+    if s > 5 then
+        s = s / 100
+    end
+    if s < 0.7 then
+        s = 0.7
+    elseif s > 1.8 then
+        s = 1.8
+    end
+    return s
+end
+
 function ForeverAlts:InitDB()
     if self.dbInitialized and ForeverAltsDB and ForeverAltsDB.characters and ForeverAltsDB.settings and ForeverAltsDB.dbVersion == CURRENT_DB_VERSION then
         return
@@ -828,6 +851,9 @@ function ForeverAlts:InitDB()
     _G["ForeverAlts"] = ForeverAlts
     _G["CLIAlts"] = ForeverAlts
     ForeverAltsDB.settings = ForeverAltsDB.settings or {}
+    if ForeverAltsDB.settings.scale ~= nil then
+        ForeverAltsDB.settings.scale = self:NormalizeScale(ForeverAltsDB.settings.scale)
+    end
     if not ForeverAltsDB.settings.theme or ((ForeverAltsDB.settings.theme == "AMBER" or ForeverAltsDB.settings.theme == "BLIZZARD") and not ForeverAltsDB.settings.themeExplicit) then
         ForeverAltsDB.settings.theme = "DEFAULT"
     end
