@@ -8562,6 +8562,20 @@ function ForeverAlts:RunSelfTest()
         Assert(self:IsBlizzUiPreviewEnabled() == false and ftDB.settings.theme == "DEFAULT",
             "BlizzUI: Disabling restores previous theme cleanly")
 
+        -- 6) Faction-aware Profession Trainer Locations
+        local allyTailor = self:GetProfessionTrainerLocations("Tailoring", "Expert", "Alliance")
+        local hordeTailor = self:GetProfessionTrainerLocations("Tailoring", "Expert", "Horde")
+        Assert(allyTailor == "Stormwind", "ProfTrainers: Alliance Expert Tailoring -> Stormwind")
+        Assert(hordeTailor == "Undercity", "ProfTrainers: Horde Expert Tailoring -> Undercity")
+        local allyAlchArt = self:GetProfessionTrainerLocations("Alchemy", "Artisan", "Alliance")
+        local hordeAlchArt = self:GetProfessionTrainerLocations("Alchemy", "Artisan", "Horde")
+        Assert(allyAlchArt ~= nil and allyAlchArt:find("Feralas", 1, true) ~= nil,
+            "ProfTrainers: Alliance Artisan Alchemy -> Feralas")
+        Assert(hordeAlchArt ~= nil and hordeAlchArt:find("Swamp of Sorrows", 1, true) ~= nil,
+            "ProfTrainers: Horde Artisan Alchemy -> Swamp of Sorrows")
+        Assert(self:GetProfessionTrainerLocations("Tailoring", "Expert", "Unknown") == nil,
+            "ProfTrainers: Unknown faction returns nil")
+
         ForeverAltsDB = savedDBFt; CLIAltsDB = savedDBFt
 
         -- Restore

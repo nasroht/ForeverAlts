@@ -5,6 +5,13 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-22
+
+### Added
+- **Faction-Aware Profession Trainer Tooltips (`data.lua`, `ui.lua`, Tab 4)**:
+  - Added `PROFESSION_TRAINER_LOCATIONS` and `ForeverAlts:GetProfessionTrainerLocations(profName, nextRankTitle, faction)` covering all 12 professions (Alchemy, Blacksmithing, Enchanting, Engineering, Herbalism, Leatherworking, Mining, Skinning, Tailoring, Cooking, First Aid, Fishing) across Journeyman, Expert, and Artisan for both Alliance and Horde.
+  - Added `ForeverAlts:ShowProfessionsTooltip(owner, char)` wired into Tab 4 row hover (`OnEnter`), showing `rank / maxRank`, status (`[MAX]`, `[TRAIN NOW]`, `[Req Lv X]`, `[Cap Soon]`), and the exact city/town trainer location(s) when capped or within 10 skill points.
+
 ## [1.11.1] - 2026-12-22
 
 ### Changed

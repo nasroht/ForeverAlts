@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.11.1"
+    or "1.12.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.11.1")
+    local ver = tostring(self.VERSION or "1.12.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.11.1",
-    title = "What's New in ForeverAlts v1.11.1",
+    version = "1.12.0",
+    title = "What's New in ForeverAlts v1.12.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.12.0",
+            date = "2026-12-22",
+            highlights = {
+                "Faction-Aware Profession Trainer Tooltips (Tab 4): Hover over any character row on the Professions page to see every profession's rank/cap, [TRAIN NOW] / [Req Lv X] / [Cap Soon] status, and the exact Alliance or Horde city/town trainer location(s) across all 12 professions (Journeyman, Expert, and Artisan).",
+            },
+        },
         {
             version = "1.11.1",
             date = "2026-12-22",
@@ -5236,6 +5243,92 @@ local function GetCanonicalCraftingProf(profName)
     if type(profName) ~= "string" then return nil end
     local clean = profName:lower():match("^%s*(.-)%s*$")
     return clean and LP_CRAFTING_PROFS[clean] or nil
+end
+
+local PROFESSION_TRAINER_LOCATIONS = {
+    ["Alchemy"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Ironforge, Darnassus", HORDE = "Undercity" },
+        Artisan    = { ALLIANCE = "Feathermoon Stronghold (Feralas)", HORDE = "Stonard (Swamp of Sorrows)" },
+    },
+    ["Blacksmithing"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar" },
+        Artisan    = { ALLIANCE = "Ironforge (or Booty Bay)", HORDE = "Orgrimmar (or Booty Bay)" },
+    },
+    ["Enchanting"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Elwynn Forest (Tower of Azora)", HORDE = "Stonetalon Mountains (Sun Rock Retreat)" },
+        Artisan    = { ALLIANCE = "Uldaman (Annora)", HORDE = "Uldaman (Annora)" },
+    },
+    ["Engineering"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity" },
+        Expert     = { ALLIANCE = "Ironforge", HORDE = "Orgrimmar, Undercity" },
+        Artisan    = { ALLIANCE = "Gadgetzan (Tanaris)", HORDE = "Gadgetzan (Tanaris)" },
+    },
+    ["Herbalism"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Artisan    = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+    },
+    ["Leatherworking"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Darnassus", HORDE = "Thunder Bluff" },
+        Artisan    = { ALLIANCE = "The Hinterlands (Aerie Peak)", HORDE = "Feralas (Camp Mojache)" },
+    },
+    ["Mining"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Artisan    = { ALLIANCE = "Stormwind, Ironforge", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+    },
+    ["Skinning"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Artisan    = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+    },
+    ["Tailoring"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Stormwind", HORDE = "Undercity" },
+        Artisan    = { ALLIANCE = "Theramore Isle (Dustwallow Marsh)", HORDE = "Tarren Mill (Hillsbrad Foothills)" },
+    },
+    ["Cooking"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Ashenvale (Expert Cookbook)", HORDE = "Desolace (Shadowprey Village book)" },
+        Artisan    = { ALLIANCE = "Gadgetzan (Tanaris — Dirge's quest)", HORDE = "Gadgetzan (Tanaris — Dirge's quest)" },
+    },
+    ["First Aid"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Arathi Highlands (Stromgarde book)", HORDE = "Dustwallow Marsh (Brackenwall book)" },
+        Artisan    = { ALLIANCE = "Theramore Isle (Dustwallow Marsh)", HORDE = "Hammerfall (Arathi Highlands)" },
+    },
+    ["Fishing"] = {
+        Journeyman = { ALLIANCE = "Stormwind, Ironforge, Darnassus", HORDE = "Orgrimmar, Undercity, Thunder Bluff" },
+        Expert     = { ALLIANCE = "Booty Bay (Old Man Heming book)", HORDE = "Booty Bay (Old Man Heming book)" },
+        Artisan    = { ALLIANCE = "Dustwallow Marsh (Nat Pagle quest)", HORDE = "Dustwallow Marsh (Nat Pagle quest)" },
+    },
+}
+
+function ForeverAlts:GetProfessionTrainerLocations(profName, nextRankTitle, faction)
+    if not profName or not nextRankTitle then return nil end
+    local canonical = nil
+    local pLower = tostring(profName):lower()
+    for name in pairs(PROFESSION_TRAINER_LOCATIONS) do
+        if name:lower() == pLower or self:ProfessionsMatch(name, profName) then
+            canonical = name
+            break
+        end
+    end
+    local entry = canonical and PROFESSION_TRAINER_LOCATIONS[canonical]
+    local rankEntry = entry and entry[nextRankTitle]
+    if not rankEntry then return nil end
+
+    local fac = tostring(faction or ""):upper()
+    if fac == "ALLIANCE" then
+        return rankEntry.ALLIANCE
+    elseif fac == "HORDE" then
+        return rankEntry.HORDE
+    end
+    return nil
 end
 
 function ForeverAlts:GetProfessionMilestoneInfo(char, prof)

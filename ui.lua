@@ -2492,6 +2492,59 @@ end
 -- ----------------------------------------------------------------------------
 -- Tab 3 Rested XP Calculation Tooltip
 -- ----------------------------------------------------------------------------
+function ForeverAlts:ShowProfessionsTooltip(owner, char)
+    if not owner or not char or not GameTooltip then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:ClearLines()
+
+    local cName = self.ColorizePlayerName and self:ColorizePlayerName(char.name or "Unknown", char.classFile) or (char.name or "Unknown")
+    local fac = char.faction or "Unknown"
+    GameTooltip:AddLine(string.format("%s — Professions (%s)", cName, fac), 1, 0.82, 0)
+
+    local function AddProfList(header, list)
+        if not list or #list == 0 then return end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(header, 0.72, 0.78, 0.88)
+        for _, p in ipairs(list) do
+            local rank = tonumber(p.rank) or 0
+            local maxRank = tonumber(p.maxRank) or 75
+            local m = self.GetProfessionMilestoneInfo and self:GetProfessionMilestoneInfo(char, p)
+            local statusStr = ""
+            if m then
+                if m.isDone then
+                    statusStr = "|cff4AD165[MAX]|r"
+                elseif m.isCappedAtCurrentRank and m.canTrainNext then
+                    statusStr = "|cffF5B041[TRAIN NOW]|r"
+                elseif m.isCappedAtCurrentRank and m.levelBottleneck then
+                    statusStr = string.format("|cffE55B5B[Req Lv %d]|r", m.nextReqLevel or 10)
+                elseif m.nearCap then
+                    statusStr = "|cffF5B041[Cap Soon]|r"
+                end
+            end
+            GameTooltip:AddDoubleLine(
+                string.format("|cffffffff%s|r", p.name or "Profession"),
+                string.format("|cffffd700%d / %d|r %s", rank, maxRank, statusStr)
+            )
+            if m and (m.isCappedAtCurrentRank or m.nearCap) and m.nextRankTitle then
+                local loc = self.GetProfessionTrainerLocations and self:GetProfessionTrainerLocations(p.name, m.nextRankTitle, fac)
+                if loc then
+                    GameTooltip:AddLine(string.format("   |cff64C8F5%s Trainer:|r %s", m.nextRankTitle, loc), 0.85, 0.85, 0.85, true)
+                end
+            end
+        end
+    end
+
+    local prim = char.professions and char.professions.primary
+    local sec = char.professions and char.professions.secondary
+    if (not prim or #prim == 0) and (not sec or #sec == 0) then
+        GameTooltip:AddLine("No professions learned yet.", 0.65, 0.65, 0.65)
+    else
+        AddProfList("Primary Professions", prim)
+        AddProfList("Secondary Professions", sec)
+    end
+    GameTooltip:Show()
+end
+
 function ForeverAlts:ShowRestedTooltip(ownerOrChar, maybeChar)
     local owner, char
     if maybeChar ~= nil then
@@ -4839,6 +4892,8 @@ function ForeverAlts:CreateModernMainFrame()
             local curTab = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab
             if curTab == 3 and self.charData then
                 ForeverAlts:ShowRestedTooltip(self, self.charData)
+            elseif curTab == 4 and self.charData and ForeverAlts.ShowProfessionsTooltip then
+                ForeverAlts:ShowProfessionsTooltip(self, self.charData)
             end
         end)
 
