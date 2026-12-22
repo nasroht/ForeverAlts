@@ -8641,6 +8641,20 @@ function ForeverAlts:RunSelfTest()
         runScaleSanitizationTests()
     end
 
+    do
+        local function runMinimapIconTests()
+            local mm = self:CreateMinimapButton()
+            Assert(mm ~= nil, "MinimapIcon: CreateMinimapButton returns button frame")
+            Assert(mm and mm.icon ~= nil, "MinimapIcon: exposes .icon ARTWORK texture")
+            Assert(mm and mm.bg ~= nil and mm.background == mm.bg, "MinimapIcon: exposes .bg and .background alias")
+            Assert(mm and mm.border ~= nil, "MinimapIcon: exposes .border texture")
+            Assert(mm and mm.iconText == nil, "MinimapIcon: legacy [A] iconText removed")
+            local okTheme, errTheme = pcall(function() self:UpdateMinimapTheme() end)
+            Assert(okTheme, "MinimapIcon: UpdateMinimapTheme executes cleanly: " .. tostring(errTheme))
+        end
+        runMinimapIconTests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db; ForeverAltsDB = ForeverAltsDB

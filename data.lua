@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.12.3"
+    or "1.12.4"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.12.3")
+    local ver = tostring(self.VERSION or "1.12.4")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.12.3",
-    title = "What's New in ForeverAlts v1.12.3",
+    version = "1.12.4",
+    title = "What's New in ForeverAlts v1.12.4",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.12.4",
+            date = "2026-12-22",
+            highlights = {
+                "Fixed Black Minimap Button: Replaced the dark-tinted background/text minimap button with a proper book icon texture (INV_Misc_Book_09) using standard Blizzard FileDataIDs so it renders crisply on both default WoW Forever UI and minimap button skinners (ElvUI, HidingBar, SexyMap, MBB). Thanks to Raza (guild Has-Epix) for reporting this!",
+            },
+        },
         {
             version = "1.12.3",
             date = "2026-12-22",

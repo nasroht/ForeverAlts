@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.4] - 2026-12-22
+
+### Fixed
+- **Black Minimap Button (`minimap.lua`)**: Added a proper `.icon` `ARTWORK` texture (FileDataID `133741` / `INV_Misc_Book_09` with `SetTexCoord(0.08, 0.92, 0.08, 0.92)`), switched minimap button layers to standard Blizzard FileDataIDs (`136467` background with `.background` alias, `136430` tracking border, `136477` zoom highlight), removed the legacy `[A]` FontString, and stopped tinting `bg` near-black with `t.bg` in `CreateMinimapButton()` and `UpdateMinimapTheme()`. Thanks to Raza from the guild Has-Epix for reporting this!
+
 ## [1.12.3] - 2026-12-22
 
 ### Fixed
