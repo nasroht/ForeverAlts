@@ -201,7 +201,6 @@ do
         "BANK_TABS_CHANGED",
         "LOADING_SCREEN_ENABLED",
         "LOADING_SCREEN_DISABLED",
-        "TRADE_SKILL_ITEM_CRAFTED_RESULT",
     }) do
         pcall(eventFrame.RegisterEvent, eventFrame, ev)
     end
@@ -561,11 +560,6 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ForeverAlts:ScheduleInventoryScan(ForeverAlts.isBankOpen == true)
         if ForeverAlts.UpdateBagSortButtonAnchor and not (InCombatLockdown and InCombatLockdown()) then
             ForeverAlts:UpdateBagSortButtonAnchor()
-        end
-
-    elseif event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then
-        if ForeverAlts.isBankOpen ~= true and ForeverAlts.MarkInventoryUncertain then
-            ForeverAlts:MarkInventoryUncertain(false, true, "crafted while bank closed")
         end
 
     elseif event == "BAG_OPEN" or event == "BAG_CLOSED" then

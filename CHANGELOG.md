@@ -5,6 +5,13 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.1] - 2026-12-23
+
+### Fixed
+- **False `[Bank ?]` after bag-only crafting (`core.lua`)**: Removed the `TRADE_SKILL_ITEM_CRAFTED_RESULT` handler that marked the bank stale whenever the bank was closed. Crafting cannot consume bank materials.
+- **Bank staleness cleared without a bank visit (`data.lua`)**: `CollectCurrentCharacter` snapshots (e.g. on `UPDATE_EXHAUSTION`) rebuilt the character record without `inventoryFreshness` / `inventoryContainers`, so real staleness vanished and a later bags-only scan re-initialized the bank as fresh. Both fields are now preserved; regression tests added.
+- Thanks to **@Raelea** for the report and root-cause diagnosis.
+
 ## [1.14.0] - 2026-12-22
 
 ### Added

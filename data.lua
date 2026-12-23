@@ -37,16 +37,25 @@ ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.14.0")
+    local ver = tostring(self.VERSION or "1.14.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.14.0",
-    title = "What's New in ForeverAlts v1.14.0",
+    version = "1.14.1",
+    title = "What's New in ForeverAlts v1.14.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.14.1",
+            date = "2026-12-23",
+            highlights = {
+                "Fixed false [Bank ?] after crafting: Crafting only uses bag materials, so it no longer marks your bank as stale.",
+                "Fixed bank staleness clearing on its own: Character snapshots (e.g. rested XP updates) now keep bank freshness data instead of silently resetting it.",
+                "Thanks to @Raelea for the detailed bug report and root-cause diagnosis!",
+            },
+        },
         {
             version = "1.14.0",
             date = "2026-12-22",
@@ -166,7 +175,7 @@ ForeverAlts.WHATS_NEW = {
                 "Thanks to @Raelea for root-cause diagnostics, container-numbering research, and freshness rollback testing (with patterns inspired by MIT-licensed Syndicator & BetterBags)!",
                 "Next-Frame Dirty-Container Caching: Replaced the 0.5s bank scan debounce with a generation-guarded next-frame coalescer tracking dirty carried bags and bank tabs separately, eliminating quick open/deposit/close races.",
                 "Strict Bank Open & Loading-Screen Safety: Ignores closed-bank PLAYERBANKSLOTS_CHANGED login/zone bursts, pauses container scanning during loading screens and logout teardown, and validates dynamic bank tabs & slot counts before updating.",
-                "Inventory Freshness Indicators: Marks [Bank ?] / [Bags ?] on tooltips only on failed scans or crafting while the bank is closed (reported in /falts diagnostics) and clears on your next clean bank visit.",
+                "Inventory Freshness Indicators: Marks [Bank ?] / [Bags ?] on tooltips only on failed scans (reported in /falts diagnostics) and clears on your next clean bank visit.",
             },
         },
         {
@@ -3169,6 +3178,10 @@ function ForeverAlts:CollectCurrentCharacter(isLogout, force, reason)
         sentMailPendingCount = (existing and existing.sentMailPendingCount) or nil,
         sentMailOldestAt = (existing and existing.sentMailOldestAt) or nil,
         inventory = (existing and existing.inventory) or {},
+        -- Preserve scan metadata: dropping these made closed-bank snapshots
+        -- (e.g. UPDATE_EXHAUSTION) silently clear or re-initialize bank staleness.
+        inventoryContainers = (existing and existing.inventoryContainers) or (cachedCurrentChar and cachedCurrentChar.inventoryContainers),
+        inventoryFreshness = (existing and existing.inventoryFreshness) or (cachedCurrentChar and cachedCurrentChar.inventoryFreshness),
         bags = (existing and existing.bags) or (cachedCurrentChar and cachedCurrentChar.bags),
         dungeonQuests = (existing and existing.dungeonQuests) or {},
         activeQuests = (existing and existing.activeQuests) or {},

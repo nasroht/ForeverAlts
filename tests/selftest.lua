@@ -2217,7 +2217,7 @@ function ForeverAlts:RunSelfTest()
             "DirtyCache: Subsequent clean bank scan clears bank stale flag and updates count")
 
         -- MarkInventoryUncertain surfaces stale flag in GetItemInventorySummary
-        self:MarkInventoryUncertain(false, true, "crafted while bank closed")
+        self:MarkInventoryUncertain(false, true, "bank scan unavailable")
         local _, bdown = self:GetItemInventorySummary(14047)
         local foundInvTest = nil
         for _, e in ipairs(bdown) do

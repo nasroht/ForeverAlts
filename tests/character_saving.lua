@@ -407,21 +407,35 @@ Test("loading screens hold inventory scans and resume bags-only on return", func
     assert(f.char().inventory[14047] and f.char().inventory[14047].bank == 30)
 end)
 
-Test("TRADE_SKILL_ITEM_CRAFTED_RESULT while bank closed marks bank stale until next bank visit", function()
+Test("bag-only crafting with bank closed does not mark bank stale", function()
     local f = BankFixture()
     f.event("BANKFRAME_OPENED")
     f.drainTimers()
-    assert(f.char().inventoryFreshness.bank == true)
-
     f.event("BANKFRAME_CLOSED")
     f.drainTimers()
     f.event("TRADE_SKILL_ITEM_CRAFTED_RESULT")
-    assert(f.char().inventoryFreshness.bank == false)
-    assert(f.char().inventoryFreshness.bankReason == "crafted while bank closed")
+    f.drainTimers()
+    assert(f.char().inventoryFreshness.bank == true,
+        "crafting only consumes bag materials; bank must stay fresh")
+end)
 
+Test("character snapshot preserves inventory freshness and containers", function()
+    local f = BankFixture()
     f.event("BANKFRAME_OPENED")
     f.drainTimers()
-    assert(f.char().inventoryFreshness.bank == true)
+    f.event("BANKFRAME_CLOSED")
+    f.drainTimers()
+    f.addon:MarkInventoryUncertain(false, true, "test stale")
+    local containers = f.char().inventoryContainers
+    f.addon:CollectCurrentCharacter(false, false, "UPDATE_EXHAUSTION")
+    assert(f.char().inventoryFreshness and f.char().inventoryFreshness.bank == false,
+        "snapshot must not drop bank staleness")
+    assert(f.char().inventoryFreshness.bankReason == "test stale")
+    assert(f.char().inventoryContainers == containers, "snapshot must keep container cache")
+    f.event("BAG_UPDATE", 0)
+    f.drainTimers()
+    assert(f.char().inventoryFreshness.bank == false,
+        "bags-only scan must not re-initialize bank as fresh")
 end)
 
 Test("dirty BAG_UPDATE rescans only the changed carried bag", function()
