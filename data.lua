@@ -1776,28 +1776,183 @@ function ForeverAlts:GetCharacterMailNudge(char, nowOverride)
     return best
 end
 
+-- Profession cooldowns.
+-- All Alchemy transmutes share ONE cooldown, so every "Transmute: X" recipe is
+-- stored under the single key "Transmute" (older per-recipe keys are migrated).
+ForeverAlts.TRANSMUTE_CD_KEY = "Transmute"
+
+local TRADE_CD_NAMES = {
+    ["Mooncloth"] = true,
+    ["Salt Shaker"] = true,
+    ["Snowmaster 9000"] = true,
+}
+
+-- Known cooldown spells (Classic/Forever spell IDs). Read via spell cooldown APIs
+-- so cooldowns are tracked even without opening the profession window.
+local TRADE_CD_SPELLS = {
+    [11479] = "Transmute", -- Iron to Gold
+    [11480] = "Transmute", -- Mithril to Truesilver
+    [17187] = "Transmute", -- Arcanite
+    [17559] = "Transmute", -- Air to Fire
+    [17560] = "Transmute", -- Fire to Earth
+    [17561] = "Transmute", -- Earth to Water
+    [17562] = "Transmute", -- Water to Air
+    [17563] = "Transmute", -- Undeath to Water
+    [17564] = "Transmute", -- Water to Undeath
+    [17565] = "Transmute", -- Life to Earth
+    [17566] = "Transmute", -- Earth to Life
+    [25146] = "Transmute", -- Elemental Fire
+    [18560] = "Mooncloth",
+}
+ForeverAlts.TRADE_CD_SPELLS = TRADE_CD_SPELLS
+
+local function NormalizeTradeCooldownName(name)
+    if type(name) ~= "string" or name == "" then return nil, false end
+    if name:find("^Transmute") then
+        return ForeverAlts.TRANSMUTE_CD_KEY, true
+    end
+    return name, TRADE_CD_NAMES[name] == true
+end
+
+-- Records one cooldown reading. remaining > 0 => ticking; nil/0 => ready (only
+-- recorded for known cooldown recipes or entries we already track).
+-- untrustedReady: spell-cooldown reads can report "ready" before cooldown data
+-- loads (e.g. at login), so they never clear a cooldown that is still ticking.
+local function RecordTradeCooldown(cds, rawName, remaining, now, untrustedReady)
+    local key, isTracked = NormalizeTradeCooldownName(rawName)
+    if not key then return end
+    remaining = tonumber(remaining)
+    if remaining and remaining > 0 then
+        local readyAt = now + math.floor(remaining + 0.5)
+        -- Shared transmute cooldown: keep the longest reading seen this scan.
+        if key == ForeverAlts.TRANSMUTE_CD_KEY and cds.__scanTransmute and (cds[key] or 0) > readyAt then
+            return
+        end
+        cds[key] = readyAt
+        if key == ForeverAlts.TRANSMUTE_CD_KEY then cds.__scanTransmute = true end
+    elseif isTracked or cds[key] ~= nil then
+        if untrustedReady and (tonumber(cds[key]) or 0) > now then
+            return
+        end
+        if key == ForeverAlts.TRANSMUTE_CD_KEY and cds.__scanTransmute then
+            return -- another transmute already reported the shared cooldown as ticking
+        end
+        cds[key] = 0
+    end
+end
+
+local function GetSpellCooldownRemaining(spellID)
+    local start, duration
+    if C_Spell and C_Spell.GetSpellCooldown then
+        local info = C_Spell.GetSpellCooldown(spellID)
+        if type(info) == "table" then
+            start, duration = info.startTime, info.duration
+        end
+    elseif GetSpellCooldown then
+        start, duration = GetSpellCooldown(spellID)
+    end
+    start, duration = tonumber(start), tonumber(duration)
+    if not start or not duration or start <= 0 or duration <= 2 or not GetTime then
+        return 0 -- ready (duration <= 2 filters the global cooldown)
+    end
+    return math.max(0, start + duration - GetTime())
+end
+
+local function IsTradeCooldownSpellKnown(spellID)
+    if IsPlayerSpell then
+        local ok, known = pcall(IsPlayerSpell, spellID)
+        if ok then return known == true end
+    end
+    if IsSpellKnown then
+        local ok, known = pcall(IsSpellKnown, spellID)
+        if ok then return known == true end
+    end
+    return false
+end
+
 function ForeverAlts:CollectTradeCooldowns(existing)
     local cds = {}
-    if existing then
-        for k, v in pairs(existing) do cds[k] = v end
+    if type(existing) == "table" then
+        for k, v in pairs(existing) do
+            local key = NormalizeTradeCooldownName(k)
+            if key then
+                local val = tonumber(v) or 0
+                if cds[key] == nil or val > cds[key] then
+                    cds[key] = val
+                end
+            end
+        end
     end
+    local now = time()
+
+    -- 1) Spell cooldowns (works anywhere, no profession window needed)
+    pcall(function()
+        for spellID, key in pairs(TRADE_CD_SPELLS) do
+            if IsTradeCooldownSpellKnown(spellID) then
+                local ok, rem = pcall(GetSpellCooldownRemaining, spellID)
+                if ok then
+                    RecordTradeCooldown(cds, key, rem, now, true)
+                end
+            end
+        end
+    end)
+
+    -- 2) Modern profession API (C_TradeSkillUI)
+    pcall(function()
+        if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeCooldown then
+            if C_TradeSkillUI.IsTradeSkillReady and not C_TradeSkillUI.IsTradeSkillReady() then
+                return
+            end
+            local ids = C_TradeSkillUI.GetAllRecipeIDs() or {}
+            for _, recipeID in ipairs(ids) do
+                local info = C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(recipeID)
+                local name = type(info) == "table" and info.name
+                local learned = not (type(info) == "table" and info.learned == false)
+                if name and learned then
+                    local _, tracked = NormalizeTradeCooldownName(name)
+                    if tracked or cds[name] ~= nil then
+                        local okCd, cd = pcall(C_TradeSkillUI.GetRecipeCooldown, recipeID)
+                        if okCd then
+                            RecordTradeCooldown(cds, name, cd, now)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    -- 3) Legacy Classic profession API (GetTradeSkill*)
     pcall(function()
         if GetNumTradeSkills and GetTradeSkillInfo and GetTradeSkillCooldown then
             local n = GetNumTradeSkills() or 0
             for i = 1, n do
                 local name, skillType = GetTradeSkillInfo(i)
                 if name and skillType ~= "header" then
-                    local cd = GetTradeSkillCooldown(i)
-                    if cd and cd > 0 then
-                        cds[name] = time() + cd
-                    elseif cd == 0 and (cds[name] or (name and (name:find("^Transmute:") or name == "Mooncloth" or name == "Salt Shaker" or name == "Snowmaster 9000"))) then
-                        cds[name] = 0
-                    end
+                    -- Ready recipes return nil (not 0), so nil counts as ready.
+                    RecordTradeCooldown(cds, name, GetTradeSkillCooldown(i), now)
                 end
             end
         end
     end)
+
+    cds.__scanTransmute = nil
     return cds
+end
+
+-- Lightweight cooldown refresh for profession / cast events (avoids a full snapshot).
+function ForeverAlts:RefreshTradeCooldowns()
+    if not self.curPlayerKey and self.CacheCurrentPlayer then
+        self:CacheCurrentPlayer()
+    end
+    local key = self.curPlayerKey
+    local char = key and ForeverAltsDB and ForeverAltsDB.characters and ForeverAltsDB.characters[key]
+    if not char then return false end
+    local ok, cds = pcall(self.CollectTradeCooldowns, self, char.tradeCooldowns)
+    if ok and type(cds) == "table" then
+        char.tradeCooldowns = cds
+        return true
+    end
+    return false
 end
 
 function ForeverAlts:CollectKnownRecipes(existing)
@@ -3416,7 +3571,7 @@ function ForeverAlts:GetCharacterCooldownSummary(char, nowOverride)
     local now = nowOverride or time()
     local entries = {}
     for name, readyAt in pairs(char.tradeCooldowns) do
-        local short = name:gsub("^Transmute:.*", "Xm"):gsub("^Mooncloth$", "Moon"):gsub("^Salt Shaker$", "Salt"):gsub("^Snowmaster 9000$", "Snow")
+        local short = name:gsub("^Transmute.*", "Xm"):gsub("^Mooncloth$", "Moon"):gsub("^Salt Shaker$", "Salt"):gsub("^Snowmaster 9000$", "Snow")
         if short == name then
             short = name:gsub("^Transmute: ", "Xm:"):gsub("^Refined ", ""):sub(1, 8)
         end

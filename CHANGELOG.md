@@ -5,6 +5,15 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.2] - 2026-12-23
+
+### Fixed
+- **Alchemy Transmute cooldowns not tracked (`data.lua`, `core.lua`)**: `CollectTradeCooldowns` only used the legacy `GetNumTradeSkills` / `GetTradeSkillCooldown` API and silently recorded nothing when it was unavailable. Cooldowns are now read from three sources: known cooldown spells (`C_Spell.GetSpellCooldown` / `GetSpellCooldown`, gated by `IsPlayerSpell`, so tracking works without opening the profession window), modern `C_TradeSkillUI` recipe cooldowns, and the legacy API as a fallback.
+- **Ready cooldowns never recorded**: Ready recipes return `nil` (not `0`), so a Transmute that was off cooldown was never stored. `nil` is now treated as ready for known cooldown recipes.
+- **Shared Transmute cooldown**: All `Transmute: X` recipes are stored under one `Transmute` key (`Xm` pill) instead of one entry per recipe; older per-recipe entries are migrated automatically.
+- **Refresh after crafting**: Added `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_DATA_SOURCE_CHANGED`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, and player `UNIT_SPELLCAST_SUCCEEDED` (cooldown spells only) triggers for a lightweight, debounced cooldown-only rescan.
+- Thanks to the community member who reported the missing Transmute cooldown.
+
 ## [1.14.1] - 2026-12-23
 
 ### Fixed

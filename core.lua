@@ -201,8 +201,35 @@ do
         "BANK_TABS_CHANGED",
         "LOADING_SCREEN_ENABLED",
         "LOADING_SCREEN_DISABLED",
+        "TRADE_SKILL_LIST_UPDATE",
+        "TRADE_SKILL_DATA_SOURCE_CHANGED",
+        "TRADE_SKILL_ITEM_CRAFTED_RESULT",
     }) do
         pcall(eventFrame.RegisterEvent, eventFrame, ev)
+    end
+    -- Profession cooldown casts (Transmute / Mooncloth): player-only when supported.
+    local okUnit = eventFrame.RegisterUnitEvent
+        and pcall(eventFrame.RegisterUnitEvent, eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "player")
+    if not okUnit then
+        pcall(eventFrame.RegisterEvent, eventFrame, "UNIT_SPELLCAST_SUCCEEDED")
+    end
+end
+
+-- Debounced trade cooldown rescan (cooldown data can lag the craft/cast by a moment).
+local tradeCdRefreshPending = false
+function ForeverAlts:ScheduleTradeCooldownRefresh(delay)
+    if tradeCdRefreshPending then return end
+    tradeCdRefreshPending = true
+    local function run()
+        tradeCdRefreshPending = false
+        if ForeverAlts.RefreshTradeCooldowns and ForeverAlts:RefreshTradeCooldowns() then
+            ForeverAlts:RequestRender()
+        end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(delay or 1, run)
+    else
+        run()
     end
 end
 
@@ -508,6 +535,18 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
     elseif event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED" or event == "CHAT_MSG_SKILL" or event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" or event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
         ForeverAlts:CollectCurrentCharacter()
         ForeverAlts:RequestRender()
+
+    elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" or event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then
+        ForeverAlts:ScheduleTradeCooldownRefresh(event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" and 1 or 0.2)
+
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if arg1 == "player" then
+            local _, spellID = ...
+            spellID = tonumber(spellID)
+            if spellID and ForeverAlts.TRADE_CD_SPELLS and ForeverAlts.TRADE_CD_SPELLS[spellID] then
+                ForeverAlts:ScheduleTradeCooldownRefresh(1)
+            end
+        end
 
     elseif event == "UPDATE_INSTANCE_INFO" then
         ForeverAlts:CollectCurrentCharacter()

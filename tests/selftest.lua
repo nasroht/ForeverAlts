@@ -6135,6 +6135,55 @@ function ForeverAlts:RunSelfTest()
         Assert(#cdPala.ticking == 1 and cdPala.ticking[1].label == "Moon 2h",
             "Nudges: GetCharacterCooldownSummary formats ticking Mooncloth cooldown")
 
+        -- 45c-2. Trade cooldown scanning (legacy nil-ready, shared transmute key, C_TradeSkillUI)
+        do
+            local saved = {
+                GetNumTradeSkills = _G.GetNumTradeSkills, GetTradeSkillInfo = _G.GetTradeSkillInfo,
+                GetTradeSkillCooldown = _G.GetTradeSkillCooldown, C_TradeSkillUI = _G.C_TradeSkillUI,
+                IsPlayerSpell = _G.IsPlayerSpell, IsSpellKnown = _G.IsSpellKnown,
+            }
+            _G.IsPlayerSpell = function() return false end
+            _G.IsSpellKnown = nil
+            _G.C_TradeSkillUI = nil
+            local recipes = {
+                { "Elixirs", "header" }, { "Transmute: Arcanite", "optimal" },
+                { "Transmute: Iron to Gold", "optimal" }, { "Elixir of Agility", "easy" },
+            }
+            local cdByIndex = {}
+            _G.GetNumTradeSkills = function() return #recipes end
+            _G.GetTradeSkillInfo = function(i) return recipes[i][1], recipes[i][2] end
+            _G.GetTradeSkillCooldown = function(i) return cdByIndex[i] end
+
+            local readyCds = self:CollectTradeCooldowns({ ["Transmute: Arcanite"] = time() + 5000 })
+            Assert(readyCds["Transmute"] == 0 and readyCds["Transmute: Arcanite"] == nil and readyCds["Elixir of Agility"] == nil,
+                "TradeCD: legacy nil cooldown records shared Transmute as READY and migrates per-recipe keys")
+
+            cdByIndex[2], cdByIndex[3] = 3600, 3600
+            local tickCds = self:CollectTradeCooldowns(readyCds)
+            local remT = (tickCds["Transmute"] or 0) - time()
+            Assert(remT > 3500 and remT <= 3601, "TradeCD: legacy ticking transmute stores readyAt under single Transmute key")
+
+            _G.GetNumTradeSkills = nil
+            _G.C_TradeSkillUI = {
+                IsTradeSkillReady = function() return true end,
+                GetAllRecipeIDs = function() return { 101, 102 } end,
+                GetRecipeInfo = function(id)
+                    return (id == 101) and { name = "Mooncloth", learned = true } or { name = "Bolt of Runecloth", learned = true }
+                end,
+                GetRecipeCooldown = function(id) return (id == 101) and 7200 or nil end,
+            }
+            local modernCds = self:CollectTradeCooldowns({})
+            local remM = (modernCds["Mooncloth"] or 0) - time()
+            Assert(remM > 7100 and modernCds["Bolt of Runecloth"] == nil,
+                "TradeCD: C_TradeSkillUI path records Mooncloth cooldown and ignores non-cooldown recipes")
+
+            local sumT = self:GetCharacterCooldownSummary({ tradeCooldowns = { ["Transmute"] = 0 } })
+            Assert(sumT.readyCount == 1 and sumT.ready[1].label == "Xm READY",
+                "TradeCD: shared Transmute key renders as Xm READY")
+
+            for k, v in pairs(saved) do _G[k] = v end
+        end
+
         local recOK = self:RecordOutgoingMailToAlt("Nasadin", 2)
         Assert(recOK == true and ForeverAltsDB.characters["Nasadin-Forever"].sentMailPendingCount == 2,
             "Nudges: RecordOutgoingMailToAlt increments sentMailPendingCount on same-ruleset alt")
