@@ -173,9 +173,15 @@ function ForeverAlts:FindBestCrafterForTrade(targetProfession, preferredRole, st
                     profRank = 150
                 end
             else
-                -- Explicit checkbox/override match first
+                -- Explicit checkbox/override match first (whole-word for legacy supply_role via HasExplicitMailStream)
                 if streamKey and type(c.mailStreams) == "table" then
                     if c.mailStreams[streamKey] == true then
+                        matches = true
+                        isOverride = true
+                        profRank = 150
+                    end
+                elseif streamKey and srole ~= "" then
+                    if self:HasExplicitMailStream(c, streamKey) then
                         matches = true
                         isOverride = true
                         profRank = 150
@@ -1652,6 +1658,8 @@ function ForeverAlts:GetMailReadySummary(opts)
         heldPartialStacks = 0,
         skippedUnprofitable = 0,
         savedPostageCopper = 0,
+        heldItems = {},
+        skippedItems = {},
         byRecipient = {},
     }
 
@@ -1667,10 +1675,23 @@ function ForeverAlts:GetMailReadySummary(opts)
             local eligible, reasonKey, meta = self:EvaluateMailEligibility(itemID, count, dest, options)
             if not eligible then
                 summary.savedPostageCopper = summary.savedPostageCopper + (meta and meta.postageCopper or postage)
+                local itemName = nil
+                if GetItemInfo then itemName = GetItemInfo(itemID) end
+                local itemLabel = itemName or (itemLink and itemLink:match("%[(.-)%]")) or string.format("Item #%d", itemID)
                 if reasonKey == "unprofitable" then
                     summary.skippedUnprofitable = summary.skippedUnprofitable + 1
+                    table.insert(summary.skippedItems, {
+                        name = itemLabel, count = count,
+                        reason = string.format("vendor value %s is at or below %s postage",
+                            self:FormatMoney(meta and meta.vendorCopper or 0, true),
+                            self:FormatMoney(postage, true)),
+                    })
                 elseif reasonKey == "partial_stack" then
                     summary.heldPartialStacks = summary.heldPartialStacks + 1
+                    table.insert(summary.heldItems, {
+                        name = itemLabel, count = count,
+                        reason = string.format("partial stack (%d/%d); waiting for a full stack", count, meta and meta.maxStack or count),
+                    })
                 end
             else
                 local rName = dest.destName

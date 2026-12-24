@@ -2314,6 +2314,11 @@ ForeverAlts.FmtMailProfessions = FmtMailProfessions
 
 local function FmtMailRoute(char, t)
     t = t or ForeverAlts:GetTheme()
+    if ForeverAlts.GetCharacterAssignedMaterialsUnion then
+        local unionStr, hasExplicit = ForeverAlts:GetCharacterAssignedMaterialsUnion(char)
+        local colorHex = hasExplicit and (t.highlightHex or "ffd34e") or (t.textHex or "f4ead2")
+        return string.format("|cff%s%s|r", colorHex, unionStr)
+    end
     local role, isOverride, autoRole = ForeverAlts:GetCharacterEffectiveSupplyRole(char)
     local base = isOverride and string.format("|cff%s%s|r", t.highlightHex or "ffd34e", role) or string.format("|cff%s%s|r", t.textHex or "f4ead2", autoRole)
     local tags = {}
@@ -5293,15 +5298,16 @@ function ForeverAlts:UpdateDetailPanel(charArg)
     -- 3. Mail & Supply Stream Card
     if dp.mailCard then
         local curRole, isOverride, autoRole = self:GetCharacterEffectiveSupplyRole(char)
+        local displayRole = (self.GetCharacterAssignedMaterialsUnion and select(1, self:GetCharacterAssignedMaterialsUnion(char))) or curRole
         if isOverride then
             dp.mailCard.modeBadge:SetText("[OVERRIDE]")
             dp.mailCard.modeBadge:SetTextColor(warnR, warnG, warnB)
-            dp.mailCard.stream:SetText(curRole)
+            dp.mailCard.stream:SetText(displayRole)
             dp.mailCard.stream:SetTextColor(brandR, brandG, brandB)
         else
             dp.mailCard.modeBadge:SetText("[AUTO]")
             dp.mailCard.modeBadge:SetTextColor(fillR, fillG, fillB)
-            dp.mailCard.stream:SetText(autoRole or curRole or "General Mule")
+            dp.mailCard.stream:SetText(displayRole or autoRole or "General Mule")
             dp.mailCard.stream:SetTextColor(textR, textG, textB)
         end
 
@@ -8478,7 +8484,7 @@ function ForeverAlts:ShowMailRouteDialog(charData)
     if not mailRouteDialog then
         local dlg = CreateFrame("Frame", "ForeverAltsMailRouteDialog", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
         dlg:Hide()
-        dlg:SetSize(496, 486)
+        dlg:SetSize(496, 512)
         dlg:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         dlg:SetFrameStrata("FULLSCREEN_DIALOG")
         dlg:EnableMouse(true)
@@ -8548,7 +8554,7 @@ function ForeverAlts:ShowMailRouteDialog(charData)
         secHeader:SetText("SELECT MAIL STREAMS FOR THIS CHARACTER (MULTI-SELECT):")
         dlg.secHeader = secHeader
 
-        -- Multi-select stream checkboxes (2 columns x 5 rows)
+        -- Multi-select stream checkboxes (C5: unified list incl. Cooking, First Aid, Mage Scrolls)
         local streamDefs = ForeverAlts.MAIL_STREAM_DEFS or {
             { key = "cloth",         label = "Cloth" },
             { key = "herbs",         label = "Herbs" },
@@ -8558,6 +8564,9 @@ function ForeverAlts:ShowMailRouteDialog(charData)
             { key = "trade_misc",    label = "Gems / Elemental / Misc" },
             { key = "boe",           label = "BoE Gear (Green+)" },
             { key = "lockbox",       label = "Lockboxes" },
+            { key = "cooking",       label = "Cooking (Meat & Fish)" },
+            { key = "firstaid",      label = "First Aid (Bandage Cloth)" },
+            { key = "scrolls",       label = "Mage Scrolls" },
             { key = "bank_overflow", label = "Bank Overflow (Catch-All)" },
             { key = "exclude",       label = "Exclude (Do Not Mail)" },
         }
@@ -8571,22 +8580,76 @@ function ForeverAlts:ShowMailRouteDialog(charData)
 
             local pBtn = CreateRetroButton(dlg, "[ ] " .. pDef.label, 228, 20, function()
                 if dlg.targetChar then
-                    ForeverAlts:ToggleCharacterMailStream(dlg.targetChar, pDef.key)
+                    local nextVal = ForeverAlts:ToggleCharacterMailStream(dlg.targetChar, pDef.key)
+                    if nextVal and ForeverAlts.GetMailStreamTickWarnings then
+                        local tickWarns = ForeverAlts:GetMailStreamTickWarnings(dlg.targetChar, pDef.key)
+                        if tickWarns and #tickWarns > 0 then
+                            dlg.lastTickWarn = tickWarns[1].text
+                            ForeverAlts:Print("|cffffb547[Mail Router]|r " .. tickWarns[1].text)
+                        else
+                            dlg.lastTickWarn = nil
+                        end
+                    else
+                        dlg.lastTickWarn = nil
+                    end
                     ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
                     ForeverAlts:RequestRender()
                 end
             end, 10)
             pBtn:SetPoint("TOPLEFT", dlg, "TOPLEFT", btnX, btnY)
+            pBtn:SetScript("OnEnter", function(bSelf)
+                if not GameTooltip or not dlg.targetChar then return end
+                GameTooltip:SetOwner(bSelf, "ANCHOR_RIGHT")
+                GameTooltip:ClearLines()
+                GameTooltip:AddLine(pDef.label, 1, 0.82, 0)
+                if ForeverAlts.GetMailStreamTickWarnings then
+                    local ws = ForeverAlts:GetMailStreamTickWarnings(dlg.targetChar, pDef.key)
+                    if #ws == 0 then
+                        GameTooltip:AddLine("No conflicts or outranked crafters.", 0.33, 0.89, 0.60, true)
+                    else
+                        for _, w in ipairs(ws) do
+                            local wr, wg, wb = (w.kind == "conflict") and 1 or 0.96, (w.kind == "conflict") and 0.45 or 0.72, 0.15
+                            GameTooltip:AddLine(w.text, wr, wg, wb, true)
+                        end
+                    end
+                end
+                GameTooltip:Show()
+            end)
+            pBtn:SetScript("OnLeave", function()
+                if GameTooltip then GameTooltip:Hide() end
+            end)
             pBtn.streamKey = pDef.key
             pBtn.streamLabel = pDef.label
             dlg.presetButtons[pIdx] = pBtn
         end
 
-        -- Custom EditBox Stream Input
+        -- C3/C4: Inline conflict & outranked-crafter warning banner
+        local warnLabel = dlg:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(warnLabel, 9, "")
+        warnLabel:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -326)
+        warnLabel:SetSize(464, 30)
+        warnLabel:SetJustifyH("LEFT")
+        warnLabel:SetWordWrap(true)
+        warnLabel:SetText("")
+        dlg.warnLabel = warnLabel
+
+        -- C6: Collapsible Advanced Custom Keyword section with wipe confirmation
+        dlg.advancedOpen = false
+        dlg.confirmPending = false
+
+        local btnAdvanced = CreateRetroButton(dlg, "[ > ] Advanced: Custom Keyword (wipes checkboxes)", 360, 20, function()
+            dlg.advancedOpen = not dlg.advancedOpen
+            dlg.confirmPending = false
+            ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
+        end, 10)
+        btnAdvanced:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -364)
+        dlg.btnAdvanced = btnAdvanced
+
         local customLabel = dlg:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(customLabel, 10, "")
-        customLabel:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -292)
-        customLabel:SetText("Custom stream keyword (clears checkboxes):")
+        customLabel:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -390)
+        customLabel:SetText("Warning: setting a custom keyword wipes ticked checkboxes.")
+        customLabel:Hide()
         dlg.customLabel = customLabel
 
         local editBox = CreateFrame("EditBox", "ForeverAltsMailCustomEdit", dlg, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -8602,59 +8665,50 @@ function ForeverAlts:ShowMailRouteDialog(charData)
             insets = { left = 4, right = 4, top = 2, bottom = 2 }
         })
         editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        editBox:Hide()
         dlg.editBox = editBox
 
-        local btnSetCustom = CreateRetroButton(dlg, "[ SET CUSTOM ]", 110, 20, function()
+        local function ApplyCustomKeyword()
             if dlg.targetChar and dlg.editBox then
                 local txt = dlg.editBox:GetText()
                 if txt and txt:gsub("%s+", "") ~= "" then
                     local cName = dlg.targetChar.fullName or dlg.targetChar.name
                     ForeverAlts:SetCharacterSupplyRole(cName, txt)
                     dlg.editBox:ClearFocus()
+                    dlg.confirmPending = false
                     ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
                     ForeverAlts:RequestRender()
                 end
             end
+        end
+
+        local btnSetCustom = CreateRetroButton(dlg, "[ SET CUSTOM ]", 110, 20, function()
+            if not dlg.targetChar or not dlg.editBox then return end
+            local txt = dlg.editBox:GetText()
+            if not txt or txt:gsub("%s+", "") == "" then return end
+            if type(dlg.targetChar.mailStreams) == "table" then
+                dlg.confirmPending = true
+                ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
+            else
+                ApplyCustomKeyword()
+            end
         end)
         btnSetCustom:SetPoint("LEFT", editBox, "RIGHT", 8, 0)
+        btnSetCustom:Hide()
         dlg.btnSetCustom = btnSetCustom
 
-        -- Secondary Professions & Special Streams (Cooking, First Aid, Mage Scrolls)
-        local secProfHeader = dlg:CreateFontString(nil, "OVERLAY")
-        self:SetWidgetFont(secProfHeader, 10, "OUTLINE")
-        secProfHeader:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -348)
-        secProfHeader:SetText("SPECIAL OPT-IN ROUTING:")
-        dlg.secProfHeader = secProfHeader
+        local btnConfirmCustom = CreateRetroButton(dlg, "[ CONFIRM WIPE & SET ]", 170, 20, ApplyCustomKeyword, 10)
+        btnConfirmCustom:SetPoint("TOPLEFT", editBox, "BOTTOMLEFT", 0, -6)
+        btnConfirmCustom:Hide()
+        dlg.btnConfirmCustom = btnConfirmCustom
 
-        local btnCooking = CreateRetroButton(dlg, "[ COOKING: DISABLED ]", 228, 20, function()
-            if dlg.targetChar then
-                ForeverAlts:ToggleCharacterCooking(dlg.targetChar)
-                ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
-                ForeverAlts:RequestRender()
-            end
+        local btnCancelCustom = CreateRetroButton(dlg, "[ CANCEL ]", 90, 20, function()
+            dlg.confirmPending = false
+            ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
         end, 10)
-        btnCooking:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -366)
-        dlg.btnCooking = btnCooking
-
-        local btnFirstAid = CreateRetroButton(dlg, "[ FIRST AID: DISABLED ]", 228, 20, function()
-            if dlg.targetChar then
-                ForeverAlts:ToggleCharacterFirstAid(dlg.targetChar)
-                ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
-                ForeverAlts:RequestRender()
-            end
-        end, 10)
-        btnFirstAid:SetPoint("TOPLEFT", dlg, "TOPLEFT", 252, -366)
-        dlg.btnFirstAid = btnFirstAid
-
-        local btnMageScrolls = CreateRetroButton(dlg, "[ MAGE SCROLLS: DISABLED ]", 464, 20, function()
-            if dlg.targetChar then
-                ForeverAlts:ToggleCharacterMageScrolls(dlg.targetChar)
-                ForeverAlts:ShowMailRouteDialog(dlg.targetChar)
-                ForeverAlts:RequestRender()
-            end
-        end, 10)
-        btnMageScrolls:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -394)
-        dlg.btnMageScrolls = btnMageScrolls
+        btnCancelCustom:SetPoint("LEFT", btnConfirmCustom, "RIGHT", 8, 0)
+        btnCancelCustom:Hide()
+        dlg.btnCancelCustom = btnCancelCustom
 
         -- Ignored Items button
         local btnIgnored = CreateRetroButton(dlg, "[ IGNORED ITEMS ]", 140, 20, function()
@@ -8674,6 +8728,11 @@ function ForeverAlts:ShowMailRouteDialog(charData)
     end
 
     local dlg = mailRouteDialog
+    if dlg.targetChar ~= charData then
+        dlg.advancedOpen = false
+        dlg.confirmPending = false
+        dlg.lastTickWarn = nil
+    end
     dlg.targetChar = charData
     local t = self:GetTheme()
     local isLegacy = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.legacyUI
@@ -8744,10 +8803,11 @@ function ForeverAlts:ShowMailRouteDialog(charData)
     dlg.subtitle:SetText(string.format("%s · %s · %s", coloredName, lvlStr, profText))
 
     local curRole, isOverride, autoRole = self:GetCharacterEffectiveSupplyRole(charData)
+    local displayRole = (self.GetCharacterAssignedMaterialsUnion and select(1, self:GetCharacterAssignedMaterialsUnion(charData))) or curRole
 
     dlg.autoLabel:SetText(string.format("|cff%sAuto Suggestion: %s|r", t.dimHex or "a9a08c", autoRole))
     if isOverride then
-        dlg.currentLabel:SetText(string.format("Active Stream: |cff%s%s|r", t.highlightHex or "ffd34e", curRole))
+        dlg.currentLabel:SetText(string.format("Active Stream: |cff%s%s|r", t.highlightHex or "ffd34e", displayRole))
         dlg.modeBadge:SetText(string.format("|cff%s[MANUAL OVERRIDE]|r", t.pendingHex or "ffb547"))
         if dlg.btnRevert then
             dlg.btnRevert:Show()
@@ -8756,7 +8816,7 @@ function ForeverAlts:ShowMailRouteDialog(charData)
             end
         end
     else
-        dlg.currentLabel:SetText(string.format("Active Stream: |cff%s%s|r", t.textHex or "f4ead2", autoRole))
+        dlg.currentLabel:SetText(string.format("Active Stream: |cff%s%s|r", t.textHex or "f4ead2", displayRole))
         dlg.modeBadge:SetText(string.format("|cff%s[AUTO ROUTED]|r", t.accentHex or "57d6e8"))
         if dlg.btnRevert then
             dlg.btnRevert:Hide()
@@ -8780,17 +8840,61 @@ function ForeverAlts:ShowMailRouteDialog(charData)
         end
     end
 
-    if dlg.btnCooking and dlg.btnCooking.label then
-        local cookOn = (charData.routeCooking == true)
-        dlg.btnCooking.label:SetText(cookOn and "|cff55e39a[ COOKING: ACTIVE (Meat/Fish) ]|r" or "|cffa9a08c[ COOKING: DISABLED ]|r")
+    if dlg.warnLabel then
+        local warnLines = {}
+        local seenWarn = {}
+        if dlg.lastTickWarn then
+            seenWarn[dlg.lastTickWarn] = true
+            table.insert(warnLines, dlg.lastTickWarn)
+        end
+        if self.GetMailStreamTickWarnings and self.HasExplicitMailStream then
+            for _, pDef in ipairs(self.MAIL_STREAM_DEFS or {}) do
+                if pDef.key ~= "exclude" and self:HasExplicitMailStream(charData, pDef.key) then
+                    for _, w in ipairs(self:GetMailStreamTickWarnings(charData, pDef.key)) do
+                        if not seenWarn[w.text] then
+                            seenWarn[w.text] = true
+                            table.insert(warnLines, w.text)
+                        end
+                    end
+                end
+            end
+        end
+        if #warnLines > 0 then
+            dlg.warnLabel:SetText("|cffffb547" .. table.concat(warnLines, "  ") .. "|r")
+            dlg.warnLabel:Show()
+        else
+            dlg.warnLabel:SetText("")
+            dlg.warnLabel:Hide()
+        end
     end
-    if dlg.btnFirstAid and dlg.btnFirstAid.label then
-        local faOn = (charData.routeFirstAid == true)
-        dlg.btnFirstAid.label:SetText(faOn and "|cff55e39a[ FIRST AID: ACTIVE (Cloth) ]|r" or "|cffa9a08c[ FIRST AID: DISABLED ]|r")
+
+    if dlg.btnAdvanced and dlg.btnAdvanced.label then
+        dlg.btnAdvanced.label:SetText(dlg.advancedOpen
+            and "[ v ] Advanced: Custom Keyword (wipes checkboxes)"
+            or "[ > ] Advanced: Custom Keyword (wipes checkboxes)")
     end
-    if dlg.btnMageScrolls and dlg.btnMageScrolls.label then
-        local msOn = (charData.routeMageScrolls == true)
-        dlg.btnMageScrolls.label:SetText(msOn and "|cff3fc7eb[ MAGE SCROLLS: DESIGNATED RECEIVER ]|r" or "|cffa9a08c[ MAGE SCROLLS: DISABLED (Click to Designate) ]|r")
+    if dlg.customLabel then
+        if dlg.advancedOpen then
+            dlg.customLabel:Show()
+            dlg.customLabel:SetTextColor(t.pending and t.pending[1] or 0.96, t.pending and t.pending[2] or 0.62, t.pending and t.pending[3] or 0.04)
+        else
+            dlg.customLabel:Hide()
+        end
+    end
+    if dlg.editBox then
+        if dlg.advancedOpen then dlg.editBox:Show() else dlg.editBox:Hide() end
+    end
+    if dlg.btnSetCustom then
+        if dlg.advancedOpen then dlg.btnSetCustom:Show() else dlg.btnSetCustom:Hide() end
+    end
+    if dlg.btnConfirmCustom and dlg.btnCancelCustom then
+        if dlg.advancedOpen and dlg.confirmPending then
+            dlg.btnConfirmCustom:Show()
+            dlg.btnCancelCustom:Show()
+        else
+            dlg.btnConfirmCustom:Hide()
+            dlg.btnCancelCustom:Hide()
+        end
     end
 
     dlg:Show()
@@ -9391,7 +9495,11 @@ function ForeverAlts:AddInventoryInfoToTooltip(tooltip, itemID)
 
     local showCounts = (ForeverAltsDB.settings.showAltCountTooltips ~= false)
     local showMailRoute = (ForeverAltsDB.settings.showMailRouteTooltips ~= false)
-    if not showCounts and not showMailRoute then
+    -- BoE Upgrade and Who Needs Bag lines have their own feature toggles; never let
+    -- disabling alt counts + mail tags silently suppress them.
+    local showBoe = (not self.IsFeatureEnabled) or self:IsFeatureEnabled("showBoeUpgradeTooltips")
+    local showWnb = (not self.IsFeatureEnabled) or self:IsFeatureEnabled("showWhoNeedsBagTooltips")
+    if not showCounts and not showMailRoute and not showBoe and not showWnb then
         return
     end
 
@@ -9852,7 +9960,9 @@ function ForeverAlts:ToggleAltCountTooltips(enable, isManual)
 
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.showAltCountTooltips = enable
-        ForeverAltsDB.settings.showInventoryTooltips = enable
+        -- Never couple the master tooltip gate to alt counts: doing so silently
+        -- disabled BoE Upgrade, Who Needs Bag and Mail Router tooltip lines.
+        ForeverAltsDB.settings.showInventoryTooltips = true
         if isManual ~= false then
             ForeverAltsDB.settings.tooltipCountManualOverride = true
         end
@@ -10020,10 +10130,24 @@ function ForeverAlts:InitMailAutoFillButton()
             end
             if sum and (sum.heldPartialStacks or 0) > 0 then
                 GameTooltip:AddLine(string.format("|cffffb033Held Partial Gathering Stacks:|r %d (wait for full stack)", sum.heldPartialStacks), 0.9, 0.9, 0.9)
+                for i, item in ipairs(sum.heldItems or {}) do
+                    if i > 5 then
+                        GameTooltip:AddLine(string.format("...and %d more held stack(s)", #sum.heldItems - 5), 0.7, 0.7, 0.7)
+                        break
+                    end
+                    GameTooltip:AddLine(string.format("  %s x%d — %s", item.name, item.count, item.reason), 0.9, 0.9, 0.9, true)
+                end
             end
             if sum and (sum.skippedUnprofitable or 0) > 0 then
                 GameTooltip:AddLine(string.format("|cff55e39aProfit Guard Skipped (<=30c):|r %d (saved %s)",
                     sum.skippedUnprofitable, ForeverAlts:FormatMoney(sum.savedPostageCopper or 0, true)), 0.9, 0.9, 0.9)
+                for i, item in ipairs(sum.skippedItems or {}) do
+                    if i > 5 then
+                        GameTooltip:AddLine(string.format("...and %d more skipped stack(s)", #sum.skippedItems - 5), 0.7, 0.7, 0.7)
+                        break
+                    end
+                    GameTooltip:AddLine(string.format("  %s x%d — %s", item.name, item.count, item.reason), 0.9, 0.9, 0.9, true)
+                end
             end
             local fsOn = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.mailFullStacksOnly == true)
             local pgOn = not (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.mailProfitGuard == false)
@@ -10315,6 +10439,7 @@ local function ShowPotionItemTooltip(owner, fam, rank, cellInfo, altChar, priori
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("|cff55e39a[-]/[+] buttons|r: ±1 (|cff55e39aShift|r ±5)  ·  |cff57d6e8Click number|r: type exact target", 0.75, 0.75, 0.75)
         GameTooltip:AddLine("|cffa9a08cTarget = amount to receive from alts AND keep-reserve when sending.|r", 0.65, 0.65, 0.65, true)
+        GameTooltip:AddLine("|cffa9a08cPriority: tier, then next to play, then level.|r", 0.65, 0.65, 0.65, true)
     elseif senderName and cellInfo then
         GameTooltip:AddLine(" ")
         GameTooltip:AddDoubleLine(senderName .. " (Top Rank):", string.format("%d / %d", cellInfo.bags or 0, cellInfo.reserve or 0), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -10617,10 +10742,12 @@ function ForeverAlts:CreatePotionsPanel()
     pp.ctrlBar = ctrlBar
 
     local chipDefs = {
-        { key = "all", label = "All Alts", w = 86 },
-        { key = "needs", label = "Needs Pots", w = 96 },
-        { key = "locked", label = "Reserve Locked", w = 122 },
-        { key = "transit", label = "In Mail", w = 82 },
+        { key = "all",            label = "All Alts",    w = 78 },
+        { key = "needs",          label = "Incoming",    w = 78 },
+        { key = "locked_reserve", label = "Low Reserve", w = 92 },
+        { key = "locked_rank",    label = "Wrong Rank",  w = 88 },
+        { key = "locked_prio",    label = "Outranked",   w = 82 },
+        { key = "transit",        label = "In Mail",     w = 68 },
     }
     pp.filterChips = {}
     local prevChip = nil
@@ -10642,6 +10769,23 @@ function ForeverAlts:CreatePotionsPanel()
         prevChip = chip
     end
 
+    -- C7: Act / Targets mode toggle (Act is default)
+    local btnModeTargets = CreateRetroButton(ctrlBar, "Targets", 68, 22, function()
+        ForeverAlts.potionsViewMode = "targets"
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnModeTargets:SetPoint("RIGHT", ctrlBar, "RIGHT", 0, 0)
+    pp.btnModeTargets = btnModeTargets
+
+    local btnModeAct = CreateRetroButton(ctrlBar, "Act", 54, 22, function()
+        ForeverAlts.potionsViewMode = "act"
+        PlayRetroSound()
+        ForeverAlts:RenderPotionsPanel()
+    end, 11)
+    btnModeAct:SetPoint("RIGHT", btnModeTargets, "LEFT", -4, 0)
+    pp.btnModeAct = btnModeAct
+
     local btnPageNext = CreateRetroButton(ctrlBar, ">", 24, 20, function()
         if (pp.page or 1) < (pp.totalPages or 1) then
             pp.page = (pp.page or 1) + 1
@@ -10649,7 +10793,7 @@ function ForeverAlts:CreatePotionsPanel()
             ForeverAlts:RenderPotionsPanel()
         end
     end, 11)
-    btnPageNext:SetPoint("RIGHT", ctrlBar, "RIGHT", 0, 0)
+    btnPageNext:SetPoint("RIGHT", btnModeAct, "LEFT", -8, 0)
     pp.btnPageNext = btnPageNext
 
     local pageLabel = ctrlBar:CreateFontString(nil, "OVERLAY")
@@ -10691,9 +10835,27 @@ function ForeverAlts:CreatePotionsPanel()
     if colHdr.SetBackdropBorderColor then colHdr:SetBackdropBorderColor(lineR, lineG, lineB, 0.6) end
     pp.colHdr = colHdr
 
-    local colAltLbl = colHdr:CreateFontString(nil, "OVERLAY")
+    -- C8: Priority Transparency Tooltip on ALT (PRIORITY) header
+    local colAltHdr = CreateFrame("Frame", nil, colHdr)
+    colAltHdr:SetPoint("LEFT", colHdr, "LEFT", 6, 0)
+    colAltHdr:SetSize(POTIONS_LEFT_COL_W - 12, 22)
+    colAltHdr:EnableMouse(true)
+    colAltHdr:SetScript("OnEnter", function(hSelf)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(hSelf, "ANCHOR_TOPLEFT")
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine("Allocation Priority Order", 1, 0.82, 0)
+        GameTooltip:AddLine("Priority: tier (CORE > RESERVE > UNASSIGNED > BANK), then next to play, then level.", 0.88, 0.91, 0.94, true)
+        GameTooltip:Show()
+    end)
+    colAltHdr:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    pp.colAltHdr = colAltHdr
+
+    local colAltLbl = colAltHdr:CreateFontString(nil, "OVERLAY")
     self:SetWidgetFont(colAltLbl, 11, "OUTLINE")
-    colAltLbl:SetPoint("LEFT", colHdr, "LEFT", 10, 0)
+    colAltLbl:SetPoint("LEFT", colAltHdr, "LEFT", 4, 0)
     colAltLbl:SetText("ALT (PRIORITY)")
     colAltLbl:SetTextColor(brandR, brandG, brandB)
     pp.colAltLbl = colAltLbl
@@ -11037,6 +11199,90 @@ function ForeverAlts:CreatePotionsPanel()
 
     pp.page = 1
     pp.totalPages = 1
+    -- 6b. C7: Act View Scrollable List (default mode)
+    local actWrap = CreateFrame("ScrollFrame", "ForeverAltsPotionsActList", pp)
+    actWrap:SetPoint("TOPLEFT", ctrlBar, "BOTTOMLEFT", 0, -6)
+    actWrap:SetPoint("BOTTOMRIGHT", bottomBar, "TOPRIGHT", 0, 6)
+    local actScrollChild = CreateFrame("Frame", "ForeverAltsPotionsActScrollChild", actWrap)
+    actScrollChild:SetSize(1180, 100)
+    AttachSlimScrollBar(actWrap, actScrollChild, 48)
+    pp.actWrap = actWrap
+    pp.actScrollChild = actScrollChild
+    pp.actRows = {}
+    pp.actSourcesCache = {}
+
+    local actEmptyLbl = actScrollChild:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(actEmptyLbl, 12, "")
+    actEmptyLbl:SetPoint("TOPLEFT", actScrollChild, "TOPLEFT", 16, -24)
+    actEmptyLbl:SetText("All eligible alts are stocked for this category.")
+    actEmptyLbl:Hide()
+    pp.actEmptyLbl = actEmptyLbl
+
+    pp.createActRow = function(r)
+        local row = CreateFrame("Frame", nil, actScrollChild, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        row:SetHeight(44)
+        row:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        row:SetPoint("TOPLEFT", actScrollChild, "TOPLEFT", 0, -((r - 1) * 48))
+        row:SetPoint("RIGHT", actScrollChild, "RIGHT", 0, 0)
+
+        local prioHit = CreateFrame("Frame", nil, row)
+        prioHit:SetPoint("LEFT", row, "LEFT", 6, 0)
+        prioHit:SetSize(38, 36)
+        prioHit:EnableMouse(true)
+        prioHit:SetScript("OnEnter", function(pSelf)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(pSelf, "ANCHOR_TOPLEFT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddLine("Allocation Priority Order", 1, 0.82, 0)
+            GameTooltip:AddLine("Priority: tier, then next to play, then level.", 0.88, 0.91, 0.94, true)
+            GameTooltip:Show()
+        end)
+        prioHit:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+
+        local prioTxt = prioHit:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(prioTxt, 11, "OUTLINE", "mono")
+        prioTxt:SetPoint("CENTER", prioHit, "CENTER", 0, 0)
+        row.prioTxt = prioTxt
+
+        local line1 = row:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(line1, 11, "")
+        line1:SetPoint("TOPLEFT", row, "TOPLEFT", 48, -6)
+        line1:SetPoint("RIGHT", row, "RIGHT", -116, 0)
+        line1:SetJustifyH("LEFT")
+        line1:SetWordWrap(false)
+        row.line1 = line1
+
+        local line2 = row:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(line2, 10, "")
+        line2:SetPoint("TOPLEFT", line1, "BOTTOMLEFT", 0, -4)
+        line2:SetPoint("RIGHT", row, "RIGHT", -116, 0)
+        line2:SetJustifyH("LEFT")
+        line2:SetWordWrap(false)
+        row.line2 = line2
+
+        local findBtn = CreateRetroButton(row, "Find sources", 98, 22, function(bSelf)
+            if not bSelf.altKey or not ForeverAlts.FindConsumableSourcesFor then return end
+            local catId = ForeverAlts.consumablesSubTab or "potions"
+            local senderK = ForeverAlts.potionsPlanAsKey or ForeverAlts.curPlayerKey
+            local res = ForeverAlts:FindConsumableSourcesFor(bSelf.altKey, catId, senderK)
+            pp.actSourcesCache[bSelf.altKey .. ":" .. catId .. ":" .. tostring(senderK or "")] = res or false
+            ForeverAlts:RenderPotionsPanel()
+        end, 10)
+        findBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+        findBtn:Hide()
+        row.findBtn = findBtn
+
+        pp.actRows[r] = row
+        return row
+    end
+
     return pp
 end
 
@@ -11113,12 +11359,12 @@ function ForeverAlts:RenderPotionsPanel()
                 "%s: |cff%s%s|r (Lv %d %s) · Keeps own Target, sends best usable rank first.",
                 prefix, sHex, senderName, sLvl, sCls
             )
-            if not planAsKey and dist and dist.enabled and (dist.totalPackages or 0) == 0 and self.GetNextConsumableSenderHint then
+            if not planAsKey and dist and dist.enabled and self.GetNextConsumableSenderHint then
                 local hint = self:GetNextConsumableSenderHint(dist.senderKey, activeCatId)
                 if hint and hint.sender then
                     local hName = hint.sender.name or hint.senderKey
                     bannerMsg = string.format(
-                        "%s: |cff%s%s|r (0 to send) · |cff55e39aNext: log into %s -> %d pkg, %d items|r",
+                        "%s: |cff%s%s|r · |cff55e39aNext: log into %s -> %d pkg, %d items|r",
                         prefix, sHex, senderName, hName, hint.packages or 0, hint.totalQty or 0
                     )
                 end
@@ -11149,7 +11395,25 @@ function ForeverAlts:RenderPotionsPanel()
             local toBank = (cs and cs.totalBankQueued) or 0
             local lockedCnt = (cs and cs.totalLockedCells) or 0
             local totalPkgs = (dist and dist.totalPackages) or 0
-            pp.senderBannerStats:SetText(string.format("To Alts: |cff55e39a%d|r  ·  Bank Sale: |cffffb547%d|r  ·  Locked: |cffff6666%d|r  ·  Mail Pkgs: |cff69ccf0%d|r", toAlts, toBank, lockedCnt, totalPkgs))
+            pp.senderBannerStats:SetText(string.format(
+                "Incoming: |cff22d3ee%d|r  ·  Waiting: |cffffb547%d|r  ·  Bank Sale: |cff8896ab%d|r  ·  Pkgs: |cff34d399%d|r",
+                toAlts, lockedCnt, toBank, totalPkgs
+            ))
+        end
+
+        -- C7: Act / Targets mode buttons
+        local viewMode = self.potionsViewMode or "act"
+        if pp.btnModeAct then
+            local isAct = (viewMode == "act")
+            if pp.btnModeAct.SetBackdropColor then pp.btnModeAct:SetBackdropColor(isAct and raisedR or panelR, isAct and raisedG or panelG, isAct and raisedB or panelB, isAct and 0.94 or 0.7) end
+            if pp.btnModeAct.SetBackdropBorderColor then pp.btnModeAct:SetBackdropBorderColor(isAct and brandR or lineR, isAct and brandG or lineG, isAct and brandB or lineB, isAct and 0.95 or 0.55) end
+            if pp.btnModeAct.label then pp.btnModeAct.label:SetTextColor(isAct and brandR or mutedR, isAct and brandG or mutedG, isAct and brandB or mutedB) end
+        end
+        if pp.btnModeTargets then
+            local isTgt = (viewMode == "targets")
+            if pp.btnModeTargets.SetBackdropColor then pp.btnModeTargets:SetBackdropColor(isTgt and raisedR or panelR, isTgt and raisedG or panelG, isTgt and raisedB or panelB, isTgt and 0.94 or 0.7) end
+            if pp.btnModeTargets.SetBackdropBorderColor then pp.btnModeTargets:SetBackdropBorderColor(isTgt and brandR or lineR, isTgt and brandG or lineG, isTgt and brandB or lineB, isTgt and 0.95 or 0.55) end
+            if pp.btnModeTargets.label then pp.btnModeTargets.label:SetTextColor(isTgt and brandR or mutedR, isTgt and brandG or mutedG, isTgt and brandB or mutedB) end
         end
 
         -- Filter chips
@@ -11222,6 +11486,12 @@ function ForeverAlts:RenderPotionsPanel()
                         if curFilter == "needs" and (info.queued > 0 or info.preDeficit > 0) then
                             keep = true; break
                         elseif curFilter == "locked" and (info.status == "locked" or info.status == "sender-low" or info.status == "empty-surplus") then
+                            keep = true; break
+                        elseif curFilter == "locked_reserve" and (info.status == "sender-low" or (info.status == "locked" and info.reason and info.reason:find("usable", 1, true))) then
+                            keep = true; break
+                        elseif curFilter == "locked_rank" and (info.status == "locked" and info.reason and (info.reason:find("higher ranks", 1, true) or info.reason:find("no usable rank", 1, true))) then
+                            keep = true; break
+                        elseif curFilter == "locked_prio" and (info.status == "empty-surplus") then
                             keep = true; break
                         elseif curFilter == "transit" and (info.sentUsable or 0) > 0 then
                             keep = true; break
@@ -11354,6 +11624,102 @@ function ForeverAlts:RenderPotionsPanel()
         end
         if pp.rowsWrap and pp.rowsWrap.UpdateScrollLayout then
             pp.rowsWrap:UpdateScrollLayout(#filteredAlts * 60, false)
+        end
+
+        -- C7: Populate & toggle Act view vs Targets grid
+        if pp.actWrap then
+            if viewMode == "act" then
+                if pp.colHdr then pp.colHdr:Hide() end
+                if pp.rowsWrap then pp.rowsWrap:Hide() end
+                pp.actWrap:Show()
+
+                local actModel = self.GetConsumablesActModel and self:GetConsumablesActModel({
+                    planAsKey = planAsKey,
+                    categoryId = activeCatId,
+                }) or { rows = {} }
+                local actRowsData = actModel.rows or {}
+
+                if pp.createActRow and #actRowsData > #(pp.actRows or {}) then
+                    for ar = #(pp.actRows or {}) + 1, #actRowsData do
+                        pp.createActRow(ar)
+                    end
+                end
+                for ar = 1, #(pp.actRows or {}) do
+                    local aRow = pp.actRows[ar]
+                    local rd = actRowsData[ar]
+                    if aRow and rd then
+                        if aRow.SetBackdropColor then aRow:SetBackdropColor(panelR, panelG, panelB, 0.78) end
+                        if aRow.SetBackdropBorderColor then aRow:SetBackdropBorderColor(lineR, lineG, lineB, 0.45) end
+                        aRow.prioTxt:SetText("#" .. tostring(rd.priority or ar))
+                        aRow.prioTxt:SetTextColor(mutedR, mutedG, mutedB)
+
+                        local _, _, _, hex = self:GetClassColor(rd.classFile or "WARRIOR")
+                        local sfParts = {}
+                        for _, sf in ipairs(rd.shortfalls or {}) do
+                            local sHex = (sf.have <= 0) and "ef4444" or (((sf.have / math.max(1, sf.target)) < 0.5) and "f59e0b" or "8896ab")
+                            table.insert(sfParts, string.format("|cff%s%s %d/%d|r", sHex, sf.short, sf.have, sf.target))
+                        end
+                        aRow.line1:SetText(string.format("|cff%s%s|r Lv %d  |  %s",
+                            hex or "ffffff", rd.name, rd.level or 1,
+                            #sfParts > 0 and table.concat(sfParts, ", ") or "|cff34d399stocked|r"))
+
+                        local dParts = {}
+                        if rd.incoming and #rd.incoming > 0 then
+                            local incP = {}
+                            for _, inc in ipairs(rd.incoming) do
+                                table.insert(incP, string.format("%d %s", inc.qty, inc.short))
+                            end
+                            table.insert(dParts, "|cff22d3eeIncoming: " .. table.concat(incP, ", ") .. "|r")
+                        end
+                        local srcKey = rd.altKey .. ":" .. activeCatId .. ":" .. tostring((dist and dist.senderKey) or "")
+                        local cachedSrc = pp.actSourcesCache and pp.actSourcesCache[srcKey]
+                        if cachedSrc ~= nil then
+                            if cachedSrc and cachedSrc.best then
+                                local sTxt = string.format("|cff22d3eeBest: %s (%d)|r", cachedSrc.best.senderName or "?", cachedSrc.best.totalQty or 0)
+                                if cachedSrc.others and #cachedSrc.others > 0 then
+                                    local oP = {}
+                                    for _, o in ipairs(cachedSrc.others) do
+                                        table.insert(oP, string.format("%s (%d)", o.senderName or "?", o.totalQty or 0))
+                                    end
+                                    sTxt = sTxt .. " · Also: " .. table.concat(oP, ", ")
+                                end
+                                table.insert(dParts, sTxt)
+                            else
+                                table.insert(dParts, "|cff8896abSources: none found|r")
+                            end
+                        elseif rd.waiting and #rd.waiting > 0 then
+                            table.insert(dParts, "|cffffb547Waiting: " .. tostring(rd.waiting[1].cause or "") .. "|r")
+                        end
+                        aRow.line2:SetText(table.concat(dParts, "   "))
+
+                        if rd.waiting and #rd.waiting > 0 then
+                            aRow.findBtn.altKey = rd.altKey
+                            aRow.findBtn:Show()
+                        else
+                            aRow.findBtn.altKey = nil
+                            aRow.findBtn:Hide()
+                        end
+                        aRow:Show()
+                    elseif aRow then
+                        aRow:Hide()
+                    end
+                end
+                if pp.actEmptyLbl then
+                    if #actRowsData == 0 then
+                        pp.actEmptyLbl:SetTextColor(0.20, 0.83, 0.60)
+                        pp.actEmptyLbl:Show()
+                    else
+                        pp.actEmptyLbl:Hide()
+                    end
+                end
+                if pp.actWrap.UpdateScrollLayout then
+                    pp.actWrap:UpdateScrollLayout(#actRowsData * 48, false)
+                end
+            else
+                pp.actWrap:Hide()
+                if pp.colHdr then pp.colHdr:Show() end
+                if pp.rowsWrap then pp.rowsWrap:Show() end
+            end
         end
 
         -- Bottom Outbound Queue & Mail Log Strip

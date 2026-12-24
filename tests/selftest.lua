@@ -3239,8 +3239,8 @@ function ForeverAlts:RunSelfTest()
     if self.ShowMailRouteDialog then
         self:ShowMailRouteDialog(muleChar)
         local dlg = self.GetMailRouteDialog and self:GetMailRouteDialog()
-        Assert(dlg and dlg.presetButtons and #dlg.presetButtons == 10,
-            "Mail23n: MailRouteDialog displays all 10 multi-select stream toggles")
+        Assert(dlg and dlg.presetButtons and #dlg.presetButtons == 13,
+            "Mail23n: MailRouteDialog displays all 13 unified multi-select stream toggles (C5)")
         if dlg then dlg:Hide() end
     end
     if self.SwitchTab and self.Render then
@@ -8440,6 +8440,27 @@ function ForeverAlts:RunSelfTest()
         Assert(didTip == true and #tipLines >= 2 and tipLines[2]:find("Mage25", 1, true) ~= nil,
             "BoE Tooltip: Appends upgrade line for Mage25")
 
+        -- Regression: disabling alt counts (and mail tags) must not hide BoE upgrade lines
+        do
+            local s = ForeverAltsDB.settings
+            local prevCounts, prevMail, prevMaster = s.showAltCountTooltips, s.showMailRouteTooltips, s.showInventoryTooltips
+            self:ToggleAltCountTooltips(false, true)
+            Assert(s.showInventoryTooltips ~= false,
+                "BoE Tooltip Gate: ToggleAltCountTooltips(false) keeps master tooltip gate open")
+            s.showMailRouteTooltips = false
+            local gateTip = { lines = {} }
+            gateTip.AddLine = function(t, txt) table.insert(t.lines, txt) end
+            gateTip.AddDoubleLine = function(t, l, r) table.insert(t.lines, tostring(l) .. " " .. tostring(r)) end
+            self:AddInventoryInfoToTooltip(gateTip, 90001)
+            local foundBoe = false
+            for _, ln in ipairs(gateTip.lines) do
+                if tostring(ln):find("BoE Upgrade", 1, true) then foundBoe = true end
+            end
+            Assert(foundBoe, "BoE Tooltip Gate: BoE line still shown with alt counts + mail tags disabled")
+            s.showAltCountTooltips, s.showMailRouteTooltips, s.showInventoryTooltips = prevCounts, prevMail, prevMaster
+            s.tooltipCountManualOverride = nil
+        end
+
         -- 2H weapon in slot 16 occupies off-hand: a lower-iLvl shield must NOT be treated as a +iLvl upgrade
         ForeverAltsDB.characters["Sender"].equippedGear[16] = { itemLevel = 25, equipLoc = "INVTYPE_2HWEAPON" }
         ForeverAltsDB.characters["Sender"].equippedGear[17] = nil
@@ -10250,7 +10271,7 @@ function ForeverAlts:RunSelfTest()
                 Assert(destRaw ~= nil and destRaw.destName == "Medic", "RouteMap T1 FA nuance: raw Linen Cloth routes to First Aid Medic")
                 Assert(destBolt == nil, "RouteMap T1 FA nuance: Bolt of Linen Cloth does NOT route to First Aid")
 
-                -- T2: HIDDEN_AUTO
+                -- T2: HIDDEN_AUTO (severity = warn)
                 ForeverAltsDB = mkDB({
                     ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
                     ["Alch"] = mkChar("Alch", "Alch", "PRIEST", 40, {
@@ -10261,11 +10282,24 @@ function ForeverAlts:RunSelfTest()
                 })
                 local mapT2 = self:GetRouteMapMail()
                 local herbT2 = mapT2.streamsByKey["herbs"]
+                local wT2 = HasWarning(mapT2, "HIDDEN_AUTO", "herbs")
                 Assert(herbT2 and herbT2.winnerName == "Alch", "RouteMap T2: Herbs winner is Alch")
                 Assert(herbT2 and herbT2.tier == "profession", "RouteMap T2: Herbs tier is profession")
-                Assert(HasWarning(mapT2, "HIDDEN_AUTO", "herbs") ~= nil, "RouteMap T2: HIDDEN_AUTO warning emitted for herbs")
+                Assert(wT2 ~= nil and wT2.severity == "warn", "RouteMap T2: HIDDEN_AUTO warning (severity=warn) emitted for herbs")
+                Assert(herbT2 and herbT2.health == "warn", "RouteMap T2: Herbs stream health is warn")
 
-                -- T3: EXPLICIT_OVER_PROFESSION
+                -- F1: Lockbox by class fallback emits CLASS_FALLBACK (info), NOT HIDDEN_AUTO
+                ForeverAltsDB = mkDB({
+                    ["Main"]  = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Rogue"] = mkChar("Rogue", "Rogue", "ROGUE", 40, { mailStreams = { cloth = true } }),
+                })
+                local mapF1 = self:GetRouteMapMail()
+                local wF1 = HasWarning(mapF1, "CLASS_FALLBACK", "lockbox")
+                Assert(wF1 ~= nil and wF1.severity == "info", "RouteMap F1: Rogue lockbox fallback emits CLASS_FALLBACK (info)")
+                Assert(HasWarning(mapF1, "HIDDEN_AUTO", "lockbox") == nil, "RouteMap F1: lockbox does NOT emit HIDDEN_AUTO")
+                Assert(mapF1.streamsByKey["lockbox"].health == "info", "RouteMap F1: lockbox health is info")
+
+                -- T3: EXPLICIT_OVER_PROFESSION (severity = warn)
                 ForeverAltsDB = mkDB({
                     ["Main"]    = mkChar("Main", "Main", "WARRIOR", 60),
                     ["Tailor"]  = mkChar("Tailor", "Tailor", "MAGE", 60, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 50 } } } }),
@@ -10275,9 +10309,9 @@ function ForeverAlts:RunSelfTest()
                 local clothT3 = mapT3.streamsByKey["cloth"]
                 local wT3 = HasWarning(mapT3, "EXPLICIT_OVER_PROFESSION", "cloth")
                 Assert(clothT3 and clothT3.winnerName == "Hoarder" and clothT3.tier == "explicit", "RouteMap T3: Hoarder wins cloth explicitly")
-                Assert(wT3 ~= nil and wT3.text:find("Tailor", 1, true) ~= nil, "RouteMap T3: EXPLICIT_OVER_PROFESSION names Tailor")
+                Assert(wT3 ~= nil and wT3.severity == "warn" and wT3.text:find("Tailor", 1, true) ~= nil, "RouteMap T3: EXPLICIT_OVER_PROFESSION (warn) names Tailor")
 
-                -- T4: CONFLICT_EXPLICIT
+                -- T4: CONFLICT_EXPLICIT (severity = warn)
                 ForeverAltsDB = mkDB({
                     ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
                     ["MinerA"] = mkChar("MinerA", "MinerA", "PALADIN", 40, { tier = "RESERVE", mailStreams = { ore = true } }),
@@ -10287,31 +10321,100 @@ function ForeverAlts:RunSelfTest()
                 local oreT4 = mapT4.streamsByKey["ore"]
                 local wT4 = HasWarning(mapT4, "CONFLICT_EXPLICIT", "ore")
                 Assert(oreT4 and oreT4.winnerName == "MinerB", "RouteMap T4: CORE MinerB wins ore conflict")
-                Assert(wT4 ~= nil and wT4.text:find("MinerA", 1, true) ~= nil, "RouteMap T4: CONFLICT_EXPLICIT lists MinerA")
+                Assert(wT4 ~= nil and wT4.severity == "warn" and wT4.text:find("MinerA", 1, true) ~= nil, "RouteMap T4: CONFLICT_EXPLICIT (warn) lists MinerA")
 
-                -- T5: LEGACY_OVERCLAIM
+                -- T5 / C1: Legacy keyword whole-word matching fixes over-claims
                 ForeverAltsDB = mkDB({
                     ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
                     ["Legacy"] = mkChar("Legacy", "Legacy", "PRIEST", 40, { supply_role = "Herbs" }),
                 })
                 local mapT5a = self:GetRouteMapMail()
-                Assert(HasWarning(mapT5a, "LEGACY_OVERCLAIM", "ore") ~= nil, "RouteMap T5a: 'Herbs' reports LEGACY_OVERCLAIM on ore")
+                Assert(self:HasExplicitMailStream(ForeverAltsDB.characters["Legacy"], "herbs") == true,
+                    "C1: 'Herbs' matches herbs")
+                Assert(self:HasExplicitMailStream(ForeverAltsDB.characters["Legacy"], "ore") == false,
+                    "C1: 'Herbs' no longer over-claims ore")
+                Assert(HasWarning(mapT5a, "LEGACY_OVERCLAIM", "ore") == nil,
+                    "C1/T5a: 'Herbs' emits 0 LEGACY_OVERCLAIM on ore")
+                Assert(self:FindBestCrafterForTrade("Blacksmithing", "Miner", "ore") == nil,
+                    "C1: FindBestCrafterForTrade does not leak 'Herbs' into ore")
 
                 ForeverAltsDB = mkDB({
                     ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
                     ["Legacy"] = mkChar("Legacy", "Legacy", "HUNTER", 40, { supply_role = "Leather & Hides" }),
                 })
                 local mapT5b = self:GetRouteMapMail()
-                Assert(HasWarning(mapT5b, "LEGACY_OVERCLAIM", "ench") ~= nil, "RouteMap T5b: 'Leather & Hides' reports LEGACY_OVERCLAIM on ench")
-                Assert(HasWarning(mapT5b, "LEGACY_OVERCLAIM", "boe") ~= nil, "RouteMap T5b: 'Leather & Hides' reports LEGACY_OVERCLAIM on boe")
+                Assert(self:HasExplicitMailStream(ForeverAltsDB.characters["Legacy"], "leather") == true,
+                    "C1: 'Leather & Hides' matches leather")
+                Assert(self:HasExplicitMailStream(ForeverAltsDB.characters["Legacy"], "ench") == false
+                    and self:HasExplicitMailStream(ForeverAltsDB.characters["Legacy"], "boe") == false,
+                    "C1: 'Leather & Hides' no longer over-claims ench or boe")
+                Assert(HasWarning(mapT5b, "LEGACY_OVERCLAIM", "ench") == nil
+                    and HasWarning(mapT5b, "LEGACY_OVERCLAIM", "boe") == nil,
+                    "C1/T5b: 'Leather & Hides' emits 0 LEGACY_OVERCLAIM on ench/boe")
 
-                -- T6: NO_CLAIMANT and BANK_MISSING
+                local minerBs = mkChar("MB", "MB", "WARRIOR", 40, { supply_role = "Miner/BS" })
+                local alchDe = mkChar("AD", "AD", "PRIEST", 40, { supply_role = "Alch/DE" })
+                Assert(self:HasExplicitMailStream(minerBs, "ore") == true, "C1: 'Miner/BS' still matches ore")
+                Assert(self:HasExplicitMailStream(alchDe, "herbs") == true
+                    and self:HasExplicitMailStream(alchDe, "ench") == true
+                    and self:HasExplicitMailStream(alchDe, "boe") == true,
+                    "C1: 'Alch/DE' still matches herbs, ench, boe")
+
+                -- C2: Assigned Materials union includes both ticked streams and auto-detected professions
+                local unionChar = mkChar("Alch", "Alch", "PRIEST", 40, {
+                    mailStreams = { cloth = true },
+                    professions = { primary = { { name = "Alchemy", rank = 200 } } },
+                })
+                local unionStr = self:GetCharacterAssignedMaterialsUnion(unionChar)
+                Assert(unionStr:find("Cloth", 1, true) ~= nil and unionStr:find("Herbs (auto: Alchemy 200)", 1, true) ~= nil,
+                    "C2: Assigned Materials union shows both Cloth and Herbs (auto: Alchemy 200)")
+
+                -- C3/C4: Tick warnings detect conflicts and outranked crafters
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                    ["Tailor"] = mkChar("Tailor", "Tailor", "MAGE", 50, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 120 } } } }),
+                    ["MinerA"] = mkChar("MinerA", "MinerA", "PALADIN", 40, { mailStreams = { ore = true } }),
+                    ["NewAlt"] = mkChar("NewAlt", "NewAlt", "ROGUE", 20),
+                })
+                local oreWarns = self:GetMailStreamTickWarnings(ForeverAltsDB.characters["NewAlt"], "ore")
+                local clothWarns = self:GetMailStreamTickWarnings(ForeverAltsDB.characters["NewAlt"], "cloth")
+                Assert(#oreWarns == 1 and oreWarns[1].kind == "conflict", "C4: GetMailStreamTickWarnings flags ore conflict")
+                Assert(#clothWarns == 1 and clothWarns[1].kind == "crafter", "C3: GetMailStreamTickWarnings flags outranked Tailor")
+
+                -- C5: HasExplicitMailStream covers folded special routes
+                local specChar = mkChar("Spec", "Spec", "MAGE", 60, { routeCooking = true, routeFirstAid = true, routeMageScrolls = true })
+                Assert(self:HasExplicitMailStream(specChar, "cooking") == true
+                    and self:HasExplicitMailStream(specChar, "firstaid") == true
+                    and self:HasExplicitMailStream(specChar, "scrolls") == true,
+                    "C5: HasExplicitMailStream supports cooking/firstaid/scrolls")
+
+                -- C5/C6: MailRouteDialog has 13 checkboxes, no legacy special buttons, and Advanced collapsed by default
+                if self.ShowMailRouteDialog then
+                    self:ShowMailRouteDialog(ForeverAltsDB.characters["NewAlt"])
+                    local mDlg = self.GetMailRouteDialog and self:GetMailRouteDialog()
+                    Assert(mDlg and mDlg.presetButtons and #mDlg.presetButtons == 13, "C5: dialog renders 13 checkboxes")
+                    Assert(mDlg and mDlg.btnCooking == nil and mDlg.btnFirstAid == nil and mDlg.btnMageScrolls == nil,
+                        "C5: legacy separate special route buttons removed")
+                    Assert(mDlg and mDlg.btnAdvanced ~= nil and mDlg.editBox ~= nil and not mDlg.editBox:IsShown(),
+                        "C6: Custom Keyword is collapsed under Advanced by default")
+                    if mDlg then mDlg:Hide() end
+                end
+
+                -- T6: NO_CLAIMANT (warn) and BANK_MISSING (error)
                 ForeverAltsDB = mkDB({
                     ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
                 })
                 local mapT6 = self:GetRouteMapMail()
-                Assert(HasWarning(mapT6, "NO_CLAIMANT", nil) ~= nil, "RouteMap T6: NO_CLAIMANT warning emitted")
-                Assert(HasWarning(mapT6, "BANK_MISSING", nil) ~= nil, "RouteMap T6: BANK_MISSING warning emitted")
+                local wT6n = HasWarning(mapT6, "NO_CLAIMANT", nil)
+                local wT6b = HasWarning(mapT6, "BANK_MISSING", nil)
+                Assert(wT6n ~= nil and wT6n.severity == "warn", "RouteMap T6: NO_CLAIMANT warning (warn) emitted")
+                Assert(wT6b ~= nil and wT6b.severity == "error", "RouteMap T6: BANK_MISSING warning (error) emitted")
+                Assert(mapT6.streamsByKey["cloth"].health == "error", "RouteMap T6: cloth stream health is error when no claimant")
+
+                -- F4: Every gate includes a plain-English desc
+                for i, g in ipairs(mapT6.gates) do
+                    Assert(type(g.desc) == "string" and #g.desc > 5, "RouteMap F4: gate " .. tostring(i) .. " has description")
+                end
 
                 -- T7: Consumable status buckets + Act model
                 Assert(self:GetConsumableStatusBucket("ok") == "STOCKED", "RouteMap T7: ok -> STOCKED")
@@ -10391,7 +10494,7 @@ function ForeverAlts:RunSelfTest()
                 w6:Place(20, 10, 20, 80, { thickness = 2, r = 1, g = 0, b = 0, a = 1 })
                 Assert(afterFirst > 0 and texCount == afterFirst, "RouteMap T9: Wire pool creates 0 new textures on second acquire/place")
 
-                -- T10: TraceMailItem covers 5 gates + nil route note
+                -- T10: TraceMailItem covers 5 gates + streamKey + nil route note + uncached item (F2)
                 ForeverAltsDB = mkDB({
                     ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
                     ["Mage"]   = mkChar("Mage", "Mage", "MAGE", 40, { routeMageScrolls = true }),
@@ -10399,20 +10502,67 @@ function ForeverAlts:RunSelfTest()
                     ["Ench"]   = mkChar("Ench", "Ench", "WARLOCK", 40, { tier = "CORE", professions = { primary = { { name = "Enchanting", rank = 120 } } } }),
                     ["Rogue"]  = mkChar("Rogue", "Rogue", "ROGUE", 40),
                 })
-                local trScroll = self:TraceMailItem(215257)
-                local trTrade  = self:TraceMailItem(2589)
-                local trBoe    = self:TraceMailItem(50001)
-                local trLock   = self:TraceMailItem(4632)
-                local trRecipe = self:TraceMailItem(2598)
-                local trNil    = self:TraceMailItem(13446)
+                local trScroll   = self:TraceMailItem(215257)
+                local trTrade    = self:TraceMailItem(2589)
+                local trBoe      = self:TraceMailItem(50001)
+                local trLock     = self:TraceMailItem(4632)
+                local trRecipe   = self:TraceMailItem(2598)
+                local trNil      = self:TraceMailItem(13446)
+                local trUncached = self:TraceMailItem(999999)
                 Assert(trScroll.gateId == "scrolls" and trScroll.dest == "Mage", "RouteMap T10: scroll traces to scrolls gate -> Mage")
-                Assert(trTrade.gateId == "trade" and trTrade.dest == "Tailor", "RouteMap T10: linen cloth traces to trade gate -> Tailor")
+                Assert(trTrade.gateId == "trade" and trTrade.streamKey == "cloth" and trTrade.dest == "Tailor", "RouteMap T10: linen cloth traces to trade/cloth -> Tailor")
                 Assert(trBoe.gateId == "boe" and trBoe.dest == "Ench", "RouteMap T10: green BoE traces to boe gate -> Ench")
                 Assert(trLock.gateId == "lockbox" and trLock.dest == "Rogue", "RouteMap T10: lockbox traces to lockbox gate -> Rogue")
                 Assert(trRecipe.gateId == "recipe" and trRecipe.dest == "Tailor", "RouteMap T10: recipe traces to recipe gate -> Tailor")
-                Assert(trNil.dest == nil and trNil.note:find("kept in bags", 1, true) ~= nil, "RouteMap T10: nil route returns kept in bags note")
+                Assert(trNil.ok == true and trNil.dest == nil and trNil.note:find("kept in bags", 1, true) ~= nil, "RouteMap T10/F2: resolved nil route returns kept in bags note")
+                Assert(trUncached.ok == false and trUncached.note:find("not loaded", 1, true) ~= nil, "RouteMap F2: uncached item returns ok=false and 'not loaded' note")
 
-                -- T11: Slash command integration
+                -- F3: Deterministic FindConsumableSourcesFor (3 senders, highest qty wins, 5 repeated calls identical)
+                ForeverAltsDB = mkDB({
+                    ["Target"] = mkChar("Target", "Target", "WARRIOR", 58),
+                    ["SrcLow"] = mkChar("SrcLow", "SrcLow", "WARRIOR", 55, { inventory = { [13446] = { bag = 13 } } }),
+                    ["SrcMax"] = mkChar("SrcMax", "SrcMax", "WARRIOR", 60, { inventory = { [13446] = { bag = 22 } } }),
+                    ["SrcMid"] = mkChar("SrcMid", "SrcMid", "WARRIOR", 59, { inventory = { [13446] = { bag = 17 } } }),
+                    ["Viewer"] = mkChar("Viewer", "Viewer", "MAGE", 60, { inventory = { [13446] = { bag = 10 } } }),
+                }, nil, { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3 })
+                self.curPlayerKey = "Viewer"
+                local firstSrc = nil
+                local allSame = true
+                for _ = 1, 5 do
+                    self:ClearRouteMapCaches()
+                    local sRes = self:FindConsumableSourcesFor("Target", "potions", "Viewer")
+                    if not firstSrc then
+                        firstSrc = sRes
+                    elseif not (sRes and sRes.best and sRes.best.senderKey == firstSrc.best.senderKey and sRes.totalQty == firstSrc.totalQty) then
+                        allSame = false
+                    end
+                end
+                Assert(firstSrc ~= nil and firstSrc.best ~= nil and firstSrc.best.senderKey == "SrcMax",
+                    "RouteMap F3: FindConsumableSourcesFor picks highest-qty sender SrcMax as best")
+                Assert(firstSrc and firstSrc.others and #firstSrc.others == 2 and firstSrc.others[1].senderKey == "SrcMid" and firstSrc.others[2].senderKey == "SrcLow",
+                    "RouteMap F3: FindConsumableSourcesFor returns others sorted by qty descending")
+                Assert(allSame == true, "RouteMap F3: FindConsumableSourcesFor is deterministic across 5 calls")
+
+                -- AC #6: Consumables flow model with Alt58/Alt50 incoming and Alt20 waiting
+                ForeverAltsDB = mkDB({
+                    ["Main"]  = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                    ["Alt58"] = mkChar("Alt58", "Alt58", "WARRIOR", 58),
+                    ["Alt50"] = mkChar("Alt50", "Alt50", "WARRIOR", 50),
+                    ["Alt20"] = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                }, nil, { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3 })
+                self.curPlayerKey = "Main"
+                local actAC6 = self:GetConsumablesActModel({ planAsKey = "Main", categoryId = "potions" })
+                local flowTargets = {}
+                for _, fl in ipairs(actAC6.flows or {}) do flowTargets[fl.destKey] = true end
+                Assert(flowTargets["Alt58"] == true and flowTargets["Alt50"] == true and not flowTargets["Alt20"],
+                    "RouteMap AC6: flows target Alt58 and Alt50 only (not Alt20)")
+                local wait20 = false
+                for _, wa in ipairs(actAC6.waitingAlts or {}) do
+                    if wa.altKey == "Alt20" then wait20 = true end
+                end
+                Assert(wait20 == true, "RouteMap AC6: Alt20 appears in waitingAlts")
+
+                -- T11: Slash command integration + UI checks (AC #4, #5, #7, #8)
                 local printed = {}
                 self.Print = function(_, msg) table.insert(printed, tostring(msg)) end
                 if DEFAULT_CHAT_FRAME then
@@ -10420,15 +10570,110 @@ function ForeverAlts:RunSelfTest()
                 end
                 local slash = SlashCmdList["FOREVERALTS"]
                 Assert(type(slash) == "function", "RouteMap T11: FOREVERALTS slash handler exists")
+
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                    ["Tailor"] = mkChar("Tailor", "Tailor", "PRIEST", 40, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 120 } } } }),
+                    ["Alt58"]  = mkChar("Alt58", "Alt58", "WARRIOR", 58),
+                    ["Alt50"]  = mkChar("Alt50", "Alt50", "WARRIOR", 50),
+                    ["Alt20"]  = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                }, nil, { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3 })
+                local snapFullUI = DeepCopy(ForeverAltsDB)
+
                 local ok1 = pcall(slash, "routemap")
                 local ok2 = pcall(slash, "routemap mail")
                 local ok3 = pcall(slash, "routemap cons")
+                Assert(ok1 and ok2 and ok3, "RouteMap T11: open/mail/cons slash commands run without error")
+
+                -- AC #7: Zero new textures after first open of both views
+                local rmf = self:GetRouteMapFrame()
+                Assert(rmf ~= nil, "RouteMap AC7: frame exists after open")
+                local uiTexCreated = 0
+                for _, container in ipairs({ rmf, rmf.mailContent, rmf.flowCanvas }) do
+                    local origCT = container.CreateTexture
+                    container.CreateTexture = function(sRef, ...)
+                        uiTexCreated = uiTexCreated + 1
+                        return origCT(sRef, ...)
+                    end
+                end
+                for _ = 1, 5 do
+                    self:RefreshRouteMap()
+                end
+                pcall(slash, "routemap mail")
+                pcall(slash, "routemap cons")
+                pcall(slash, "routemap mail")
+                pcall(slash, "routemap cons")
+                pcall(slash, "routemap off")
+                Assert(uiTexCreated == 0, "RouteMap AC7: 0 new textures across 5 refreshes, 2 view switches, and close (got " .. tostring(uiTexCreated) .. ")")
+
+                -- AC #6: Flow node width >= 150
+                Assert(rmf.flowFamNodes[1]:GetWidth() >= 150 and rmf.flowAltNodes[1]:GetWidth() >= 150,
+                    "RouteMap AC6: flow diagram nodes are at least 150px wide")
+
+                -- AC #4: No raw warning codes or "Gate: " text anywhere on screen
+                pcall(slash, "routemap mail")
+                local cleanText = true
+                for i = 1, 9 do
+                    local sub = rmf.gateNodes[i].sub:GetText() or ""
+                    if sub:find("Gate: ", 1, true) then cleanText = false end
+                end
+                for i = 1, 10 do
+                    if rmf.streamRows[i] and rmf.streamRows[i].colWarn then
+                        local wt = rmf.streamRows[i].colWarn:GetText() or ""
+                        if wt:find("HIDDEN_AUTO", 1, true) or wt:find("NO_CLAIMANT", 1, true) or wt:find("BANK_MISSING", 1, true) then
+                            cleanText = false
+                        end
+                    end
+                end
+                Assert(cleanText == true, "RouteMap AC4: no raw warning codes or 'Gate: ' text on screen")
+
+                -- AC #5: Trace Linen Cloth highlights gates 1..6 + cloth stream + Tailor dest, dims rest
                 printed = {}
                 local ok4 = pcall(slash, "routemap trace 2589")
                 local traceLineCount = #printed
+                Assert(ok4 and traceLineCount == 1, "RouteMap T11: trace prints exactly 1 line (got " .. tostring(traceLineCount) .. ")")
+                Assert(rmf.gateNodes[1]:GetAlpha() == 1 and rmf.gateNodes[6]:GetAlpha() == 1, "RouteMap AC5: gates 1..6 highlighted at alpha 1")
+                Assert(rmf.gateNodes[7]:GetAlpha() == 0.45 and rmf.gateNodes[9]:GetAlpha() == 0.45, "RouteMap AC5: gates 7..9 dimmed to 0.45")
+                Assert(rmf.streamFanNodes[1]:GetAlpha() == 1 and rmf.streamDestNodes[1]:GetAlpha() == 1, "RouteMap AC5: cloth stream & dest highlighted")
+                Assert(rmf.streamFanNodes[2]:GetAlpha() == 0.45, "RouteMap AC5: non-cloth stream dimmed to 0.45")
+
                 local ok5 = pcall(slash, "routemap off")
-                Assert(ok1 and ok2 and ok3 and ok4 and ok5, "RouteMap T11: all slash subcommands run without error")
-                Assert(traceLineCount == 1, "RouteMap T11: trace prints exactly 1 line (got " .. tostring(traceLineCount) .. ")")
+                Assert(ok5, "RouteMap T11: routemap off runs without error")
+
+                -- Route Map polish: Clear button & hover tooltips on Mail/Flow nodes
+                Assert(rmf.btnClearTrace ~= nil, "RouteMap Polish: Clear Trace button exists")
+                Assert(rmf.entryNode:GetScript("OnEnter") ~= nil
+                    and rmf.destNodes[7]:GetScript("OnEnter") ~= nil
+                    and rmf.destNodes[8]:GetScript("OnEnter") ~= nil
+                    and rmf.flowBankNode:GetScript("OnEnter") ~= nil
+                    and rmf.flowFamNodes[1]:GetScript("OnEnter") ~= nil
+                    and rmf.flowAltNodes[1]:GetScript("OnEnter") ~= nil,
+                    "RouteMap Polish: entry, BoE, Lockbox, Bank, Family, and Alt nodes have hover tooltips")
+
+                -- C7/C8: Tab 11 Act / Targets split, split waiting chips, always-useful hint, priority tooltip
+                local prevViewMode = self.potionsViewMode
+                self.potionsViewMode = nil
+                local ppC7 = self:CreatePotionsPanel()
+                self:RenderPotionsPanel()
+                Assert(ppC7.btnModeAct ~= nil and ppC7.btnModeTargets ~= nil and ppC7.actWrap ~= nil,
+                    "C7: Tab 11 has Act/Targets mode buttons and Act scroll view")
+                Assert(ppC7.actWrap:IsShown() == true and ppC7.rowsWrap:IsShown() == false,
+                    "C7: Tab 11 defaults to Act view")
+                Assert(ppC7.filterChips and #ppC7.filterChips == 6
+                    and ppC7.filterChips[3].filterKey == "locked_reserve"
+                    and ppC7.filterChips[4].filterKey == "locked_rank"
+                    and ppC7.filterChips[5].filterKey == "locked_prio",
+                    "C7: Reserve Locked chip split into Low Reserve / Wrong Rank / Outranked")
+                Assert(ppC7.colAltHdr ~= nil and ppC7.colAltHdr:GetScript("OnEnter") ~= nil,
+                    "C8: ALT (PRIORITY) header has priority transparency tooltip")
+                ppC7.btnModeTargets:GetScript("OnClick")(ppC7.btnModeTargets)
+                Assert(ppC7.actWrap:IsShown() == false and ppC7.rowsWrap:IsShown() == true,
+                    "C7: clicking Targets switches to Targets grid")
+                self.potionsViewMode = prevViewMode
+
+                -- AC #8: Deep compare after full open, trace, refresh, switch, close cycle
+                Assert(DeepEqual(ForeverAltsDB, snapFullUI), "RouteMap AC8: ForeverAltsDB unchanged after full UI cycle")
+
                 InCombatLockdown = function() return true end
                 local okCombat = pcall(slash, "routemap")
                 Assert(okCombat, "RouteMap T11: combat lockdown refuses cleanly without error")

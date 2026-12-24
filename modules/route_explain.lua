@@ -90,6 +90,16 @@ local STREAM_WHOLE_WORDS = {
     },
 }
 
+local WARNING_SEVERITY = {
+    NO_CLAIMANT = "warn",
+    BANK_MISSING = "error",
+    CONFLICT_EXPLICIT = "warn",
+    EXPLICIT_OVER_PROFESSION = "warn",
+    LEGACY_OVERCLAIM = "warn",
+    HIDDEN_AUTO = "warn",
+    CLASS_FALLBACK = "info",
+}
+
 local TRADE_REASONS = {
     ["Tailoring"] = true,
     ["First Aid"] = true,
@@ -99,6 +109,24 @@ local TRADE_REASONS = {
     ["Enchanting"] = true,
     ["Misc Trade Goods"] = true,
     ["Cooking"] = true,
+}
+
+local SUBCLASS_TO_STREAM = {
+    [5] = "cloth",
+    [9] = "herbs",
+    [7] = "ore",
+    [6] = "leather",
+    [12] = "ench",
+}
+
+local REASON_TO_STREAM = {
+    ["Tailoring"] = "cloth",
+    ["First Aid"] = "cloth",
+    ["Alchemy"] = "herbs",
+    ["Blacksmithing/Engineering"] = "ore",
+    ["Leatherworking"] = "leather",
+    ["Enchanting"] = "ench",
+    ["Misc Trade Goods"] = "trade_misc",
 }
 
 local STATUS_BUCKETS = {
@@ -144,6 +172,21 @@ local function MapReasonToGateId(reason, category)
     return "overflow"
 end
 
+local function ResolveStreamKey(classID, subclassID, reason)
+    if type(reason) == "string" and REASON_TO_STREAM[reason] then
+        return REASON_TO_STREAM[reason]
+    end
+    if classID == 7 and subclassID ~= nil then
+        if SUBCLASS_TO_STREAM[subclassID] then
+            return SUBCLASS_TO_STREAM[subclassID]
+        end
+        if subclassID ~= 8 then
+            return "trade_misc"
+        end
+    end
+    return nil
+end
+
 local function ResolveItemMeta(selfRef, queryTarget, optEquipLoc, optClassID, optSubClassID, optQuality, itemLink)
     local itemName = nil
     local quality = optQuality
@@ -173,27 +216,27 @@ local function ResolveItemMeta(selfRef, queryTarget, optEquipLoc, optClassID, op
             subclassID = subclassID or rawInfo[13]
         end
 
-        if not classID then
+        if classID == nil then
             local rawInstant = nil
             if selfRef.GetItemInfoInstant then
                 local ok, res = pcall(function() return { selfRef.GetItemInfoInstant(queryTarget) } end)
-                if ok and type(res) == "table" and res[6] then
+                if ok and type(res) == "table" and res[6] ~= nil then
                     rawInstant = res
                 end
             end
             if not rawInstant and C_Item and C_Item.GetItemInfoInstant then
                 local ok, res = pcall(function() return { C_Item.GetItemInfoInstant(queryTarget) } end)
-                if ok and type(res) == "table" and res[6] then
+                if ok and type(res) == "table" and res[6] ~= nil then
                     rawInstant = res
                 end
             end
             if not rawInstant and GetItemInfoInstant then
                 local ok, res = pcall(function() return { GetItemInfoInstant(queryTarget) } end)
-                if ok and type(res) == "table" and res[6] then
+                if ok and type(res) == "table" and res[6] ~= nil then
                     rawInstant = res
                 end
             end
-            if rawInstant and rawInstant[6] then
+            if rawInstant and rawInstant[6] ~= nil then
                 equipLoc = equipLoc or rawInstant[4]
                 classID = classID or rawInstant[6]
                 subclassID = subclassID or rawInstant[7]
@@ -239,16 +282,42 @@ local function RoleHasWholeWordForStream(supplyRole, streamKey)
 end
 
 local function AddStreamWarning(stream, warningsList, seenCodes, code, charName, text)
+    local severity = WARNING_SEVERITY[code] or "warn"
     if not seenCodes[code] then
         seenCodes[code] = true
         table.insert(stream.warnings, code)
     end
+    table.insert(stream.warningDetails, {
+        code = code,
+        severity = severity,
+        charName = charName,
+        text = text,
+    })
     table.insert(warningsList, {
         code = code,
+        severity = severity,
         streamKey = stream.key,
         charName = charName,
         text = text,
     })
+end
+
+local function ComputeStreamHealth(stream)
+    if stream.tier == "none" or stream.tier == "overflow" then
+        return "error"
+    end
+    local hasInfo = false
+    for _, wd in ipairs(stream.warningDetails or {}) do
+        if wd.severity == "warn" or wd.severity == "error" then
+            return "warn"
+        elseif wd.severity == "info" then
+            hasInfo = true
+        end
+    end
+    if hasInfo then
+        return "info"
+    end
+    return "ok"
 end
 
 local function GetCharKeySafe(char, fallback)
@@ -280,6 +349,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "bound_ignore",
             label = "Bound or on ignore list",
+            desc = "Skips items that are bound or on your ignore list.",
             destLabel = "Stays in bags",
             defaultDestLabel = "Stays in bags",
             destChar = nil,
@@ -288,6 +358,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "scrolls",
             label = "Mage scroll",
+            desc = "Routes Mage Comprehension Scrolls to your designated Mage.",
             destChar = scrollChar,
             destLabel = scrollChar and (scrollChar.name or "Unknown") or "Designated Mage alt",
             defaultDestLabel = "Designated Mage alt",
@@ -297,6 +368,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "consumable",
             label = "Tracked consumable",
+            desc = "Buff food, potions, flasks, elixirs, imbues: handled by the Tab 11 planner.",
             destLabel = "Tab 11 planner (tier, stock)",
             defaultDestLabel = "Tab 11 planner (tier, stock)",
             destChar = nil,
@@ -305,6 +377,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "bags",
             label = "Bag (container) item",
+            desc = "Containers and specialty bags: handled by the Who-needs-bag planner.",
             destLabel = "Who-needs-bag planner",
             defaultDestLabel = "Who-needs-bag planner",
             destChar = nil,
@@ -313,6 +386,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "recipe",
             label = "Recipe or pattern",
+            desc = "Unlearned patterns, plans, schematics, formulas: sent to best learner.",
             destLabel = "Best recipe learner alt",
             defaultDestLabel = "Best recipe learner alt",
             destChar = nil,
@@ -321,6 +395,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "trade",
             label = "Trade good (by stream)",
+            desc = "Cloth, herbs, ore, leather, enchanting mats: see stream fan-out.",
             destLabel = "Crafter alt for that stream",
             defaultDestLabel = "Crafter alt for that stream",
             destChar = nil,
@@ -329,6 +404,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "boe",
             label = "BoE gear, Green and up",
+            desc = "Green+ BoE gear: upgrades first, then BoE stream, Disenchanter, or Bank.",
             destChar = boeE and boeE.destChar or nil,
             destLabel = (boeE and boeE.destName) or "Upgrade alt, else DE or bank",
             defaultDestLabel = "Upgrade alt, else DE or bank",
@@ -338,6 +414,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "lockbox",
             label = "Lockbox",
+            desc = "Lockboxes & strongboxes: explicit Lockbox stream, else a Rogue.",
             destChar = lbE and lbE.destChar or nil,
             destLabel = (lbE and lbE.destName) or "Lockbox stream alt (else Rogue)",
             defaultDestLabel = "Lockbox stream alt (else Rogue)",
@@ -347,6 +424,7 @@ function ForeverAlts:GetRouteMapMail()
         {
             id = "overflow",
             label = "Anything else",
+            desc = "Unmatched tradeable items fall through to your Bank overflow alt.",
             destChar = ovE and ovE.destChar or nil,
             destLabel = (ovE and ovE.destName) or "Bank overflow alt",
             defaultDestLabel = "Bank overflow alt",
@@ -398,6 +476,8 @@ function ForeverAlts:GetRouteMapMail()
                 tier = tier,
                 claimants = {},
                 warnings = {},
+                warningDetails = {},
+                health = "ok",
             }
             local seenCodes = {}
 
@@ -490,10 +570,17 @@ function ForeverAlts:GetRouteMapMail()
             end
 
             if tier == "profession" and winner and type(winner.mailStreams) == "table" and winner.mailStreams[key] ~= true then
-                local detail = winnerProfDetail or tostring(entry.reason or "auto")
-                local text = string.format("%s also receives %s via %s (not shown in Assigned Materials)",
-                    tostring(winnerName or "?"), entry.label, detail)
-                AddStreamWarning(stream, warnings, seenCodes, "HIDDEN_AUTO", winnerName, text)
+                if key == "lockbox" then
+                    -- F1: Lockbox falls back to a Rogue by class, not by profession.
+                    local text = string.format("Rogue %s receives Lockboxes by class (no Lockbox stream ticked)",
+                        tostring(winnerName or "?"))
+                    AddStreamWarning(stream, warnings, seenCodes, "CLASS_FALLBACK", winnerName, text)
+                else
+                    local detail = winnerProfDetail or tostring(entry.reason or "auto")
+                    local text = string.format("%s also receives %s via %s (not shown in Assigned Materials)",
+                        tostring(winnerName or "?"), entry.label, detail)
+                    AddStreamWarning(stream, warnings, seenCodes, "HIDDEN_AUTO", winnerName, text)
+                end
             end
 
             for _, lo in ipairs(legacyOverclaimers) do
@@ -502,6 +589,7 @@ function ForeverAlts:GetRouteMapMail()
                 AddStreamWarning(stream, warnings, seenCodes, "LEGACY_OVERCLAIM", lo.name, text)
             end
 
+            stream.health = ComputeStreamHealth(stream)
             table.insert(streams, stream)
             streamsByKey[key] = stream
         end
@@ -510,6 +598,7 @@ function ForeverAlts:GetRouteMapMail()
     if not (ovE and ovE.destChar) then
         table.insert(warnings, {
             code = "BANK_MISSING",
+            severity = WARNING_SEVERITY["BANK_MISSING"],
             streamKey = nil,
             charName = nil,
             text = "No Bank overflow alt configured; unmatched items stay in bags.",
@@ -526,8 +615,24 @@ end
 
 -- ----------------------------------------------------------------------------
 -- A2. Single-Item Mail Trace
+-- Optional item metadata overrides are accepted in either form:
+--   TraceMailItem(itemIDOrLink, classID, subclassID, quality)
+--   TraceMailItem(itemIDOrLink, equipLoc, classID, subclassID, quality)
 -- ----------------------------------------------------------------------------
-function ForeverAlts:TraceMailItem(itemIDOrLink, optEquipLoc, optClassID, optSubClassID, optQuality)
+function ForeverAlts:TraceMailItem(itemIDOrLink, arg2, arg3, arg4, arg5)
+    local optEquipLoc, optClassID, optSubClassID, optQuality
+    if type(arg2) == "number" then
+        optEquipLoc = nil
+        optClassID = arg2
+        optSubClassID = arg3
+        optQuality = arg4
+    else
+        optEquipLoc = arg2
+        optClassID = arg3
+        optSubClassID = arg4
+        optQuality = arg5
+    end
+
     local itemID = tonumber(itemIDOrLink)
     local itemLink = nil
     if type(itemIDOrLink) == "string" then
@@ -550,6 +655,20 @@ function ForeverAlts:TraceMailItem(itemIDOrLink, optEquipLoc, optClassID, optSub
         name = itemID and ("Item #" .. tostring(itemID)) or tostring(itemIDOrLink or "Unknown")
     end
 
+    -- F2: Do not guess "kept in bags" when item info is not cached yet.
+    if classID == nil and subclassID == nil then
+        return {
+            ok = false,
+            itemID = itemID,
+            name = name,
+            dest = nil,
+            reason = nil,
+            gateId = nil,
+            streamKey = nil,
+            note = "Item info not loaded yet. Hover the item (or link it in chat) and try again.",
+        }
+    end
+
     local ok, dest = pcall(
         self.GetMaterialDestination, self,
         queryTarget, equipLoc, classID, subclassID, quality, itemLink, nil, nil
@@ -562,6 +681,7 @@ function ForeverAlts:TraceMailItem(itemIDOrLink, optEquipLoc, optClassID, optSub
             dest = nil,
             reason = nil,
             gateId = nil,
+            streamKey = nil,
             note = "Trace error: " .. tostring(dest),
         }
     end
@@ -574,11 +694,13 @@ function ForeverAlts:TraceMailItem(itemIDOrLink, optEquipLoc, optClassID, optSub
             dest = nil,
             reason = nil,
             gateId = nil,
+            streamKey = nil,
             note = "No route (kept in bags): bound, ignored, held partial stack, or tracked consumable",
         }
     end
 
     local gateId = MapReasonToGateId(dest.reason, dest.category)
+    local streamKey = (gateId == "trade") and ResolveStreamKey(classID, subclassID, dest.reason) or nil
     return {
         ok = true,
         itemID = itemID,
@@ -588,6 +710,7 @@ function ForeverAlts:TraceMailItem(itemIDOrLink, optEquipLoc, optClassID, optSub
         classFile = dest.classFile,
         reason = dest.reason,
         gateId = gateId,
+        streamKey = streamKey,
         note = string.format("%s -> %s (%s)", name, tostring(dest.destName or "?"), tostring(dest.reason or "?")),
     }
 end
@@ -641,7 +764,7 @@ function ForeverAlts:GetRouteMapBagFlow()
 end
 
 -- ----------------------------------------------------------------------------
--- A4. Consumables Act View Model & Lazy Source Finder
+-- A4. Consumables Act View Model & Deterministic Lazy Source Finder
 -- ----------------------------------------------------------------------------
 function ForeverAlts:GetConsumableStatusBucket(status)
     return STATUS_BUCKETS[status] or "NA"
@@ -664,6 +787,7 @@ function ForeverAlts:GetConsumablesActModel(opts)
 
     local senderRow = nil
     local rows = {}
+    local waitingAlts = {}
     local waitingAltCount = 0
     local waitingCellCount = 0
 
@@ -726,6 +850,9 @@ function ForeverAlts:GetConsumablesActModel(opts)
                 table.insert(rows, row)
                 if #waiting > 0 then
                     waitingAltCount = waitingAltCount + 1
+                    if #incoming == 0 then
+                        table.insert(waitingAlts, row)
+                    end
                 end
             end
         end
@@ -733,17 +860,48 @@ function ForeverAlts:GetConsumablesActModel(opts)
 
     local flows = {}
     local flowByKey = {}
+    local bankFlows = {}
+    local bankFlowByFam = {}
+
     for _, pkg in ipairs(dist.packages or {}) do
-        if not pkg.isBankSale then
+        if pkg.isBankSale then
             for _, it in ipairs(pkg.items or {}) do
                 local fam = it.fam
                 local famId = fam and fam.id or "unknown"
                 local famShort = fam and fam.short or famId
+                local qty = tonumber(it.qty) or 0
+                local rank = it.rank
+                local bf = bankFlowByFam[famId]
+                if not bf then
+                    bf = {
+                        famId = famId,
+                        famShort = famShort,
+                        qty = 0,
+                        r = fam and fam.r or 0.6,
+                        g = fam and fam.g or 0.65,
+                        b = fam and fam.b or 0.72,
+                        ranks = {},
+                    }
+                    bankFlowByFam[famId] = bf
+                    table.insert(bankFlows, bf)
+                end
+                bf.qty = bf.qty + qty
+                table.insert(bf.ranks, {
+                    short = rank and rank.short or famShort,
+                    name = rank and rank.name or famShort,
+                    qty = qty,
+                })
+            end
+        else
+            for _, it in ipairs(pkg.items or {}) do
+                local fam = it.fam
+                local famId = fam and fam.id or "unknown"
+                local famShort = fam and fam.short or famId
+                local qty = tonumber(it.qty) or 0
+                local rank = it.rank
                 local fKey = famId .. ":" .. tostring(pkg.destKey)
                 local existing = flowByKey[fKey]
-                if existing then
-                    existing.qty = existing.qty + (tonumber(it.qty) or 0)
-                else
+                if not existing then
                     existing = {
                         famId = famId,
                         famShort = famShort,
@@ -751,14 +909,21 @@ function ForeverAlts:GetConsumablesActModel(opts)
                         destName = pkg.destName,
                         classFile = pkg.classFile,
                         priority = pkg.priority or 99,
-                        qty = tonumber(it.qty) or 0,
+                        qty = 0,
                         r = fam and fam.r or 0.4,
                         g = fam and fam.g or 0.8,
                         b = fam and fam.b or 0.9,
+                        ranks = {},
                     }
                     flowByKey[fKey] = existing
                     table.insert(flows, existing)
                 end
+                existing.qty = existing.qty + qty
+                table.insert(existing.ranks, {
+                    short = rank and rank.short or famShort,
+                    name = rank and rank.name or famShort,
+                    qty = qty,
+                })
             end
         end
     end
@@ -777,8 +942,13 @@ function ForeverAlts:GetConsumablesActModel(opts)
         enabled = dist.enabled,
         senderRow = senderRow,
         rows = rows,
+        waitingAlts = waitingAlts,
         flows = flows,
-        bankSale = { totalQty = dist.totalBankQueued or 0 },
+        bankFlows = bankFlows,
+        bankSale = {
+            totalQty = dist.totalBankQueued or 0,
+            destName = dist.bankAlt and dist.bankAlt.name or nil,
+        },
         hint = hint,
         totals = {
             toAlts = dist.totalAltQueued or 0,
@@ -793,24 +963,40 @@ function ForeverAlts:ClearRouteMapCaches()
     wipe(sourceCache)
 end
 
-function ForeverAlts:FindConsumableSourcesFor(altKey, categoryId)
+-- F3: Deterministic lazy source finder. Evaluates all eligible candidates
+-- (capped at 30) in GetCharactersList order and returns best + up to 2 others.
+-- Top-level senderName/totalQty fields mirror best for backwards compatibility.
+function ForeverAlts:FindConsumableSourcesFor(altKey, categoryId, excludeSenderKey)
     if not altKey or not (ForeverAltsDB and ForeverAltsDB.characters) then
         return nil
     end
-    local cacheKey = tostring(altKey) .. ":" .. tostring(categoryId or "all")
+
+    local effExclude = excludeSenderKey
+    if effExclude == nil then
+        effExclude = self.curPlayerKey
+    elseif effExclude == false then
+        effExclude = nil
+    end
+
+    local cacheKey = tostring(altKey) .. ":" .. tostring(categoryId or "all") .. ":" .. tostring(effExclude or "")
     if sourceCache[cacheKey] ~= nil then
         return sourceCache[cacheKey] or nil
     end
 
+    local ordered = {}
+    if self.GetCharactersList then
+        ordered = self:GetCharactersList("level", false) or {}
+    end
+
     local checked = 0
     local maxChecks = 30
-    local found = nil
+    local matches = {}
 
-    for k, c in pairs(ForeverAltsDB.characters) do
+    for _, c in ipairs(ordered) do
         if checked >= maxChecks then break end
         if type(c) == "table" and not c.ignored then
-            local cKey = GetCharKeySafe(c, k)
-            if cKey and cKey ~= altKey then
+            local cKey = GetCharKeySafe(c)
+            if cKey and cKey ~= altKey and cKey ~= effExclude then
                 checked = checked + 1
                 local dist = WithReadOnlyPotionsDB(function()
                     return self:ComputePotionDistribution({
@@ -821,22 +1007,49 @@ function ForeverAlts:FindConsumableSourcesFor(altKey, categoryId)
                 if dist and dist.enabled and dist.packages then
                     for _, pkg in ipairs(dist.packages) do
                         if not pkg.isBankSale and pkg.destKey == altKey and (pkg.totalQty or 0) > 0 then
-                            found = {
+                            table.insert(matches, {
                                 senderKey = cKey,
                                 senderName = c.name or cKey,
                                 classFile = c.classFile or c.class or "WARRIOR",
+                                level = tonumber(c.level) or 1,
                                 totalQty = pkg.totalQty,
                                 items = pkg.items,
-                            }
+                            })
                             break
                         end
                     end
-                    if found then break end
                 end
             end
         end
     end
 
-    sourceCache[cacheKey] = found or false
-    return found
+    if #matches == 0 then
+        sourceCache[cacheKey] = false
+        return nil
+    end
+
+    table.sort(matches, function(a, b)
+        if a.totalQty ~= b.totalQty then return a.totalQty > b.totalQty end
+        if a.level ~= b.level then return a.level > b.level end
+        return tostring(a.senderName) < tostring(b.senderName)
+    end)
+
+    local best = matches[1]
+    local others = {}
+    for i = 2, math.min(3, #matches) do
+        table.insert(others, matches[i])
+    end
+
+    local result = {
+        best = best,
+        others = others,
+        senderKey = best.senderKey,
+        senderName = best.senderName,
+        classFile = best.classFile,
+        level = best.level,
+        totalQty = best.totalQty,
+        items = best.items,
+    }
+    sourceCache[cacheKey] = result
+    return result
 end

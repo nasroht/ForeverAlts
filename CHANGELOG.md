@@ -5,6 +5,19 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-24
+
+### Fixed
+- **BoE Upgrade tooltips missing on bag items (`ui.lua`, `data.lua`)**: `ToggleAltCountTooltips(false)` (Settings → General "Alt Count Tooltips", `/fa tooltip`) also wrote the master `showInventoryTooltips = false`, which silently hid the BoE alt-upgrade, Who Needs Bag and Mail Router lines. `AddInventoryInfoToTooltip` also bailed out whenever alt counts and mail tags were both off. The master gate is no longer tied to alt counts, each line now honors only its own feature toggle, and a one-time `InitDB` repair re-opens the gate for affected SavedVariables (counts preference preserved). Regression test added.
+- **Route Map trace (`modules/route_explain.lua`)**: `TraceMailItem` no longer guesses "kept in bags" when item info is not cached yet, accepts optional metadata with or without `equipLoc`, and Lockbox falls back to a Rogue by class.
+- Thanks to **@Madlander** for reporting the missing BoE alt-upgrade tooltip.
+
+### Added
+- **Mail Route Dialog (`ui.lua`, `data.lua`)**: Cooking (Meat & Fish), First Aid (Bandage Cloth) and Mage Scrolls are now unified stream checkboxes; inline conflict / outranked-crafter warnings (`GetMailStreamTickWarnings`); collapsible Advanced Custom Keyword section with wipe confirmation.
+- **Assigned Materials union (`data.lua`)**: `GetCharacterAssignedMaterialsUnion` shows explicit ticked streams plus auto-detected profession routes. Legacy supply-role keywords now match whole words only.
+- **Consumables Act view (`ui.lua`, `modules/route_explain.lua`)**: Act / Targets mode toggle (Act default), priority transparency tooltip on the ALT (PRIORITY) header, and a deterministic lazy source finder (`FindConsumableSourcesFor`: best sender + up to 2 alternatives).
+- **Route Map Mail view (`ui/tabs_routing_map.lua`)**: Gate 6 fans out into per-stream rows with health colors and markers, stream tooltips and pin lines, and a "no Bank overflow alt" banner.
+
 ## [1.14.2] - 2026-12-23
 
 ### Fixed

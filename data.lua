@@ -37,16 +37,37 @@ ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.14.1")
+    local ver = tostring(self.VERSION or "1.15.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.14.1",
-    title = "What's New in ForeverAlts v1.14.1",
+    version = "1.15.0",
+    title = "What's New in ForeverAlts v1.15.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.15.0",
+            date = "2026-12-24",
+            highlights = {
+                "Fixed BoE Upgrade tooltips disappearing from bag items: Turning off Alt Count Tooltips no longer hides the BoE alt-upgrade, Who Needs Bag, and Mail Router lines. Affected settings are repaired automatically on login.",
+                "Thanks to @Madlander for reporting the missing BoE alt-upgrade tooltip!",
+                "Mail Route Dialog: Cooking (Meat & Fish), First Aid (Bandage Cloth), and Mage Scrolls are now regular stream checkboxes, with inline warnings when a ticked stream conflicts with another alt or outranks a crafter. Custom keywords moved into a collapsible Advanced section.",
+                "Assigned Materials now lists both ticked streams and auto-detected profession routes, so auto-routed streams are never hidden.",
+                "Consumables Tab: New Act view (default) lists what each alt needs and who can send it; switch to Targets for the classic grid. The priority order (tier, next to play, level) is explained on hover.",
+                "Route Map: Redesigned Mail view with a per-stream fan-out, health colors (OK / warning / no recipient), clearer warnings, and a more reliable item trace and source finder.",
+            },
+        },
+        {
+            version = "1.14.2",
+            date = "2026-12-23",
+            highlights = {
+                "Fixed Alchemy Transmute cooldowns not being tracked: Cooldowns now use the modern profession API (C_TradeSkillUI) plus spell cooldowns, so Transmute and Mooncloth timers update even without opening the profession window.",
+                "Ready cooldowns are now detected correctly, and all transmutes share a single 'Xm' timer instead of one entry per recipe.",
+                "Thanks to the community member who reported the missing Transmute cooldown!",
+            },
+        },
         {
             version = "1.14.1",
             date = "2026-12-23",
@@ -923,6 +944,18 @@ function ForeverAlts:InitDB()
     if ForeverAltsDB.settings.restedBurnRatio == nil then ForeverAltsDB.settings.restedBurnRatio = 0.5 end
     ForeverAltsDB.settings.staleDays = tonumber(ForeverAltsDB.settings.staleDays) or 30
     ForeverAltsDB.settings.compactMode = (ForeverAltsDB.settings.compactMode == true)
+    -- One-time repair (v1.15.0): ToggleAltCountTooltips(false) used to also write
+    -- showInventoryTooltips = false, which hid BoE Upgrade / Who Needs Bag / Mail
+    -- Router tooltip lines. Keep the user's counts preference, re-open the master gate.
+    if not ForeverAltsDB.settings.tooltipMasterGateRepaired then
+        if ForeverAltsDB.settings.showInventoryTooltips == false then
+            if ForeverAltsDB.settings.showAltCountTooltips == nil then
+                ForeverAltsDB.settings.showAltCountTooltips = false
+            end
+            ForeverAltsDB.settings.showInventoryTooltips = true
+        end
+        ForeverAltsDB.settings.tooltipMasterGateRepaired = true
+    end
     if ForeverAltsDB.settings.showInventoryTooltips == nil then ForeverAltsDB.settings.showInventoryTooltips = true end
     if ForeverAltsDB.settings.showAltCountTooltips == nil then
         if self.DetectAltCountTooltipAddon and self:DetectAltCountTooltipAddon() then
@@ -5461,6 +5494,9 @@ ForeverAlts.MAIL_STREAM_DEFS = {
     { key = "trade_misc",    label = "Gems / Elemental / Misc",   short = "Misc" },
     { key = "boe",           label = "BoE Gear (Green+)",         short = "BoE" },
     { key = "lockbox",       label = "Lockboxes",                 short = "Lockbox" },
+    { key = "cooking",       label = "Cooking (Meat & Fish)",     short = "Cook" },
+    { key = "firstaid",      label = "First Aid (Bandage Cloth)", short = "FA" },
+    { key = "scrolls",       label = "Mage Scrolls",              short = "Scrolls" },
     { key = "bank_overflow", label = "Bank Overflow (Catch-All)", short = "Overflow" },
     { key = "exclude",       label = "Exclude (Do Not Mail)",     short = "Exclude" },
 }
@@ -5496,33 +5532,52 @@ function ForeverAlts:IsCharacterMailExcluded(char)
     return (srole == "none" or srole == "exclude" or srole == "excluded")
 end
 
+local LEGACY_STREAM_WORDS = {
+    cloth = { cloth = true, tailor = true, tailoring = true },
+    herbs = { herb = true, herbs = true, herbalism = true, alch = true, alchemy = true, alchemist = true },
+    ore = {
+        ore = true, ores = true, mine = true, miner = true, mining = true,
+        stone = true, stones = true, smith = true, blacksmith = true,
+        blacksmithing = true, bs = true, eng = true, engineer = true, engineering = true,
+    },
+    leather = {
+        leather = true, leatherworking = true, leatherworker = true,
+        skin = true, skinning = true, skinner = true, lw = true,
+        hide = true, hides = true,
+    },
+    ench = {
+        ench = true, enchant = true, enchanting = true, enchanter = true,
+        de = true, disenchant = true, disenchanter = true, disenchanting = true,
+    },
+    trade_misc = {
+        gem = true, gems = true, elemental = true, elementals = true,
+        misc = true, miscellaneous = true,
+    },
+    boe = {
+        boe = true, boes = true,
+        de = true, disenchant = true, disenchanter = true, disenchanting = true,
+    },
+    lockbox = {
+        lock = true, lockbox = true, lockboxes = true, lockpicking = true,
+        box = true, boxes = true,
+    },
+    bank_overflow = {
+        bank = true, mule = true, storage = true, overflow = true,
+    },
+}
+
 local function LegacyRoleMatchesStream(char, streamKey)
+    if streamKey == "bank_overflow" and char.tier == "BANK" then
+        return true
+    end
+    local words = LEGACY_STREAM_WORDS[streamKey]
+    if not words then return false end
     local srole = (char.supply_role or ""):lower()
-    if streamKey == "cloth" then
-        return (srole:find("cloth", 1, true) ~= nil or srole:find("tailor", 1, true) ~= nil)
-    elseif streamKey == "herbs" then
-        return (srole:find("herb", 1, true) ~= nil or srole:find("alch", 1, true) ~= nil)
-    elseif streamKey == "ore" then
-        return (srole:find("ore", 1, true) ~= nil or srole:find("mine", 1, true) ~= nil
-            or srole:find("stone", 1, true) ~= nil or srole:find("smith", 1, true) ~= nil
-            or srole:find("bs", 1, true) ~= nil or srole:find("eng", 1, true) ~= nil)
-    elseif streamKey == "leather" then
-        return (srole:find("leather", 1, true) ~= nil or srole:find("skin", 1, true) ~= nil
-            or srole:find("lw", 1, true) ~= nil)
-    elseif streamKey == "ench" then
-        return (srole:find("ench", 1, true) ~= nil or srole:find("de", 1, true) ~= nil
-            or srole:find("disenchant", 1, true) ~= nil)
-    elseif streamKey == "trade_misc" then
-        return (srole:find("gem", 1, true) ~= nil or srole:find("elemental", 1, true) ~= nil
-            or srole:find("misc", 1, true) ~= nil)
-    elseif streamKey == "boe" then
-        return (srole:find("boe", 1, true) ~= nil or srole:find("de", 1, true) ~= nil
-            or srole:find("disenchant", 1, true) ~= nil)
-    elseif streamKey == "lockbox" then
-        return (srole:find("lock", 1, true) ~= nil or srole:find("box", 1, true) ~= nil)
-    elseif streamKey == "bank_overflow" then
-        return (char.tier == "BANK" or srole:find("bank", 1, true) ~= nil
-            or srole:find("mule", 1, true) ~= nil or srole:find("storage", 1, true) ~= nil)
+    if srole == "" then return false end
+    for token in srole:gmatch("[%w]+") do
+        if words[token] then
+            return true
+        end
     end
     return false
 end
@@ -5534,6 +5589,13 @@ function ForeverAlts:HasExplicitMailStream(char, streamKey)
     end
     if self:IsCharacterMailExcluded(char) then
         return false
+    end
+    if streamKey == "cooking" then
+        return char.routeCooking == true
+    elseif streamKey == "firstaid" then
+        return char.routeFirstAid == true
+    elseif streamKey == "scrolls" then
+        return char.routeMageScrolls == true
     end
     if type(char.mailStreams) == "table" then
         return char.mailStreams[streamKey] == true
@@ -5548,7 +5610,8 @@ function ForeverAlts:FormatMailStreamsSummary(char)
     end
     local parts = {}
     for _, def in ipairs(self.MAIL_STREAM_DEFS) do
-        if def.key ~= "exclude" and char.mailStreams[def.key] == true then
+        if def.key ~= "exclude" and def.key ~= "cooking" and def.key ~= "firstaid" and def.key ~= "scrolls"
+            and char.mailStreams[def.key] == true then
             table.insert(parts, def.short)
         end
     end
@@ -5578,7 +5641,8 @@ function ForeverAlts:ToggleCharacterMailStream(charOrName, streamKey, forceState
             local hasManualRole = (char.supply_role and char.supply_role ~= "" and char.supply_role:lower() ~= "auto")
             if hasManualRole or char.tier == "BANK" then
                 for _, def in ipairs(self.MAIL_STREAM_DEFS) do
-                    if def.key ~= "exclude" and LegacyRoleMatchesStream(char, def.key) then
+                    if def.key ~= "exclude" and def.key ~= "cooking" and def.key ~= "firstaid" and def.key ~= "scrolls"
+                        and LegacyRoleMatchesStream(char, def.key) then
                         char.mailStreams[def.key] = true
                     end
                 end
@@ -5719,6 +5783,158 @@ function ForeverAlts:GetCharacterEffectiveSupplyRole(char)
         return char.supply_role, true, autoRole
     end
     return autoRole, false, autoRole
+end
+
+-- C2: Returns the union of explicit ticked streams and auto-detected profession
+-- routes so Assigned Materials never hides active auto-routed streams.
+function ForeverAlts:GetCharacterAssignedMaterialsUnion(char)
+    if not char then return "None", false, false end
+    if self:IsCharacterMailExcluded(char) then
+        return "Exclude (Do Not Mail)", true, false
+    end
+
+    local hasTable = (type(char.mailStreams) == "table")
+    local hasLegacy = (not hasTable) and char.supply_role and char.supply_role ~= "" and char.supply_role:lower() ~= "auto"
+    local hasExplicit = false
+    local explicitKeys = {}
+    local parts = {}
+
+    if hasTable or hasLegacy then
+        for _, def in ipairs(self.MAIL_STREAM_DEFS) do
+            if def.key ~= "exclude" and def.key ~= "cooking" and def.key ~= "firstaid" and def.key ~= "scrolls" then
+                if self:HasExplicitMailStream(char, def.key) then
+                    hasExplicit = true
+                    explicitKeys[def.key] = true
+                    table.insert(parts, def.short .. " ✓")
+                end
+            end
+        end
+    end
+
+    if char.routeCooking == true then
+        hasExplicit = true
+        table.insert(parts, "Cook ✓")
+    end
+    if char.routeFirstAid == true then
+        hasExplicit = true
+        table.insert(parts, "FA ✓")
+    end
+    if char.routeMageScrolls == true then
+        hasExplicit = true
+        table.insert(parts, "Scrolls ✓")
+    end
+
+    local skipMaxed = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.skipMaxedCrafters == true)
+    local hasAutoExtra = false
+    local autoSeen = {}
+    local function AddAuto(streamKey, label)
+        if not explicitKeys[streamKey] and not autoSeen[label] then
+            autoSeen[label] = true
+            hasAutoExtra = true
+            table.insert(parts, label)
+        end
+    end
+
+    if char.professions and type(char.professions.primary) == "table" then
+        for _, p in ipairs(char.professions.primary) do
+            local pName = type(p) == "table" and p.name or p
+            local pRank = type(p) == "table" and (tonumber(p.rank) or 0) or 0
+            local pLower = tostring(pName or ""):lower()
+            if not (skipMaxed and pRank >= 300) then
+                if pLower:find("tailor", 1, true) then
+                    AddAuto("cloth", string.format("Cloth (auto: Tailoring %d)", pRank))
+                elseif pLower:find("alch", 1, true) then
+                    AddAuto("herbs", string.format("Herbs (auto: Alchemy %d)", pRank))
+                elseif pLower:find("blacksmith", 1, true) then
+                    AddAuto("ore", string.format("Ore (auto: Blacksmithing %d)", pRank))
+                elseif pLower:find("engin", 1, true) then
+                    AddAuto("ore", string.format("Ore (auto: Engineering %d)", pRank))
+                elseif pLower:find("leather", 1, true) then
+                    AddAuto("leather", string.format("Leather (auto: Leatherworking %d)", pRank))
+                elseif pLower:find("enchant", 1, true) then
+                    if not explicitKeys["ench"] and not explicitKeys["boe"] then
+                        AddAuto("ench", string.format("Ench/BoE (auto: Enchanting %d)", pRank))
+                    elseif not explicitKeys["ench"] then
+                        AddAuto("ench", string.format("Ench (auto: Enchanting %d)", pRank))
+                    elseif not explicitKeys["boe"] then
+                        AddAuto("boe", string.format("BoE (auto: Enchanting %d)", pRank))
+                    end
+                end
+            end
+        end
+    end
+
+    if char.classFile == "ROGUE" and not explicitKeys["lockbox"] then
+        AddAuto("lockbox", "Lockbox (auto: Rogue)")
+    end
+
+    if #parts == 0 then
+        return self:GetCharacterAutoSupplyRole(char), hasExplicit, false
+    end
+
+    return table.concat(parts, " + "), hasExplicit, hasAutoExtra
+end
+
+-- C3 & C4: Warnings when ticking a stream in the Mail Route Dialog.
+local STREAM_TICK_PROFS = {
+    cloth = { "Tailoring" },
+    herbs = { "Alchemy" },
+    ore = { "Blacksmithing", "Engineering" },
+    leather = { "Leatherworking" },
+    ench = { "Enchanting" },
+    boe = { "Enchanting" },
+}
+
+function ForeverAlts:GetMailStreamTickWarnings(char, streamKey)
+    local warnings = {}
+    if not char or not streamKey or streamKey == "exclude" then
+        return warnings
+    end
+
+    local streamLabel = streamKey
+    for _, def in ipairs(self.MAIL_STREAM_DEFS) do
+        if def.key == streamKey then
+            streamLabel = def.short or def.label
+            break
+        end
+    end
+
+    local chars = self.GetCharactersList and self:GetCharactersList("level", false) or {}
+    local targetFaction = char.faction
+    local profList = STREAM_TICK_PROFS[streamKey]
+
+    for _, other in ipairs(chars) do
+        if other ~= char and other.name ~= char.name and not self:IsCharacterMailExcluded(other) then
+            local sameFaction = (not targetFaction or not other.faction or targetFaction == "" or other.faction == "" or targetFaction == other.faction)
+            if sameFaction then
+                if streamKey ~= "bank_overflow" and self:HasExplicitMailStream(other, streamKey) then
+                    table.insert(warnings, {
+                        kind = "conflict",
+                        otherName = other.name or "Alt",
+                        text = string.format("Conflict: %s also has %s ticked (higher tier wins).", other.name or "Alt", streamLabel),
+                    })
+                end
+                if profList and other.professions and type(other.professions.primary) == "table" then
+                    for _, targetProf in ipairs(profList) do
+                        for _, p in ipairs(other.professions.primary) do
+                            local pName = type(p) == "table" and p.name or p
+                            local pRank = type(p) == "table" and (tonumber(p.rank) or 0) or 0
+                            if self:ProfessionsMatch(pName, targetProf) then
+                                table.insert(warnings, {
+                                    kind = "crafter",
+                                    otherName = other.name or "Alt",
+                                    text = string.format("Note: Ticking %s outranks crafter %s (%s %d).", streamLabel, other.name or "Alt", targetProf, pRank),
+                                })
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return warnings
 end
 
 function ForeverAlts:CycleCharacterSupplyRole(char)
