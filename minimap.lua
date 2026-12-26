@@ -14,9 +14,40 @@ _G["clialts"] = ForeverAlts
 local CLIAlts = ForeverAlts
 
 local MINIMAP_ICON_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\minimap_icon.tga"
+local MINIMAP_XMAS_HAT_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\xmas_hat.tga"
 ForeverAlts.MINIMAP_ICON_TEXTURE = MINIMAP_ICON_TEXTURE
+ForeverAlts.MINIMAP_XMAS_HAT_TEXTURE = MINIMAP_XMAS_HAT_TEXTURE
 
 local minimapBtn = nil
+
+-- Seasonal Santa hat is active from December 20 (inclusive) through January 3 (inclusive).
+function ForeverAlts:IsXmasHatActive(now)
+    local t = now
+    if type(t) ~= "table" then
+        if type(date) == "function" then
+            local ok, res = pcall(date, "*t")
+            if ok and type(res) == "table" then
+                t = res
+            end
+        end
+    end
+    if type(t) ~= "table" then return false end
+    local m = tonumber(t.month)
+    local d = tonumber(t.day)
+    if not m or not d then return false end
+    return (m == 12 and d >= 20) or (m == 1 and d <= 3)
+end
+
+function ForeverAlts:UpdateMinimapSeasonalOverlay(now)
+    if not minimapBtn or not minimapBtn.xmasHat then return false end
+    local active = self:IsXmasHatActive(now)
+    if active then
+        minimapBtn.xmasHat:Show()
+    else
+        minimapBtn.xmasHat:Hide()
+    end
+    return active
+end
 
 function ForeverAlts:CreateMinimapButton()
     if self.InitLDB then
@@ -61,6 +92,15 @@ function ForeverAlts:CreateMinimapButton()
     border:SetPoint("TOPLEFT", 0, 0)
     border:SetTexture(136430)
     minimapBtn.border = border
+
+    -- Seasonal Santa hat overlay (visible Dec 20 through Jan 3 inclusive)
+    local xmasHat = minimapBtn:CreateTexture(nil, "OVERLAY", nil, 7)
+    xmasHat:SetSize(22, 22)
+    xmasHat:SetPoint("CENTER", minimapBtn, "CENTER", 2, 13)
+    xmasHat:SetTexture(MINIMAP_XMAS_HAT_TEXTURE)
+    xmasHat:SetTexCoord(0, 1, 0, 1)
+    xmasHat:Hide()
+    minimapBtn.xmasHat = xmasHat
 
     -- Mouse highlight (FileDataID 136477 = UI-Minimap-ZoomButton-Highlight)
     minimapBtn:SetHighlightTexture(136477, "ADD")
@@ -194,7 +234,12 @@ function ForeverAlts:CreateMinimapButton()
         GameTooltip:Hide()
     end)
 
+    minimapBtn:SetScript("OnShow", function()
+        ForeverAlts:UpdateMinimapSeasonalOverlay()
+    end)
+
     ForeverAlts:UpdateMinimapPosition()
+    ForeverAlts:UpdateMinimapSeasonalOverlay()
     if CLIAlts.ApplyTheme then
         ForeverAlts:ApplyTheme()
     end
@@ -247,6 +292,7 @@ function ForeverAlts:UpdateMinimapTheme()
     if minimapBtn.bg and minimapBtn.bg.SetVertexColor then
         minimapBtn.bg:SetVertexColor(1, 1, 1, 1)
     end
+    self:UpdateMinimapSeasonalOverlay()
 end
 
 function ForeverAlts:ToggleMinimap(show)

@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.1] - 2026-12-26
+
+### Added
+- **Seasonal Minimap Santa Hat (`media/xmas_hat.tga`, `minimap.lua`)**: Added a small festive Santa hat overlay perched on top of the minimap icon that automatically appears from **December 20 through January 3** (inclusive) and hides outside that window (`IsXmasHatActive`, `UpdateMinimapSeasonalOverlay`).
+
 ## [1.15.0] - 2026-12-24
 
 ### Fixed
@@ -25,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ready cooldowns never recorded**: Ready recipes return `nil` (not `0`), so a Transmute that was off cooldown was never stored. `nil` is now treated as ready for known cooldown recipes.
 - **Shared Transmute cooldown**: All `Transmute: X` recipes are stored under one `Transmute` key (`Xm` pill) instead of one entry per recipe; older per-recipe entries are migrated automatically.
 - **Refresh after crafting**: Added `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_DATA_SOURCE_CHANGED`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, and player `UNIT_SPELLCAST_SUCCEEDED` (cooldown spells only) triggers for a lightweight, debounced cooldown-only rescan.
-- Thanks to the community member who reported the missing Transmute cooldown.
+- Thanks to **@manuelk89** for reporting the missing Transmute cooldown.
 
 ## [1.14.1] - 2026-12-23
 

@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.14.0"
+    or "1.15.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.15.0")
+    local ver = tostring(self.VERSION or "1.15.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.15.0",
-    title = "What's New in ForeverAlts v1.15.0",
+    version = "1.15.1",
+    title = "What's New in ForeverAlts v1.15.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.15.1",
+            date = "2026-12-26",
+            highlights = {
+                "Seasonal Minimap Hat: Added a small festive Santa hat on top of the minimap icon that displays automatically from December 20 through January 3.",
+            },
+        },
         {
             version = "1.15.0",
             date = "2026-12-24",
@@ -65,7 +72,7 @@ ForeverAlts.WHATS_NEW = {
             highlights = {
                 "Fixed Alchemy Transmute cooldowns not being tracked: Cooldowns now use the modern profession API (C_TradeSkillUI) plus spell cooldowns, so Transmute and Mooncloth timers update even without opening the profession window.",
                 "Ready cooldowns are now detected correctly, and all transmutes share a single 'Xm' timer instead of one entry per recipe.",
-                "Thanks to the community member who reported the missing Transmute cooldown!",
+                "Thanks to @manuelk89 for reporting the missing Transmute cooldown!",
             },
         },
         {
