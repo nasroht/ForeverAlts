@@ -8286,6 +8286,24 @@ function ForeverAlts:RunSelfTest()
             "Minimap: UpdateMinimapSeasonalOverlay returns true on Dec 26")
         Assert(self:UpdateMinimapSeasonalOverlay({ month = 1, day = 4 }) == false,
             "Minimap: UpdateMinimapSeasonalOverlay returns false on Jan 4")
+        local em2026, ed2026 = self:GetEasterSunday(2026)
+        Assert(em2026 == 4 and ed2026 == 5, "Minimap: GetEasterSunday(2026) is Apr 5")
+        local em2027, ed2027 = self:GetEasterSunday(2027)
+        Assert(em2027 == 3 and ed2027 == 28, "Minimap: GetEasterSunday(2027) is Mar 28")
+        Assert(self:IsEasterEarsActive({ year = 2026, month = 3, day = 31 }) == false,
+            "Minimap: Easter ears inactive 5 days before Easter 2026")
+        Assert(self:IsEasterEarsActive({ year = 2026, month = 4, day = 1 }) == true,
+            "Minimap: Easter ears active 4 days before Easter 2026")
+        Assert(self:IsEasterEarsActive({ year = 2026, month = 4, day = 5 }) == true,
+            "Minimap: Easter ears active on Easter Sunday 2026")
+        Assert(self:IsEasterEarsActive({ year = 2026, month = 4, day = 7 }) == true,
+            "Minimap: Easter ears active 2 days after Easter 2026")
+        Assert(self:IsEasterEarsActive({ year = 2026, month = 4, day = 8 }) == false,
+            "Minimap: Easter ears inactive 3 days after Easter 2026")
+        Assert(self:IsEasterEarsActive({ year = 2027, month = 3, day = 30 }) == true,
+            "Minimap: Easter ears active across Mar->Apr boundary (2027)")
+        Assert(self:UpdateMinimapSeasonalOverlay({ year = 2026, month = 4, day = 5 }) == true,
+            "Minimap: UpdateMinimapSeasonalOverlay returns true on Easter Sunday 2026")
         self:UpdateMinimapSeasonalOverlay()
         local okLDB = pcall(function() self:InitLDB() end)
         Assert(okLDB == true, "Minimap: InitLDB returns safely with or without LibDataBroker")

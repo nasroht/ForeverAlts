@@ -15,38 +15,97 @@ local CLIAlts = ForeverAlts
 
 local MINIMAP_ICON_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\minimap_icon.tga"
 local MINIMAP_XMAS_HAT_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\xmas_hat.tga"
+local MINIMAP_EASTER_EARS_TEXTURE = "Interface\\AddOns\\" .. (addonName or "ForeverAlts") .. "\\media\\easter_ears.tga"
 ForeverAlts.MINIMAP_ICON_TEXTURE = MINIMAP_ICON_TEXTURE
 ForeverAlts.MINIMAP_XMAS_HAT_TEXTURE = MINIMAP_XMAS_HAT_TEXTURE
+ForeverAlts.MINIMAP_EASTER_EARS_TEXTURE = MINIMAP_EASTER_EARS_TEXTURE
 
 local minimapBtn = nil
 
--- Seasonal Santa hat is active from December 20 (inclusive) through January 3 (inclusive).
-function ForeverAlts:IsXmasHatActive(now)
-    local t = now
-    if type(t) ~= "table" then
-        if type(date) == "function" then
-            local ok, res = pcall(date, "*t")
-            if ok and type(res) == "table" then
-                t = res
-            end
+local function GetDateTable(now)
+    if type(now) == "table" then return now end
+    if type(date) == "function" then
+        local ok, res = pcall(date, "*t")
+        if ok and type(res) == "table" then
+            return res
         end
     end
-    if type(t) ~= "table" then return false end
+    return nil
+end
+
+local function ToJulianDay(y, m, d)
+    local a = math.floor((14 - m) / 12)
+    local yr = y + 4800 - a
+    local mo = m + 12 * a - 3
+    return d + math.floor((153 * mo + 2) / 5) + 365 * yr
+        + math.floor(yr / 4) - math.floor(yr / 100) + math.floor(yr / 400) - 32045
+end
+
+-- Returns month, day of Gregorian Easter Sunday for a given year (Meeus/Jones/Butcher algorithm).
+function ForeverAlts:GetEasterSunday(year)
+    local y = math.floor(tonumber(year) or 0)
+    if y < 1583 then return nil, nil end
+    local a = y % 19
+    local b = math.floor(y / 100)
+    local c = y % 100
+    local d = math.floor(b / 4)
+    local e = b % 4
+    local f = math.floor((b + 8) / 25)
+    local g = math.floor((b - f + 1) / 3)
+    local h = (19 * a + b - d - g + 15) % 30
+    local i = math.floor(c / 4)
+    local k = c % 4
+    local l = (32 + 2 * e + 2 * i - h - k) % 7
+    local m = math.floor((a + 11 * h + 22 * l) / 451)
+    local month = math.floor((h + l - 7 * m + 114) / 31)
+    local day = ((h + l - 7 * m + 114) % 31) + 1
+    return month, day
+end
+
+-- Seasonal Santa hat is active from December 20 (inclusive) through January 3 (inclusive).
+function ForeverAlts:IsXmasHatActive(now)
+    local t = GetDateTable(now)
+    if not t then return false end
     local m = tonumber(t.month)
     local d = tonumber(t.day)
     if not m or not d then return false end
     return (m == 12 and d >= 20) or (m == 1 and d <= 3)
 end
 
+-- Seasonal Easter bunny ears are active from 4 days before Easter Sunday
+-- through 2 days after Easter Sunday (inclusive, 7 days total).
+function ForeverAlts:IsEasterEarsActive(now)
+    local t = GetDateTable(now)
+    if not t then return false end
+    local y = tonumber(t.year)
+    local m = tonumber(t.month)
+    local d = tonumber(t.day)
+    if not y or not m or not d then return false end
+    local em, ed = self:GetEasterSunday(y)
+    if not em or not ed then return false end
+    local diff = ToJulianDay(y, m, d) - ToJulianDay(y, em, ed)
+    return diff >= -4 and diff <= 2
+end
+
 function ForeverAlts:UpdateMinimapSeasonalOverlay(now)
-    if not minimapBtn or not minimapBtn.xmasHat then return false end
-    local active = self:IsXmasHatActive(now)
-    if active then
-        minimapBtn.xmasHat:Show()
-    else
-        minimapBtn.xmasHat:Hide()
+    if not minimapBtn then return false end
+    local xmasActive = self:IsXmasHatActive(now)
+    local easterActive = self:IsEasterEarsActive(now)
+    if minimapBtn.xmasHat then
+        if xmasActive then
+            minimapBtn.xmasHat:Show()
+        else
+            minimapBtn.xmasHat:Hide()
+        end
     end
-    return active
+    if minimapBtn.easterEars then
+        if easterActive and not xmasActive then
+            minimapBtn.easterEars:Show()
+        else
+            minimapBtn.easterEars:Hide()
+        end
+    end
+    return xmasActive or easterActive
 end
 
 function ForeverAlts:CreateMinimapButton()
@@ -65,6 +124,15 @@ function ForeverAlts:CreateMinimapButton()
     minimapBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     minimapBtn:RegisterForDrag("LeftButton")
     minimapBtn:SetClampedToScreen(true)
+
+    -- Seasonal Easter bunny ears overlay (peeks behind the tracking ring around Easter)
+    local easterEars = minimapBtn:CreateTexture(nil, "BACKGROUND", nil, 0)
+    easterEars:SetSize(24, 24)
+    easterEars:SetPoint("CENTER", minimapBtn, "CENTER", 0, 18)
+    easterEars:SetTexture(MINIMAP_EASTER_EARS_TEXTURE)
+    easterEars:SetTexCoord(0, 1, 0, 1)
+    easterEars:Hide()
+    minimapBtn.easterEars = easterEars
 
     -- Background disc (FileDataID 136467 = UI-Minimap-Background)
     local bg = minimapBtn:CreateTexture(nil, "BACKGROUND")

@@ -32,21 +32,28 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.15.1"
+    or "1.15.2"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.15.1")
+    local ver = tostring(self.VERSION or "1.15.2")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.15.1",
-    title = "What's New in ForeverAlts v1.15.1",
+    version = "1.15.2",
+    title = "What's New in ForeverAlts v1.15.2",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.15.2",
+            date = "2026-12-26",
+            highlights = {
+                "Seasonal Easter Bunny Ears: Added fluffy bunny ears behind the minimap icon that appear automatically from 4 days before Easter Sunday through 2 days after each year.",
+            },
+        },
         {
             version = "1.15.1",
             date = "2026-12-26",

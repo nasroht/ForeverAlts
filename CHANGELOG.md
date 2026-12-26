@@ -5,6 +5,11 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.2] - 2026-12-26
+
+### Added
+- **Seasonal Easter Bunny Ears (`media/easter_ears.tga`, `minimap.lua`)**: Added a fluffy bunny ears overlay peeking out from behind the minimap icon around Easter each year. Uses the Gregorian Computus algorithm (`GetEasterSunday`, `IsEasterEarsActive`) and displays automatically from 4 days before Easter Sunday through 2 days after (inclusive, 7 days total).
+
 ## [1.15.1] - 2026-12-26
 
 ### Added
