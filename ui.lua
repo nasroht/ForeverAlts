@@ -486,6 +486,15 @@ function ForeverAlts:UpdatePlayNextBanner()
     local banner = mainFrame and mainFrame.nextBanner
     if not banner or not banner:IsShown() then return end
 
+    if self.IsOverviewV3Enabled and self:IsOverviewV3Enabled() and self.UpdatePlayNextBannerV3 then
+        self:UpdatePlayNextBannerV3(banner)
+        return
+    end
+    if banner.quietLine then banner.quietLine:Hide() end
+    banner:SetHeight(146)
+    if banner.title then banner.title:Show() end
+    if banner.subtitle then banner.subtitle:Show() end
+
     local brandR, brandG, brandB = self:Hex("brand")
     local mutedR, mutedG, mutedB = self:Hex("muted")
 
@@ -749,14 +758,19 @@ function ForeverAlts:UpdateFilterChips()
     local countHasNote = 0
     local maxLvl = self.GetMaxLevel and self:GetMaxLevel() or 60
 
+    local ovV3 = (self.IsOverviewV3Enabled and self:IsOverviewV3Enabled()) == true
     for _, c in ipairs(allChars) do
         if c.faction == "Horde" then countHorde = countHorde + 1 end
         if c.faction == "Alliance" then countAlliance = countAlliance + 1 end
-        local r = self.GetRestedData and self:GetRestedData(c)
-        if r and r.isFull then countCapped = countCapped + 1 end
+        local isIgnored = ovV3 and (self.IsRestedIgnored and self:IsRestedIgnored(c))
+        if not isIgnored then
+            local r = self.GetRestedData and self:GetRestedData(c)
+            if r and r.isFull then countCapped = countCapped + 1 end
+        end
         if (c.level or 1) < maxLvl then countUnder60 = countUnder60 + 1 end
         if c.note and c.note ~= "" and c.note:match("%S") then countHasNote = countHasNote + 1 end
     end
+    self._ovV3SingleFaction = (countHorde == 0) or (countAlliance == 0)
 
     local counts = {
         [1] = countAll,
@@ -846,7 +860,7 @@ function ForeverAlts:UpdateFilterChips()
         end
     end
 
-    if mainFrame.btnRulesetFilter then
+        if mainFrame.btnRulesetFilter then
         local activeRS = self.GetActiveRulesets and self:GetActiveRulesets() or {}
         local curRF = self.GetOverviewRulesetFilter and self:GetOverviewRulesetFilter() or "ALL"
         if activeTab == 1 and (#activeRS > 1 or curRF ~= "ALL") then
@@ -864,6 +878,12 @@ function ForeverAlts:UpdateFilterChips()
         else
             mainFrame.btnRulesetFilter:Hide()
         end
+    end
+
+    if ovV3 and activeTab == 1 and self.ApplyOverviewFilterChipsV3 then
+        self:ApplyOverviewFilterChipsV3(mainFrame, counts, countHorde, countAlliance)
+    elseif self.RestoreLegacyFilterChips then
+        self:RestoreLegacyFilterChips(mainFrame)
     end
 end
 
@@ -5238,6 +5258,85 @@ function ForeverAlts:RenderCharRow(row, char, derived)
             row.classRingInitial:SetTextColor(cr, cg, cb)
         end
         row.classRing:Show()
+    end
+
+    if self.IsOverviewV3Enabled and self:IsOverviewV3Enabled() and self.RenderOverviewRowV3 then
+        local topChar = self._cachedPriorityList and self._cachedPriorityList[1] and self._cachedPriorityList[1].char
+        local isTopNext = (topChar ~= nil and (topChar.fullName or topChar.name) == (char.fullName or char.name))
+        self:RenderOverviewRowV3(row, char, {
+            cr = cr, cg = cg, cb = cb,
+            mutedR = mutedR, mutedG = mutedG, mutedB = mutedB,
+            textR = textR, textG = textG, textB = textB,
+            warnR = warnR, warnG = warnG, warnB = warnB,
+            fillR = fillR, fillG = fillG, fillB = fillB,
+            restedIgnored = restedIgnored,
+            rested = rested,
+            isCappedOrWasting = isCappedOrWasting,
+            wastedSec = wastedSec,
+            wastedXP = wastedXP,
+            timeStr = timeStr,
+            singleFaction = (self._ovV3SingleFaction == true),
+            isTopNextUp = isTopNext,
+        })
+        if row.gaugeXP then
+            row.gaugeXP:ClearAllPoints()
+            row.gaugeXP:SetSize(44, 44)
+            row.gaugeXP:SetPoint("CENTER", row, "LEFT", 335, 0)
+            if xpData and not xpData.isMaxLevel then
+                local xpRatio = xpData.ratio or 0
+                if (xpData.curXP or 0) <= 0 then
+                    row.gaugeXP:SetProgress(0, mutedR, mutedG, mutedB, "0%")
+                else
+                    row.gaugeXP:SetProgress(xpRatio, fillR, fillG, fillB, string.format("%d%%", xpData.percent))
+                end
+            else
+                row.gaugeXP:SetProgress(1.0, mutedR, mutedG, mutedB, "MAX")
+            end
+            row.gaugeXP:Show()
+        end
+        if row.gaugeRest then
+            row.gaugeRest:ClearAllPoints()
+            row.gaugeRest:SetSize(44, 44)
+            row.gaugeRest:SetPoint("CENTER", row, "LEFT", 412, 0)
+            if restedIgnored then
+                row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "—")
+            elseif rested and not rested.isMaxLevel then
+                local restRatio = rested.ratio or 0
+                if isCappedOrWasting then
+                    if wastedSec and wastedSec > 0 and wastedXP and wastedXP > 0 then
+                        row.gaugeRest:SetProgress(1.0, dangerR, dangerG, dangerB, "CAP")
+                    else
+                        row.gaugeRest:SetProgress(1.0, warnR, warnG, warnB, "CAP")
+                    end
+                elseif (rested.currentRested or 0) <= 0 then
+                    row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "0%")
+                else
+                    local capPct = math.floor(math.min(1.0, math.max(0.0, restRatio)) * 100)
+                    row.gaugeRest:SetProgress(restRatio, brandR, brandG, brandB, string.format("%s%d%%", rested.isEstimate and "~" or "", capPct))
+                end
+            else
+                row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "—")
+            end
+            row.gaugeRest:Show()
+        end
+        if row.betaPoolText then row.betaPoolText:Hide() end
+        if row.goldText then
+            self:SetWidgetFont(row.goldText, 14, "")
+            row.goldText:SetText(self:FormatCoins(char.money or 0))
+            row.goldText:SetTextColor(textR, textG, textB)
+            row.goldText:Show()
+        end
+        if row.restBarBg then row.restBarBg:Hide() end
+        if row.restLabel then row.restLabel:Hide() end
+        if row.colRestBarBg then row.colRestBarBg:Hide() end
+        if row.colRestLabel then row.colRestLabel:Hide() end
+        if row.cells then
+            for idx = 1, #row.cells do
+                local cell = row.cells[idx]
+                if cell then cell:SetText(""); cell:Hide() end
+            end
+        end
+        return
     end
 
     -- 3. Name Line (with Ruleset, Park Sanity Flag & Hidden tags) & Subline

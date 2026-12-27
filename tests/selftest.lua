@@ -11642,6 +11642,144 @@ function ForeverAlts:RunSelfTest()
         runPhase1Tests()
     end
 
+    do -- Phase 2: Clean Overview (overviewV3)
+        local function runPhase2Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevFilter = self.activeFilter
+
+            local okAll, errAll = pcall(function()
+                local flag = self.GetFeatureDef and self:GetFeatureDef("overviewV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase2 Flag: overviewV3 registered with default=false")
+
+                local quietDB = {
+                    settings = { activeTab = 1, overviewV3 = true, sortBy = "rested" },
+                    characters = {
+                        ["Pal26"] = {
+                            key = "Pal26", fullName = "Pal26", name = "Pal26",
+                            class = "Paladin", classFile = "PALADIN", level = 26,
+                            faction = "Alliance", ruleset = "NORMAL", location = "Stormwind City (Trade District)",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 2, xp = 5000, maxXP = 36400,
+                            money = 269078, lastUpdate = time(),
+                            professions = { primary = { { name = "Alchemy", rank = 150, maxRank = 150 }, { name = "Herbalism", rank = 124, maxRank = 150 } } },
+                        },
+                        ["Hunt3"] = {
+                            key = "Hunt3", fullName = "Hunt3", name = "Hunt3",
+                            class = "Hunter", classFile = "HUNTER", level = 3,
+                            faction = "Alliance", ruleset = "NORMAL", location = "Ironforge",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 58, xp = 100, maxXP = 1400,
+                            money = 4970, lastUpdate = time(),
+                        },
+                        ["BankAlt"] = {
+                            key = "BankAlt", fullName = "BankAlt", name = "BankAlt",
+                            class = "Mage", classFile = "MAGE", level = 1, tier = "BANK",
+                            faction = "Alliance", ruleset = "NORMAL", location = "Ironforge",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 150, xp = 0, maxXP = 400,
+                            money = 55906, lastUpdate = time(),
+                        },
+                    },
+                }
+                ForeverAltsDB = quietDB
+                self.curPlayerKey = "Pal26"
+                self.curPlayerPrimary = "Pal26"
+                self.curPlayerName = "Pal26"
+                self.curPlayerFullName = "Pal26"
+                self.activeFilter = nil
+
+                local mf = self:GetMainFrame()
+                mf:Show()
+                self:SwitchTab(1)
+                self:Render(true)
+
+                -- 1. Quiet Next Session collapses to 38px single-line strip
+                Assert(mf.nextBanner and mf.nextBanner:GetHeight() == 38,
+                    "Phase2 Banner: quiet state collapses nextBanner to 38px")
+                Assert(mf.nextBanner.quietLine and mf.nextBanner.quietLine:IsShown() == true,
+                    "Phase2 Banner: quietLine displayed when 0 alts urgent")
+                Assert(mf.nextBanner.cards[1]:IsShown() == false,
+                    "Phase2 Banner: tall Low urgency cards hidden when quiet")
+
+                -- 2. Bank Alt excluded from Capped chip count; zero-count & single-faction chips hidden
+                Assert(mf.filterChips[4].label:GetText() == "Capped 0",
+                    "Phase2 Filter: Bank Alt excluded from Capped count (got: " .. tostring(mf.filterChips[4].label:GetText()) .. ")")
+                Assert(mf.filterChips[2]:IsShown() == false and mf.filterChips[3]:IsShown() == false
+                    and mf.filterChips[4]:IsShown() == false and mf.filterChips[6]:IsShown() == false,
+                    "Phase2 Filter: zero-count and redundant single-faction chips hidden")
+                Assert(mf.filterChips[1]:IsShown() == true and mf.filterChips[5]:IsShown() == true,
+                    "Phase2 Filter: non-zero relevant chips remain visible")
+                Assert(mf.btnSort and mf.btnSort.label and not (mf.btnSort.label:GetText() or ""):find("▾", 1, true),
+                    "Phase2 Glyph: Sort button has no missing Unicode arrow")
+
+                -- 3. Status pill helper: Train <Prof> uses warn (amber), NEVER danger (red); Bank Alt is muted
+                local pBank = self:ComputeOverviewStatusPill(quietDB.characters["BankAlt"], { isFull = true }, true, 0, true, false)
+                Assert(pBank and pBank.text == "Bank Alt" and pBank.variant == "muted",
+                    "Phase2 Pill: Bank Alt uses muted variant")
+                local pTrain = self:ComputeOverviewStatusPill(quietDB.characters["Pal26"], { isFull = false, isMaxLevel = false }, false, 0, false, false)
+                Assert(pTrain and pTrain.text == "Train Alch" and pTrain.variant == "warn",
+                    "Phase2 Pill: hard-capped profession shows 'Train Alch' in warn (amber), never red")
+
+                -- 4. Row v3 omits [CITY], shows clean Location · Prof summary
+                local r1 = self:GetRowFrames()[1]
+                local foundPalRow = nil
+                for _, r in ipairs(self:GetRowFrames()) do
+                    if r.charData and r.charData.name == "Pal26" then foundPalRow = r; break end
+                end
+                Assert(r1 ~= nil and foundPalRow ~= nil, "Phase2 Row: rendered Pal26 row")
+                if foundPalRow then
+                    local nmTxt = foundPalRow.nameLine and foundPalRow.nameLine:GetText() or ""
+                    local subTxt = foundPalRow.subLine and foundPalRow.subLine:GetText() or ""
+                    Assert(not nmTxt:find("%[CITY%]"), "Phase2 Row: omits repetitive [CITY] tag")
+                    Assert(subTxt:find("Stormwind", 1, true) ~= nil and subTxt:find("Alch 150", 1, true) ~= nil
+                        and not subTxt:find("Alliance", 1, true),
+                        "Phase2 Row: shows clean Location · Profs without single-faction noise (got: " .. subTxt .. ")")
+                    Assert(foundPalRow.statusPill and foundPalRow.statusPill:IsShown() == true
+                        and foundPalRow.statusPill.variant == "warn",
+                        "Phase2 Row: single statusPill shown with warn variant")
+                end
+
+                -- 5. Urgent Next Session expands and has NO duplicate 'Low urgency' text
+                quietDB.characters["Hunt3Capped"] = {
+                    key = "Hunt3Capped", fullName = "Hunt3Capped", name = "Hunt3Capped",
+                    class = "Hunter", classFile = "HUNTER", level = 12,
+                    faction = "Alliance", ruleset = "NORMAL", location = "Ironforge",
+                    loggedOutInRestZone = true, isResting = true, restedXP = 20000, xp = 100, maxXP = 10000,
+                    money = 4970, lastUpdate = time(), logoutTime = time() - (3600 * 300),
+                }
+                self:UpdatePlayNextBannerV3(mf.nextBanner)
+                Assert(mf.nextBanner:GetHeight() == 138 and mf.nextBanner.cards[1]:IsShown() == true,
+                    "Phase2 Banner: urgent capped alt expands Next Session banner")
+                local mTxt = mf.nextBanner.cards[1].metric and mf.nextBanner.cards[1].metric:GetText() or ""
+                local sTxt = mf.nextBanner.cards[1].subText and mf.nextBanner.cards[1].subText:GetText() or ""
+                Assert(not mTxt:find("Low urgency", 1, true) and not sTxt:find("Low urgency", 1, true),
+                    "Phase2 Banner: no duplicate 'Low urgency' text on urgent card")
+
+                -- 6. Flag OFF restores legacy 146px banner & all 6 filter chips
+                quietDB.settings.overviewV3 = false
+                self:Render(true)
+                Assert(mf.nextBanner:GetHeight() == 146,
+                    "Phase2 Flag OFF: legacy 146px banner restored cleanly")
+                Assert(mf.filterChips[2]:IsShown() == true and mf.filterChips[6]:IsShown() == true,
+                    "Phase2 Flag OFF: all 6 legacy filter chips restored cleanly")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self.activeFilter = prevFilter
+            if self.RestoreLegacyFilterChips and self:GetMainFrame() then
+                self:RestoreLegacyFilterChips(self:GetMainFrame())
+            end
+            Assert(okAll, "Phase 2: Test block error: " .. tostring(errAll))
+        end
+        runPhase2Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db

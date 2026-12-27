@@ -596,6 +596,7 @@ local files = {
     "minimap.lua",
     "ui.lua",
     "ui/shell.lua",
+    "ui/tabs_overview.lua",
     "ui/tabs_bags.lua",
     "ui/tabs_settings.lua",
     "ui/tabs_routing_map.lua",
