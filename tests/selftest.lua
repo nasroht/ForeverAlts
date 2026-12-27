@@ -545,8 +545,10 @@ function ForeverAlts:RunSelfTest()
         Assert(mFrame.detailPanel.mailCard.stream ~= nil, "ModernMailUI: mailCard has stream fontstring")
         Assert(mFrame.detailPanel.mailCard.modeBadge ~= nil, "ModernMailUI: mailCard has modeBadge fontstring")
 
-        -- Test Tab 7 Switch & Header/Action Bar visibility
+        -- Test Tab 7 Switch & Header/Action Bar visibility (classic List layout)
         local oldTab = ForeverAltsDB.settings.activeTab
+        local oldRoutingV2 = ForeverAltsDB.settings.routingUiV2
+        ForeverAltsDB.settings.routingUiV2 = false
         ForeverAltsDB.settings.activeTab = 7
         mFrame:Show()
         self:Render()
@@ -564,6 +566,7 @@ function ForeverAlts:RunSelfTest()
 
         -- Test switching back to Tab 1
         ForeverAltsDB.settings.activeTab = 1
+        ForeverAltsDB.settings.routingUiV2 = oldRoutingV2
         self:Render()
         Assert(not mFrame.mailActionBar:IsShown(), "ModernMailUI: mailActionBar is hidden on Tab 1")
         Assert(mFrame.headerFrame:IsShown(), "ModernMailUI: headerFrame is shown on Tab 1")
@@ -7363,6 +7366,7 @@ function ForeverAlts:RunSelfTest()
         self:OptimizePotionsByClass()
         Assert(self:GetPotionTarget("Nasledger", "healing") == 10, "Potions UI: OptimizePotionsByClass restores uniform default (10)")
 
+        ForeverAltsDB.settings.routingUiV2 = false
         self:SwitchTab(11)
         local okCreate, pp = pcall(function() return self:CreatePotionsPanel() end)
         Assert(okCreate == true and pp ~= nil, "Potions UI: CreatePotionsPanel succeeds without error")
@@ -7599,6 +7603,7 @@ function ForeverAlts:RunSelfTest()
         end
         self.consumablesSubTab = "potions"
         self:RenderPotionsPanel()
+        ForeverAltsDB.settings.routingUiV2 = nil
 
         -- GetMaterialDestination yields Elixirs/Flasks/Scrolls/Food/Imbues to Consumables router
         ForeverAltsDB.settings.autoMailConsumables = true
@@ -7944,7 +7949,7 @@ function ForeverAlts:RunSelfTest()
             }
         end
         ForeverAltsDB = {
-            settings = { activeTab = 7, sortBy = "name", sortAsc = true },
+            settings = { activeTab = 7, sortBy = "name", sortAsc = true, routingUiV2 = false },
             potions = { enabled = true, targets = {}, log = {} },
             characters = testChars,
         }
@@ -10200,6 +10205,7 @@ function ForeverAlts:RunSelfTest()
                     mailProfitGuard = false,
                     skipMaxedCrafters = false,
                     autoMailConsumables = false,
+                    routingUiV2 = false,
                 }
                 if settings then
                     for k, v in pairs(settings) do s[k] = v end
@@ -10729,6 +10735,649 @@ function ForeverAlts:RunSelfTest()
             Assert(okAll, "RouteMap Prototype: Test block error: " .. tostring(errAll))
         end
         runRouteMapPrototypeTests()
+    end
+
+    do -- Routing UX v2 (WP0 - WP7)
+        local function runRoutingUiV2Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevUnitFaction = UnitFactionGroup
+            local prevInCombat = InCombatLockdown
+            local prevMailTabMode = self.mailTabMode
+            local prevPotionsViewMode = self.potionsViewMode
+            local prevPlanAs = self.potionsPlanAsKey
+            local prevSubTab = self.consumablesSubTab
+
+            local function DeepCopy(val, seen)
+                if type(val) ~= "table" then return val end
+                seen = seen or {}
+                if seen[val] then return seen[val] end
+                local copy = {}
+                seen[val] = copy
+                for k, v in pairs(val) do
+                    copy[DeepCopy(k, seen)] = DeepCopy(v, seen)
+                end
+                return copy
+            end
+
+            local function DeepEqual(a, b, seen)
+                if a == b then return true end
+                if type(a) ~= "table" or type(b) ~= "table" then return false end
+                seen = seen or {}
+                if seen[a] and seen[a] == b then return true end
+                seen[a] = b
+                for k, v in pairs(a) do
+                    if not DeepEqual(v, b[k], seen) then return false end
+                end
+                for k in pairs(b) do
+                    if a[k] == nil then return false end
+                end
+                return true
+            end
+
+            local function mkChar(key, name, classFile, level, extra)
+                local c = {
+                    key = key,
+                    fullName = key,
+                    name = name or key,
+                    class = classFile,
+                    classFile = classFile,
+                    level = level or 60,
+                    ruleset = "NORMAL",
+                    faction = "Alliance",
+                    realm = "Forever",
+                    inventory = {},
+                }
+                if extra then
+                    for k, v in pairs(extra) do c[k] = v end
+                end
+                return c
+            end
+
+            local function mkDB(chars, settings, potions)
+                local s = {
+                    activeTab = 7,
+                    mailFullStacksOnly = false,
+                    mailProfitGuard = false,
+                    skipMaxedCrafters = false,
+                    autoMailConsumables = false,
+                }
+                if settings then
+                    for k, v in pairs(settings) do s[k] = v end
+                end
+                return {
+                    settings = s,
+                    characters = chars,
+                    potions = potions,
+                }
+            end
+
+            local okAll, errAll = pcall(function()
+                UnitFactionGroup = function() return "Alliance" end
+                InCombatLockdown = function() return false end
+
+                -- 1. Feature flag registration, default ON behavior, and explicit OFF fallback
+                local flagDef = self.GetFeatureDef and self:GetFeatureDef("routingUiV2")
+                Assert(flagDef ~= nil and flagDef.category == "Mail & Automation"
+                    and flagDef.label == "New routing screens"
+                    and flagDef.default == true,
+                    "RoutingV2 Flag: registered in FEATURE_REGISTRY with default=true")
+
+                ForeverAltsDB = mkDB({
+                    ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                    ["Alt58"]  = mkChar("Alt58", "Alt58", "WARRIOR", 58),
+                    ["Alt50"]  = mkChar("Alt50", "Alt50", "WARRIOR", 50),
+                    ["Alt20"]  = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                    ["Alt60S"] = mkChar("Alt60S", "Alt60S", "WARRIOR", 60, {
+                        inventory = {
+                            [13446] = { bag = 10 },
+                            [13442] = { bag = 10 },
+                            [2459]  = { bag = 10 },
+                            [5634]  = { bag = 10 },
+                            [3387]  = { bag = 10 },
+                            [9030]  = { bag = 10 },
+                            [9172]  = { bag = 10 },
+                        },
+                    }),
+                }, { routingUiV2 = nil }, {
+                    enabled = true, targets = {}, log = {}, charCatDisabled = {},
+                    kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3,
+                })
+                self.curPlayerKey = "Main"
+                self.curPlayerPrimary = "Main"
+                self.curPlayerName = "Main"
+                self.curPlayerFullName = "Main"
+                self.potionsPlanAsKey = nil
+                self.consumablesSubTab = "potions"
+                self.potionsViewMode = "act"
+                self.mailTabMode = nil
+
+                Assert(self:IsRoutingUiV2Enabled() == true, "RoutingV2 Flag: ON by default when unset")
+
+                ForeverAltsDB.settings.routingUiV2 = false
+                Assert(self:IsRoutingUiV2Enabled() == false, "RoutingV2 Flag: OFF when explicitly set false")
+
+                local mf = self:GetMainFrame()
+                if mf and mf.mailMapPanel then mf.mailMapPanel = nil end
+                local pp = self:CreatePotionsPanel()
+                if pp and pp.v2Container then pp.v2Container = nil end
+
+                self:SwitchTab(7)
+                if mf then
+                    Assert(mf.mailRoutingBanner ~= nil and mf.mailRoutingBanner:IsShown(), "RoutingV2 Flag OFF: Tab 7 shows legacy banner")
+                    Assert(mf.rowsContainer ~= nil and mf.rowsContainer:IsShown(), "RoutingV2 Flag OFF: Tab 7 shows legacy table")
+                    Assert(mf.mailMapPanel == nil, "RoutingV2 Flag OFF: Tab 7 does NOT create mailMapPanel")
+                end
+                self:SwitchTab(11)
+                Assert(pp.actWrap ~= nil and pp.actWrap:IsShown(), "RoutingV2 Flag OFF: Tab 11 shows legacy actWrap")
+                Assert(pp.v2Container == nil, "RoutingV2 Flag OFF: Tab 11 does NOT create v2Container")
+
+                -- 2. GetConsumablesActModel additive fields
+                local rawDist = self:ComputePotionDistribution({ senderKey = "Main", categoryId = "potions" })
+                local act = self:GetConsumablesActModel({ planAsKey = "Main", categoryId = "potions" })
+                local row58, row50, row20
+                for _, r in ipairs(act.rows) do
+                    if r.altKey == "Alt58" then row58 = r end
+                    if r.altKey == "Alt50" then row50 = r end
+                    if r.altKey == "Alt20" then row20 = r end
+                end
+                Assert(row58 ~= nil and row50 ~= nil and row20 ~= nil, "RoutingV2 Model: Alt58, Alt50, Alt20 present in rows")
+                Assert(act.stockedAltCount >= 1 and #act.stockedRows >= 1, "RoutingV2 Model: Alt60S counted in stockedRows")
+                local foundInc58, foundInc50, foundWait20 = false, false, false
+                for _, fm in ipairs(row58 and row58.families or {}) do
+                    if fm.famId == "healing" and fm.incoming > 0 then foundInc58 = true end
+                end
+                for _, fm in ipairs(row50 and row50.families or {}) do
+                    if fm.famId == "healing" and fm.incoming > 0 then foundInc50 = true end
+                end
+                for _, fm in ipairs(row20 and row20.families or {}) do
+                    if fm.famId == "healing" and fm.bucket == "WAITING" and fm.cause == rawDist.cellPlan["Alt20:healing"].reason then
+                        foundWait20 = true
+                    end
+                end
+                Assert(foundInc58 and foundInc50, "RoutingV2 Model: Alt58 and Alt50 have incoming healing meters")
+                Assert(foundWait20, "RoutingV2 Model: Alt20 healing family is WAITING with verbatim engine reason")
+                local sumInvariantOk = true
+                for _, r in ipairs(act.rows) do
+                    for _, fm in ipairs(r.families or {}) do
+                        if (fm.have + fm.incoming) > fm.target then sumInvariantOk = false end
+                    end
+                end
+                for _, r in ipairs(act.stockedRows or {}) do
+                    for _, fm in ipairs(r.families or {}) do
+                        if (fm.have + fm.incoming) > fm.target then sumInvariantOk = false end
+                    end
+                end
+                Assert(sumInvariantOk, "RoutingV2 Model: every family entry satisfies have + incoming <= target")
+
+                -- 3. PreviewStreamAssignment engine parity test across fixtures
+                local previewFixtures = {
+                    {
+                        name = "no claimants",
+                        stream = "ore",
+                        chars = {
+                            ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["AltA"] = mkChar("AltA", "AltA", "PALADIN", 40, { tier = "RESERVE" }),
+                            ["AltB"] = mkChar("AltB", "AltB", "WARRIOR", 50, { tier = "CORE" }),
+                        },
+                    },
+                    {
+                        name = "one tick",
+                        stream = "cloth",
+                        chars = {
+                            ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["Holder"] = mkChar("Holder", "Holder", "MAGE", 45, { tier = "RESERVE", mailStreams = { cloth = true } }),
+                            ["CoreC"]  = mkChar("CoreC", "CoreC", "PRIEST", 30, { tier = "CORE" }),
+                            ["LowAlt"] = mkChar("LowAlt", "LowAlt", "ROGUE", 20, { tier = "UNASSIGNED" }),
+                        },
+                    },
+                    {
+                        name = "two ticks different tiers",
+                        stream = "herbs",
+                        chars = {
+                            ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["ResAlt"] = mkChar("ResAlt", "ResAlt", "DRUID", 55, { tier = "RESERVE", mailStreams = { herbs = true } }),
+                            ["CoreA"]  = mkChar("CoreA", "CoreA", "PRIEST", 40, { tier = "CORE", mailStreams = { herbs = true } }),
+                            ["NewLow"] = mkChar("NewLow", "NewLow", "HUNTER", 25, { tier = "RESERVE" }),
+                        },
+                    },
+                    {
+                        name = "profession-only crafter",
+                        stream = "leather",
+                        chars = {
+                            ["Main"]    = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["Crafter"] = mkChar("Crafter", "Crafter", "HUNTER", 40, { tier = "CORE", professions = { primary = { { name = "Leatherworking", rank = 150 } } } }),
+                            ["Other"]   = mkChar("Other", "Other", "ROGUE", 20, { tier = "UNASSIGNED" }),
+                        },
+                    },
+                    {
+                        name = "ineligible excluded & cross-faction",
+                        stream = "ench",
+                        chars = {
+                            ["Main"]    = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["Excl"]    = mkChar("Excl", "Excl", "MAGE", 50, { tier = "CORE", mailStreams = { exclude = true } }),
+                            ["HordeA"]  = mkChar("HordeA", "HordeA", "SHAMAN", 50, { faction = "Horde", tier = "CORE" }),
+                            ["Valid"]   = mkChar("Valid", "Valid", "WARLOCK", 35, { tier = "CORE" }),
+                        },
+                    },
+                    {
+                        name = "bank_overflow mule",
+                        stream = "bank_overflow",
+                        chars = {
+                            ["Main"] = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["Mule"] = mkChar("Mule", "Mule", "ROGUE", 1, { tier = "BANK", mailStreams = { bank_overflow = true } }),
+                            ["Alt1"] = mkChar("Alt1", "Alt1", "MAGE", 20, { tier = "RESERVE" }),
+                        },
+                    },
+                    {
+                        name = "scrolls exclusive",
+                        stream = "scrolls",
+                        chars = {
+                            ["Main"]  = mkChar("Main", "Main", "WARRIOR", 60),
+                            ["Mage1"] = mkChar("Mage1", "Mage1", "MAGE", 60, { tier = "CORE", routeMageScrolls = true }),
+                            ["Mage2"] = mkChar("Mage2", "Mage2", "MAGE", 30, { tier = "RESERVE" }),
+                        },
+                    },
+                }
+
+                local parityChecks = 0
+                for _, fx in ipairs(previewFixtures) do
+                    ForeverAltsDB = mkDB(DeepCopy(fx.chars))
+                    local ovKey = (fx.stream == "bank_overflow") and "overflow" or fx.stream
+                    for cKey in pairs(fx.chars) do
+                        local beforePreview = DeepCopy(ForeverAltsDB)
+                        local prev = self:PreviewStreamAssignment(fx.stream, cKey)
+                        Assert(DeepEqual(ForeverAltsDB, beforePreview),
+                            "RoutingV2 Preview read-only: " .. fx.name .. "/" .. cKey)
+
+                        if prev.outcome == "ineligible" then
+                            local ch = ForeverAltsDB.characters[cKey]
+                            Assert(not self:IsMailCandidate(ch) or self:IsCharacterMailExcluded(ch),
+                                "RoutingV2 Preview ineligible matches engine guard: " .. fx.name .. "/" .. cKey)
+                        elseif prev.outcome == "takes_over" or prev.outcome == "loses" then
+                            local saved = DeepCopy(ForeverAltsDB)
+                            self:ToggleCharacterMailStream(ForeverAltsDB.characters[cKey], fx.stream, true)
+                            local ov = self:GetMailRoutingOverview()
+                            local winner = nil
+                            for _, e in ipairs(ov) do
+                                if e.key == ovKey then
+                                    winner = e.destName
+                                    break
+                                end
+                            end
+                            local realName = ForeverAltsDB.characters[cKey].name
+                            if prev.outcome == "takes_over" then
+                                Assert(winner == realName,
+                                    string.format("RoutingV2 Parity takes_over [%s/%s]: expected %s, got %s", fx.name, cKey, tostring(realName), tostring(winner)))
+                            else
+                                Assert(winner == prev.rival and winner ~= realName,
+                                    string.format("RoutingV2 Parity loses [%s/%s]: expected rival %s, got %s", fx.name, cKey, tostring(prev.rival), tostring(winner)))
+                            end
+                            ForeverAltsDB = saved
+                            parityChecks = parityChecks + 1
+                        elseif prev.outcome == "current" then
+                            local ov = self:GetMailRoutingOverview()
+                            local winner = nil
+                            for _, e in ipairs(ov) do
+                                if e.key == ovKey then
+                                    winner = e.destName
+                                    break
+                                end
+                            end
+                            Assert(winner == ForeverAltsDB.characters[cKey].name,
+                                "RoutingV2 Parity current [" .. fx.name .. "/" .. cKey .. "]")
+                            parityChecks = parityChecks + 1
+                        end
+                    end
+                end
+                Assert(parityChecks >= 10, "RoutingV2 Parity: checked " .. tostring(parityChecks) .. " eligible scenarios")
+
+                -- 4. Pool tests: 0 new frames / textures / font strings after first render
+                local counts = { frames = 0, textures = 0, fontStrings = 0 }
+                local origCreateFrame = CreateFrame
+                CreateFrame = function(...)
+                    counts.frames = counts.frames + 1
+                    local fObj = origCreateFrame(...)
+                    if fObj then
+                        local oTex = fObj.CreateTexture
+                        if oTex then
+                            fObj.CreateTexture = function(sRef, ...)
+                                counts.textures = counts.textures + 1
+                                return oTex(sRef, ...)
+                            end
+                        end
+                        local oFS = fObj.CreateFontString
+                        if oFS then
+                            fObj.CreateFontString = function(sRef, ...)
+                                counts.fontStrings = counts.fontStrings + 1
+                                return oFS(sRef, ...)
+                            end
+                        end
+                    end
+                    return fObj
+                end
+
+                local okPool, errPool = pcall(function()
+                    local rk = self.RoutingKit
+                    -- 4a. RoutingKit pool
+                    local testHost = origCreateFrame("Frame", nil, UIParent)
+                    local cardPool = rk.Pool.New(function(p) return rk.Card(p, nil, "row") end)
+                    local pillPool = rk.Pool.New(function(p) return rk.Pill(p) end)
+                    local meterPool = rk.Pool.New(function(p) return rk.Meter(p) end)
+                    local btnPool = rk.Pool.New(function(p) return rk.Button(p, "Test", 90, 28, nil, "secondary") end)
+                    cardPool:Acquire(testHost)
+                    pillPool:Acquire(testHost):SetPill("Stocked", "ok", true)
+                    meterPool:Acquire(testHost):Set(5, 3, 10, { label = "Heal", width = 140 })
+                    btnPool:Acquire(testHost)
+                    rk.AcquireWire(testHost):Place(0, 0, 100, 40, { thickness = 2 })
+                    local baseF, baseT, baseS = counts.frames, counts.textures, counts.fontStrings
+                    for _ = 1, 5 do
+                        cardPool:ReleaseAll(); pillPool:ReleaseAll(); meterPool:ReleaseAll(); btnPool:ReleaseAll(); rk.ReleaseWires(testHost)
+                        cardPool:Acquire(testHost)
+                        pillPool:Acquire(testHost):SetPill("Waiting", "warn", true)
+                        meterPool:Acquire(testHost):Set(0, 0, 10, { label = "Heal", width = 140, noSupply = true })
+                        btnPool:Acquire(testHost)
+                        rk.AcquireWire(testHost):Place(0, 0, 100, 40, { thickness = 2 })
+                    end
+                    Assert(counts.frames == baseF and counts.textures == baseT and counts.fontStrings == baseS,
+                        "RoutingV2 Pool: RoutingKit creates 0 new widgets on 5 re-acquires")
+
+                    -- Enable routingUiV2 for live UI pool, read-only, ESC, and min-size audits
+                    ForeverAltsDB = mkDB({
+                        ["Main"]   = mkChar("Main", "Main", "WARRIOR", 60, { inventory = { [13446] = { bag = 25 } } }),
+                        ["Tailor"] = mkChar("Tailor", "Tailor", "MAGE", 45, { tier = "CORE", professions = { primary = { { name = "Tailoring", rank = 150 } } } }),
+                        ["Miner"]  = mkChar("Miner", "Miner", "PALADIN", 42, { tier = "RESERVE", mailStreams = { ore = true } }),
+                        ["Alt58"]  = mkChar("Alt58", "Alt58", "WARRIOR", 58),
+                        ["Alt50"]  = mkChar("Alt50", "Alt50", "WARRIOR", 50),
+                        ["Alt20"]  = mkChar("Alt20", "Alt20", "WARRIOR", 20),
+                        ["Alt60S"] = mkChar("Alt60S", "Alt60S", "WARRIOR", 60, {
+                            inventory = {
+                                [13446] = { bag = 10 }, [13442] = { bag = 10 }, [2459] = { bag = 10 },
+                                [5634] = { bag = 10 }, [3387] = { bag = 10 }, [9030] = { bag = 10 }, [9172] = { bag = 10 },
+                            },
+                        }),
+                    }, { routingUiV2 = true }, {
+                        enabled = true, targets = {}, log = {}, charCatDisabled = {},
+                        kitPreset = "standard", restockPct = 0.5, restockMinDeficit = 3,
+                    })
+                    self.mailTabMode = "map"
+                    self.potionsViewMode = "act"
+                    self.consumablesSubTab = "potions"
+
+                    -- First render of Tab 7 Map + Picker + List and Tab 11 Act + Targets
+                    self:SwitchTab(7)
+                    self:OpenMailStreamPicker(mf and mf.mailMapPanel, "ore")
+                    self:HideMailStreamPicker()
+                    self.mailTabMode = "list"; self:Render()
+                    self.mailTabMode = "map"; self:Render()
+                    self:SwitchTab(11)
+                    pp.v2ShowStocked = true; self:RenderPotionsPanel()
+                    pp.v2ShowStocked = false; self:RenderPotionsPanel()
+                    self.potionsViewMode = "targets"; self:RenderPotionsPanel()
+                    self.potionsViewMode = "act"; self:RenderPotionsPanel()
+                    -- Pre-warm RouteMap standalone window
+                    self:OpenRouteMap("mail")
+                    self:OpenRouteMap("cons")
+                    self:ToggleRouteMap(false)
+
+                    -- Snapshot allocations AFTER first render of every view
+                    local snapUI = DeepCopy(ForeverAltsDB)
+                    local fAfter, tAfter, sAfter = counts.frames, counts.textures, counts.fontStrings
+
+                    for _ = 1, 5 do
+                        self:SwitchTab(7)
+                        self:OpenMailStreamPicker(mf and mf.mailMapPanel, "ore")
+                        self:OpenMailStreamPicker(mf and mf.mailMapPanel, "cloth")
+                        self:HideMailStreamPicker()
+                        self:SwitchTab(11)
+                        self:RenderPotionsPanel()
+                    end
+                    self:SwitchTab(7)
+                    self.mailTabMode = "list"; self:Render()
+                    self.mailTabMode = "map"; self:Render()
+                    self.mailTabMode = "list"; self:Render()
+                    self.mailTabMode = "map"; self:Render()
+                    self:SwitchTab(11)
+                    self.potionsViewMode = "targets"; self:RenderPotionsPanel()
+                    self.potionsViewMode = "act"; self:RenderPotionsPanel()
+                    self.potionsViewMode = "targets"; self:RenderPotionsPanel()
+                    self.potionsViewMode = "act"; self:RenderPotionsPanel()
+                    self:OpenRouteMap("mail")
+                    for _ = 1, 5 do self:RefreshRouteMap() end
+                    self:OpenRouteMap("cons")
+                    self:OpenRouteMap("mail")
+                    self:OpenRouteMap("cons")
+                    self:ToggleRouteMap(false)
+
+                    Assert(counts.frames == fAfter and counts.textures == tAfter and counts.fontStrings == sAfter,
+                        string.format("RoutingV2 Pool: 0 new frames/textures/fontStrings on refresh & view switch (delta f=%d t=%d s=%d)",
+                            counts.frames - fAfter, counts.textures - tAfter, counts.fontStrings - sAfter))
+
+                    -- 5. Read-only guarantee after rendering all v2 views
+                    Assert(DeepEqual(ForeverAltsDB, snapUI), "RoutingV2 ReadOnly: ForeverAltsDB unchanged after rendering both views and map")
+
+                    -- Regression: switching Tab 7 from Map to List must hide mailMapPanel and show List view
+                    self:SwitchTab(7)
+                    self.mailTabMode = "map"; self:Render()
+                    Assert(mf and mf.mailMapPanel and mf.mailMapPanel:IsShown() == true
+                        and mf.rowsContainer and mf.rowsContainer:IsShown() == false,
+                        "RoutingV2 Tab7 Map: mailMapPanel shown and rowsContainer hidden")
+                    if mf and mf.mailViewBar and mf.mailViewBar.btnList then
+                        mf.mailViewBar.btnList:GetScript("OnClick")(mf.mailViewBar.btnList)
+                    else
+                        self.mailTabMode = "list"; self:Render()
+                    end
+                    Assert(mf and mf.mailMapPanel and mf.mailMapPanel:IsShown() == false,
+                        "RoutingV2 Tab7 List: mailMapPanel hidden after clicking List")
+                    Assert(mf and mf.mailRoutingBanner and mf.mailRoutingBanner:IsShown() == true
+                        and mf.rowsContainer and mf.rowsContainer:IsShown() == true
+                        and (not mf.detailPanel or mf.detailPanel:IsShown() == true),
+                        "RoutingV2 Tab7 List: banner, rowsContainer, and detailPanel shown")
+                    local uStr = self:GetCharacterAssignedMaterialsUnion(mkChar("U", "U", "MAGE", 40, {
+                        mailStreams = { herbs = true },
+                        routeCooking = true,
+                        routeFirstAid = true,
+                        routeMageScrolls = true,
+                    }))
+                    Assert(uStr:find("\226\156\147", 1, true) == nil,
+                        "RoutingV2 Glyph: GetCharacterAssignedMaterialsUnion has no missing-glyph checkmark bytes")
+
+                    -- Regression: Tab 11 v2 column-2 meter must not overlap Why? / Find sources / status pill
+                    self:SwitchTab(11)
+                    pp:SetWidth(1206)
+                    self.potionsViewMode = "act"
+                    self:RenderPotionsPanel()
+                    local sampleCard = pp.v2CardPool and pp.v2CardPool.active and pp.v2CardPool.active[1]
+                    local sampleMeter = pp.v2MeterPool and pp.v2MeterPool.active and pp.v2MeterPool.active[1]
+                    if sampleCard and sampleMeter then
+                        local cW = sampleCard:GetWidth() or 0
+                        local mW = sampleMeter:GetWidth() or 0
+                        local meterRightEdge = 208 + (2 * mW) + 16
+                        local whyLeftEdge = cW - 410 - 12
+                        Assert(meterRightEdge <= whyLeftEdge,
+                            string.format("RoutingV2 Layout: col-2 meter right (%d) <= Why? left (%d)", meterRightEdge, whyLeftEdge))
+                    end
+
+                    -- Verify explicit picker action mutates via ToggleCharacterMailStream and updates warnings
+                    self:SwitchTab(7)
+                    local picker = self:OpenMailStreamPicker(mf and mf.mailMapPanel, "ore")
+                    Assert(picker ~= nil and picker:IsShown(), "RoutingV2 Picker: opens on ore")
+                    Assert(ForeverAltsDB.characters["Miner"].mailStreams and ForeverAltsDB.characters["Miner"].mailStreams.ore == true,
+                        "RoutingV2 Picker: Miner starts ticked for ore")
+                    -- ESC closes picker first, leaving mainFrame shown
+                    if mf then mf:Show() end
+                    local escBtn = _G["ForeverAltsCloseEscapeBtn"]
+                    if escBtn and escBtn:GetScript("OnClick") then
+                        escBtn:GetScript("OnClick")(escBtn)
+                        Assert(not picker:IsShown(), "RoutingV2 ESC: first ESC closes picker")
+                        if mf then
+                            Assert(mf:IsShown(), "RoutingV2 ESC: mainFrame stays open after closing picker")
+                            escBtn:GetScript("OnClick")(escBtn)
+                            Assert(not mf:IsShown(), "RoutingV2 ESC: second ESC closes mainFrame")
+                        end
+                    end
+
+                    -- 7. Accessibility & min-size audit
+                    local cbTokens = self.THEME_TOKENS and self.THEME_TOKENS["COLORBLIND"]
+                    Assert(cbTokens ~= nil
+                        and cbTokens.ready ~= cbTokens.info
+                        and cbTokens.ready ~= cbTokens.warn
+                        and cbTokens.ready ~= cbTokens.danger
+                        and cbTokens.info ~= cbTokens.warn
+                        and cbTokens.info ~= cbTokens.danger
+                        and cbTokens.warn ~= cbTokens.danger,
+                        "RoutingV2 A11y: COLORBLIND tokens ready/info/warn/danger are 4 distinct colors")
+
+                    local minClick = self:GetTokens().minClick or 28
+                    local minFont = (self:GetTokens().font and self:GetTokens().font.small) or 12
+                    local rmf = self:GetRouteMapFrame()
+                    -- Regression: RouteMap popup must sit on FULLSCREEN_DIALOG strata above MainFrame (DIALOG)
+                    self:OpenRouteMap("cons", "Alt20")
+                    rmf = self:GetRouteMapFrame()
+                    Assert(rmf ~= nil and rmf:GetFrameStrata() == "FULLSCREEN_DIALOG",
+                        "RoutingV2 Strata: RouteMapFrame uses FULLSCREEN_DIALOG above MainFrame")
+                    self:ToggleRouteMap(false)
+                    local auditWidgets = {
+                        rmf and rmf.btnMail, rmf and rmf.btnCons, rmf and rmf.btnDetails,
+                        rmf and rmf.btnRefresh, rmf and rmf.btnClose, rmf and rmf.traceBtn, rmf and rmf.btnClearTrace,
+                        rmf and rmf.planAsBtn,
+                        mf and mf.mailViewBar and mf.mailViewBar.btnMap,
+                        mf and mf.mailViewBar and mf.mailViewBar.btnList,
+                        pp and pp.btnOpenMap,
+                        pp and pp.v2Container and pp.v2Container.fillBtn,
+                        pp and pp.v2Container and pp.v2Container.stockedBtn,
+                        picker and picker.closeBtn, picker and picker.alsoRemoveBtn, picker and picker.defaultBtn,
+                    }
+                    local sizeOk = true
+                    local tipOk = true
+                    local fontOk = true
+                    for _, w in ipairs(auditWidgets) do
+                        if w then
+                            if (w:GetHeight() or 0) < minClick then sizeOk = false end
+                            if not w:GetScript("OnEnter") then tipOk = false end
+                            if w.label and (w.label._lastSetFontSize or 0) < minFont then fontOk = false end
+                        end
+                    end
+                    Assert(sizeOk, "RoutingV2 MinSize: all audited interactive widgets >= minClick (" .. tostring(minClick) .. "px)")
+                    Assert(tipOk, "RoutingV2 A11y: all audited interactive widgets have OnEnter tooltip")
+                    Assert(fontOk, "RoutingV2 MinFont: all audited button labels >= " .. tostring(minFont) .. "pt")
+                    if rmf and rmf.traceBox then
+                        Assert((rmf.traceBox:GetHeight() or 0) >= minClick, "RoutingV2 MinSize: traceBox >= minClick")
+                    end
+                end)
+
+                CreateFrame = origCreateFrame
+                Assert(okPool, "RoutingV2 Pool/UI block error: " .. tostring(errPool))
+
+                -- 6. Plain-language copy scan on ForeverAlts.ROUTING_COPY
+                local forbidden = {
+                    "HIDDEN_AUTO", "CONFLICT_EXPLICIT", "NO_CLAIMANT", "BANK_MISSING",
+                    "EXPLICIT_OVER_PROFESSION", "LEGACY_OVERCLAIM", "CLASS_FALLBACK",
+                    "Gate:",
+                }
+                local badCopy = nil
+                local function ScanCopy(tbl, path)
+                    for k, v in pairs(tbl) do
+                        if type(v) == "table" then
+                            ScanCopy(v, path .. "." .. tostring(k))
+                        elseif type(v) == "string" then
+                            for _, tok in ipairs(forbidden) do
+                                if v:find(tok, 1, true) then
+                                    badCopy = path .. "." .. tostring(k) .. " contains " .. tok
+                                    return
+                                end
+                            end
+                            local lower = v:lower()
+                            if lower:match("%f[%a]bucket%f[%A]") or lower:match("%f[%a]stream%f[%A]") then
+                                badCopy = path .. "." .. tostring(k) .. " contains jargon word"
+                                return
+                            end
+                        end
+                    end
+                end
+                ScanCopy(self.ROUTING_COPY or {}, "ROUTING_COPY")
+                Assert(badCopy == nil, "RoutingV2 Copy: zero forbidden raw tokens (" .. tostring(badCopy or "OK") .. ")")
+
+                -- Regression: logged in as Bank Alt must recognise self for Gate 9, explicit streams, Gate 7, and overflow
+                ForeverAltsDB = mkDB({
+                    ["Banker"] = mkChar("Banker", "Banker", "MAGE", 1, {
+                        tier = "BANK",
+                        mailStreams = { ore = true, boe = true, bank_overflow = true },
+                    }),
+                    ["Alch"] = mkChar("Alch", "Alch", "PRIEST", 40, { tier = "CORE", mailStreams = { herbs = true } }),
+                })
+                self.curPlayerKey = "Banker"
+                self.curPlayerPrimary = "Banker"
+                self.curPlayerName = "Banker"
+                self.curPlayerFullName = "Banker"
+                local mapSelf = self:GetRouteMapMail()
+                local hasBankMissingSelf = false
+                local hasNoClaimOre = false
+                local hasNoClaimBoe = false
+                for _, w in ipairs(mapSelf.warnings or {}) do
+                    if w.code == "BANK_MISSING" then hasBankMissingSelf = true end
+                    if w.code == "NO_CLAIMANT" and w.streamKey == "ore" then hasNoClaimOre = true end
+                    if w.code == "NO_CLAIMANT" and w.streamKey == "boe" then hasNoClaimBoe = true end
+                end
+                Assert(not hasBankMissingSelf, "RoutingV2 SelfBank: no BANK_MISSING warning when logged in as Bank alt")
+                Assert(mapSelf.gates[9] and mapSelf.gates[9].destChar == ForeverAltsDB.characters["Banker"]
+                    and tostring(mapSelf.gates[9].reason):find("stays in bags", 1, true) ~= nil,
+                    "RoutingV2 SelfBank: Gate 9 shows Banker with 'stays in bags' reason")
+                Assert(mapSelf.streamsByKey["ore"] and mapSelf.streamsByKey["ore"].winnerName == "Banker"
+                    and mapSelf.streamsByKey["ore"].health == "ok" and not hasNoClaimOre,
+                    "RoutingV2 SelfBank: ore shows Banker with health=ok and no NO_CLAIMANT")
+                Assert(mapSelf.gates[7] and mapSelf.gates[7].destChar == ForeverAltsDB.characters["Banker"]
+                    and not hasNoClaimBoe,
+                    "RoutingV2 SelfBank: Gate 7 (boe) shows Banker and no NO_CLAIMANT")
+                Assert(mapSelf.streamsByKey["leather"] and mapSelf.streamsByKey["leather"].winnerName == "Banker"
+                    and mapSelf.streamsByKey["leather"].tier == "overflow",
+                    "RoutingV2 SelfBank: unassigned leather falls to Banker overflow instead of none")
+                local selfPreview = self:PreviewStreamAssignment("ore", "Banker")
+                Assert(selfPreview.outcome == "ineligible" and selfPreview.reason:find("stays in bags", 1, true) ~= nil,
+                    "RoutingV2 SelfBank: picker preview notes own assigned stream stays in bags")
+
+                -- Regression: all themes return complete RGB tables from GetTheme(), and ShowMailRouteDialog works on OBSIDIAN override
+                local rgbFields = { "bg", "panelBg", "border", "primary", "dim", "highlight", "accent", "ready", "pending", "blocked", "text", "muted", "rowOdd", "rowEven", "rowHover" }
+                local savedTheme = ForeverAltsDB.settings.theme
+                local allThemesOk = true
+                for themeKey in pairs(self.THEMES or {}) do
+                    ForeverAltsDB.settings.theme = themeKey
+                    local th = self:GetTheme()
+                    for _, field in ipairs(rgbFields) do
+                        if type(th[field]) ~= "table" or type(th[field][1]) ~= "number" or type(th[field][2]) ~= "number" or type(th[field][3]) ~= "number" then
+                            allThemesOk = false
+                        end
+                    end
+                end
+                Assert(allThemesOk, "ThemeSafety: every theme in THEMES returns valid RGB tables via GetTheme()")
+                ForeverAltsDB.settings.theme = "OBSIDIAN"
+                local okObsDlg, errObsDlg = pcall(function()
+                    self:ShowMailRouteDialog(ForeverAltsDB.characters["Alch"])
+                end)
+                Assert(okObsDlg, "ThemeSafety: ShowMailRouteDialog succeeds on overridden alt under OBSIDIAN (" .. tostring(errObsDlg) .. ")")
+                local obsDlg = self.GetMailRouteDialog and self:GetMailRouteDialog()
+                if obsDlg then obsDlg:Hide() end
+                ForeverAltsDB.settings.theme = savedTheme
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            UnitFactionGroup = prevUnitFaction
+            InCombatLockdown = prevInCombat
+            self.mailTabMode = prevMailTabMode
+            self.potionsViewMode = prevPotionsViewMode
+            self.potionsPlanAsKey = prevPlanAs
+            self.consumablesSubTab = prevSubTab
+            self:HideMailStreamPicker()
+            Assert(okAll, "Routing UX v2: Test block error: " .. tostring(errAll))
+        end
+        runRoutingUiV2Tests()
     end
 
     -- Restore master state

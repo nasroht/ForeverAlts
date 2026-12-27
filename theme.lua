@@ -155,6 +155,8 @@ ForeverAlts.THEME_TOKENS = {
         warn   = "F27333",
         fill   = "59BFFF",
         info   = "FFD933",
+        ready  = "59BFFF",
+        danger = "F472B6",
         radius = { row = 6, card = 10, window = 12 },
         space  = { 4, 8, 12, 16 },
         rowH   = 52,

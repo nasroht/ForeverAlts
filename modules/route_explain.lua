@@ -48,6 +48,35 @@ local function WithReadOnlyPotionsDB(fn)
     return res
 end
 
+local function WithReadOnlyCharKeys(fn)
+    local db = ForeverAltsDB
+    local missingKeys = nil
+    if db and type(db.characters) == "table" then
+        missingKeys = {}
+        for k, c in pairs(db.characters) do
+            if type(c) == "table" and rawget(c, "key") == nil then
+                missingKeys[k] = true
+            end
+        end
+    end
+
+    local ok, res = pcall(fn)
+
+    if missingKeys and db and type(db.characters) == "table" then
+        for k in pairs(missingKeys) do
+            local c = db.characters[k]
+            if type(c) == "table" then
+                c.key = nil
+            end
+        end
+    end
+
+    if not ok then
+        error(res, 0)
+    end
+    return res
+end
+
 local STREAM_PROFESSIONS = {
     cloth = { "Tailoring" },
     herbs = { "Alchemy" },
@@ -327,6 +356,79 @@ local function GetCharKeySafe(char, fallback)
     return fallback
 end
 
+local function ResolveCurrentCharReadOnly(selfRef)
+    local db = ForeverAltsDB
+    if not (db and type(db.characters) == "table") then return nil end
+    if selfRef.curPlayerKey and db.characters[selfRef.curPlayerKey] then
+        return db.characters[selfRef.curPlayerKey]
+    end
+    if selfRef.curPlayerFullName and db.characters[selfRef.curPlayerFullName] then
+        return db.characters[selfRef.curPlayerFullName]
+    end
+    if selfRef.IsCurrentPlayer then
+        for _, c in pairs(db.characters) do
+            if type(c) == "table" and selfRef:IsCurrentPlayer(c) then
+                return c
+            end
+        end
+    end
+    return nil
+end
+
+local function IsUsableSelfChar(selfRef, curChar)
+    if type(curChar) ~= "table" or curChar.ignored then
+        return false
+    end
+    if selfRef.IsCharacterMailExcluded and selfRef:IsCharacterMailExcluded(curChar) then
+        return false
+    end
+    if selfRef.GetCharacterRuleset then
+        local _, isSF = selfRef:GetCharacterRuleset(curChar)
+        if isSF then return false end
+    end
+    return true
+end
+
+local function IsSelfBankMule(selfRef, curChar)
+    if not IsUsableSelfChar(selfRef, curChar) then return false end
+    if type(curChar.mailStreams) == "table" and curChar.mailStreams.bank_overflow == true then
+        return true
+    end
+    if type(curChar.mailStreams) ~= "table" then
+        local srole = (curChar.supply_role or ""):lower()
+        if curChar.tier == "BANK"
+            or srole:find("bank", 1, true)
+            or srole:find("mule", 1, true)
+            or srole:find("storage", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function GetSelfStreamMatch(selfRef, curChar, streamKey, skipMaxed)
+    if not IsUsableSelfChar(selfRef, curChar) or not streamKey then
+        return nil, nil
+    end
+    if streamKey == "scrolls" then
+        if curChar.routeMageScrolls == true then
+            return "explicit", "You — stays in bags"
+        end
+        return nil, nil
+    end
+    if selfRef.HasExplicitMailStream and selfRef:HasExplicitMailStream(curChar, streamKey) then
+        return "explicit", "You — stays in bags"
+    end
+    local profName, profRank = FindMatchingProfession(selfRef, curChar, STREAM_PROFESSIONS[streamKey], skipMaxed)
+    if profName then
+        return "profession", string.format("%s %d (You — stays in bags)", profName, profRank or 0)
+    end
+    if streamKey == "lockbox" and curChar.classFile == "ROGUE" then
+        return "profession", "Rogue (You — stays in bags)"
+    end
+    return nil, nil
+end
+
 -- ----------------------------------------------------------------------------
 -- A1. Mail Route Map Model
 -- Note: GetMailRoutingOverview()'s "cloth" entry falls back to a First Aid
@@ -334,16 +436,28 @@ end
 -- raw bandage cloth (FIRST_AID_CLOTH_IDS / FIRST_AID_CLOTH_NAMES) to First Aid.
 -- ----------------------------------------------------------------------------
 function ForeverAlts:GetRouteMapMail()
+    return WithReadOnlyCharKeys(function()
     local overview = (self.GetMailRoutingOverview and self:GetMailRoutingOverview()) or {}
     local overviewByKey = {}
     for _, entry in ipairs(overview) do
         overviewByKey[entry.key] = entry
     end
 
+    local curChar = ResolveCurrentCharReadOnly(self)
+    local selfIsBank = IsSelfBankMule(self, curChar)
     local scrollChar = (self.FindMageScrollReceiver and self:FindMageScrollReceiver()) or nil
+    local scrollReason = scrollChar and "Mage Scrolls" or nil
+    if not scrollChar and IsUsableSelfChar(self, curChar) and curChar.routeMageScrolls == true then
+        scrollChar = curChar
+        scrollReason = "You — stays in bags"
+    end
     local boeE = overviewByKey["boe"]
     local lbE = overviewByKey["lockbox"]
     local ovE = overviewByKey["overflow"]
+    local ovDestChar = (ovE and ovE.destChar) or (selfIsBank and curChar or nil)
+    local ovDestLabel = (ovE and ovE.destName) or (selfIsBank and curChar and (curChar.name or "You")) or "Bank overflow alt"
+    local ovReason = (ovE and ovE.reason) or (selfIsBank and "You — stays in bags" or nil)
+    local ovIsSelf = (not (ovE and ovE.destChar)) and selfIsBank
 
     local gates = {
         {
@@ -362,24 +476,24 @@ function ForeverAlts:GetRouteMapMail()
             destChar = scrollChar,
             destLabel = scrollChar and (scrollChar.name or "Unknown") or "Designated Mage alt",
             defaultDestLabel = "Designated Mage alt",
-            reason = scrollChar and "Mage Scrolls" or nil,
+            reason = scrollReason,
             kind = "alt",
         },
         {
             id = "consumable",
             label = "Tracked consumable",
-            desc = "Buff food, potions, flasks, elixirs, imbues: handled by the Tab 11 planner.",
-            destLabel = "Tab 11 planner (tier, stock)",
-            defaultDestLabel = "Tab 11 planner (tier, stock)",
+            desc = "Buff food, potions, flasks, elixirs, imbues: handled by the Consumables planner.",
+            destLabel = "Consumables planner (tier, stock)",
+            defaultDestLabel = "Consumables planner (tier, stock)",
             destChar = nil,
             kind = "engine",
         },
         {
             id = "bags",
             label = "Bag (container) item",
-            desc = "Containers and specialty bags: handled by the Who-needs-bag planner.",
-            destLabel = "Who-needs-bag planner",
-            defaultDestLabel = "Who-needs-bag planner",
+            desc = "Containers and specialty bags: handled by the Bag upgrade planner.",
+            destLabel = "Bag upgrade planner",
+            defaultDestLabel = "Bag upgrade planner",
             destChar = nil,
             kind = "engine",
         },
@@ -394,10 +508,10 @@ function ForeverAlts:GetRouteMapMail()
         },
         {
             id = "trade",
-            label = "Trade good (by stream)",
-            desc = "Cloth, herbs, ore, leather, enchanting mats: see stream fan-out.",
-            destLabel = "Crafter alt for that stream",
-            defaultDestLabel = "Crafter alt for that stream",
+            label = "Trade good (by material)",
+            desc = "Cloth, herbs, ore, leather, enchanting mats: pick a handler on the right.",
+            destLabel = "Crafter alt for that material",
+            defaultDestLabel = "Crafter alt for that material",
             destChar = nil,
             kind = "stream",
         },
@@ -425,10 +539,11 @@ function ForeverAlts:GetRouteMapMail()
             id = "overflow",
             label = "Anything else",
             desc = "Unmatched tradeable items fall through to your Bank overflow alt.",
-            destChar = ovE and ovE.destChar or nil,
-            destLabel = (ovE and ovE.destName) or "Bank overflow alt",
+            destChar = ovDestChar,
+            destLabel = ovDestLabel,
             defaultDestLabel = "Bank overflow alt",
-            reason = ovE and ovE.reason or nil,
+            reason = ovReason,
+            isSelf = ovIsSelf,
             kind = "overflow",
         },
     }
@@ -453,6 +568,9 @@ function ForeverAlts:GetRouteMapMail()
         if key ~= "scrolls" and key ~= "overflow" then
             local winner = entry.destChar
             local winnerName = entry.destName
+            local winnerClass = entry.classFile
+            local winnerReason = entry.reason
+            local isSelf = false
             local explicitWinner = (self.FindExplicitStreamRecipient and self:FindExplicitStreamRecipient(key)) or nil
 
             local tier
@@ -466,14 +584,34 @@ function ForeverAlts:GetRouteMapMail()
                 tier = "profession"
             end
 
+            if tier == "none" or tier == "overflow" then
+                local selfTier, selfReason = GetSelfStreamMatch(self, curChar, key, skipMaxed)
+                if selfTier then
+                    winner = curChar
+                    winnerName = curChar.name or "You"
+                    winnerClass = curChar.classFile
+                    tier = selfTier
+                    winnerReason = selfReason
+                    isSelf = true
+                elseif tier == "none" and selfIsBank then
+                    winner = curChar
+                    winnerName = curChar.name or "You"
+                    winnerClass = curChar.classFile
+                    tier = "overflow"
+                    winnerReason = "Bank overflow (You — stays in bags)"
+                    isSelf = true
+                end
+            end
+
             local stream = {
                 key = key,
                 label = entry.label,
                 winner = winner,
                 winnerName = winnerName,
-                classFile = entry.classFile,
-                reason = entry.reason,
+                classFile = winnerClass,
+                reason = winnerReason,
                 tier = tier,
+                isSelf = isSelf,
                 claimants = {},
                 warnings = {},
                 warningDetails = {},
@@ -595,7 +733,22 @@ function ForeverAlts:GetRouteMapMail()
         end
     end
 
-    if not (ovE and ovE.destChar) then
+    local boeSt = streamsByKey["boe"]
+    if gates[7] and gates[7].destChar == nil and boeSt and boeSt.winner and boeSt.tier ~= "overflow" then
+        gates[7].destChar = boeSt.winner
+        gates[7].destLabel = boeSt.winnerName
+        gates[7].reason = boeSt.reason
+        gates[7].isSelf = boeSt.isSelf
+    end
+    local lbSt = streamsByKey["lockbox"]
+    if gates[8] and gates[8].destChar == nil and lbSt and lbSt.winner and lbSt.tier ~= "overflow" then
+        gates[8].destChar = lbSt.winner
+        gates[8].destLabel = lbSt.winnerName
+        gates[8].reason = lbSt.reason
+        gates[8].isSelf = lbSt.isSelf
+    end
+
+    if not ovDestChar then
         table.insert(warnings, {
             code = "BANK_MISSING",
             severity = WARNING_SEVERITY["BANK_MISSING"],
@@ -611,6 +764,7 @@ function ForeverAlts:GetRouteMapMail()
         warnings = warnings,
         streamsByKey = streamsByKey,
     }
+    end)
 end
 
 -- ----------------------------------------------------------------------------
@@ -771,6 +925,7 @@ function ForeverAlts:GetConsumableStatusBucket(status)
 end
 
 function ForeverAlts:GetConsumablesActModel(opts)
+    return WithReadOnlyCharKeys(function()
     local options = opts or {}
     local catId = options.categoryId
     local dist = WithReadOnlyPotionsDB(function()
@@ -787,37 +942,43 @@ function ForeverAlts:GetConsumablesActModel(opts)
 
     local senderRow = nil
     local rows = {}
+    local stockedRows = {}
     local waitingAlts = {}
     local waitingAltCount = 0
     local waitingCellCount = 0
+    local fixableAltCount = 0
 
     for _, char in ipairs(dist.rankedAlts or {}) do
         local altKey = GetCharKeySafe(char)
         if altKey then
             local isSender = (dist.senderKey ~= nil and altKey == dist.senderKey)
+            local isBank = (dist.bankAltKey ~= nil and altKey == dist.bankAltKey) or (char.tier == "BANK")
             local shortfalls = {}
             local incoming = {}
             local waiting = {}
+            local families = {}
 
             for _, fam in ipairs(targetFamilies) do
                 local cell = dist.cellPlan and dist.cellPlan[altKey .. ":" .. fam.id]
                 if cell then
-                    local have = (tonumber(cell.bagsUsable) or 0) + (tonumber(cell.sentUsable) or 0)
+                    local rawHave = (tonumber(cell.bagsUsable) or 0) + (tonumber(cell.sentUsable) or 0)
                     local target = tonumber(cell.target) or 0
-                    if target > have then
+                    if target > rawHave then
                         table.insert(shortfalls, {
                             famId = fam.id,
                             short = fam.short,
-                            have = have,
+                            have = rawHave,
                             target = target,
                         })
                     end
                     local bucket = self:GetConsumableStatusBucket(cell.status)
+                    local incQty = 0
                     if bucket == "INCOMING" and (tonumber(cell.queued) or 0) > 0 then
+                        incQty = tonumber(cell.queued) or 0
                         table.insert(incoming, {
                             famId = fam.id,
                             short = fam.short,
-                            qty = cell.queued,
+                            qty = incQty,
                         })
                     elseif bucket == "WAITING" then
                         table.insert(waiting, {
@@ -829,7 +990,38 @@ function ForeverAlts:GetConsumablesActModel(opts)
                             waitingCellCount = waitingCellCount + 1
                         end
                     end
+
+                    if target > 0 and bucket ~= "NA" then
+                        local clampedHave = math.min(target, math.max(0, rawHave))
+                        local clampedInc = math.max(0, incQty)
+                        if clampedHave + clampedInc > target then
+                            clampedInc = math.max(0, target - clampedHave)
+                        end
+                        table.insert(families, {
+                            famId = fam.id,
+                            short = fam.short,
+                            name = fam.name or fam.short,
+                            have = clampedHave,
+                            rawHave = rawHave,
+                            incoming = clampedInc,
+                            target = target,
+                            bucket = bucket,
+                            cause = cell.reason or "",
+                            status = cell.status,
+                            sortOrder = (bucket == "WAITING" and 1) or (bucket == "INCOMING" and 2) or 3,
+                            catIndex = #families + 1,
+                        })
+                    end
                 end
+            end
+
+            table.sort(families, function(a, b)
+                if a.sortOrder ~= b.sortOrder then return a.sortOrder < b.sortOrder end
+                return a.catIndex < b.catIndex
+            end)
+            for _, fe in ipairs(families) do
+                fe.sortOrder = nil
+                fe.catIndex = nil
             end
 
             local row = {
@@ -842,18 +1034,24 @@ function ForeverAlts:GetConsumablesActModel(opts)
                 shortfalls = shortfalls,
                 incoming = incoming,
                 waiting = waiting,
+                families = families,
             }
 
             if isSender then
                 senderRow = row
             elseif #incoming > 0 or #waiting > 0 then
                 table.insert(rows, row)
+                if #incoming > 0 then
+                    fixableAltCount = fixableAltCount + 1
+                end
                 if #waiting > 0 then
                     waitingAltCount = waitingAltCount + 1
                     if #incoming == 0 then
                         table.insert(waitingAlts, row)
                     end
                 end
+            elseif not isBank and #families > 0 then
+                table.insert(stockedRows, row)
             end
         end
     end
@@ -928,6 +1126,25 @@ function ForeverAlts:GetConsumablesActModel(opts)
         end
     end
 
+    local outboundStacks = 0
+    for _, pkg in ipairs(dist.packages or {}) do
+        if type(pkg.items) == "table" then
+            outboundStacks = outboundStacks + #pkg.items
+        end
+    end
+    local totalOutboundStacks = outboundStacks
+    if catId ~= nil then
+        local allDist = WithReadOnlyPotionsDB(function()
+            return self:ComputePotionDistribution({ senderKey = options.planAsKey })
+        end)
+        totalOutboundStacks = 0
+        for _, pkg in ipairs((allDist and allDist.packages) or {}) do
+            if type(pkg.items) == "table" then
+                totalOutboundStacks = totalOutboundStacks + #pkg.items
+            end
+        end
+    end
+
     local hint = nil
     if self.GetNextConsumableSenderHint and dist.senderKey then
         hint = WithReadOnlyPotionsDB(function()
@@ -942,6 +1159,12 @@ function ForeverAlts:GetConsumablesActModel(opts)
         enabled = dist.enabled,
         senderRow = senderRow,
         rows = rows,
+        stockedRows = stockedRows,
+        stockedAltCount = #stockedRows,
+        shortAltCount = #rows,
+        fixableAltCount = fixableAltCount,
+        outboundStacks = outboundStacks,
+        totalOutboundStacks = totalOutboundStacks,
         waitingAlts = waitingAlts,
         flows = flows,
         bankFlows = bankFlows,
@@ -957,6 +1180,220 @@ function ForeverAlts:GetConsumablesActModel(opts)
             waitingCells = waitingCellCount,
         },
     }
+    end)
+end
+
+-- ----------------------------------------------------------------------------
+-- WP3: Read-only PreviewStreamAssignment (mirrors exact engine scoring rules)
+-- ----------------------------------------------------------------------------
+local function GetExplicitTierScore(char)
+    local tier = char and char.tier
+    if tier == "CORE" then return 300 end
+    if tier == "RESERVE" then return 200 end
+    if tier == "BANK" then return 100 end
+    return 50
+end
+
+local function GetIneligibleReason(selfRef, char)
+    if selfRef.IsCurrentPlayer and selfRef:IsCurrentPlayer(char) then
+        return "Logged-in character (cannot mail to self)"
+    end
+    if selfRef.IsCharacterMailExcluded and selfRef:IsCharacterMailExcluded(char) then
+        return "Excluded from mail routing"
+    end
+    local curChar = nil
+    if selfRef.curPlayerKey and ForeverAltsDB and ForeverAltsDB.characters then
+        curChar = ForeverAltsDB.characters[selfRef.curPlayerKey]
+    end
+    if not curChar and selfRef.curPlayerFullName and ForeverAltsDB and ForeverAltsDB.characters then
+        curChar = ForeverAltsDB.characters[selfRef.curPlayerFullName]
+    end
+    local curRealm = (curChar and curChar.realm) or (selfRef.GetPlayerRealm and selfRef:GetPlayerRealm()) or (GetRealmName and GetRealmName())
+    if curRealm and curRealm ~= "" and char.realm and char.realm ~= "" and curRealm ~= char.realm then
+        return "Different realm"
+    end
+    local curFaction = (curChar and curChar.faction) or (UnitFactionGroup and UnitFactionGroup("player"))
+    if curFaction and curFaction ~= "" and char.faction and char.faction ~= "" and curFaction ~= char.faction then
+        return "Opposite faction"
+    end
+    return "Self-Found or different ruleset"
+end
+
+function ForeverAlts:PreviewStreamAssignment(streamKey, charKey)
+    return WithReadOnlyCharKeys(function()
+        local copy = self.ROUTING_COPY and self.ROUTING_COPY.picker
+        local sKey = (streamKey == "overflow") and "bank_overflow" or streamKey
+        if not sKey or not (ForeverAltsDB and ForeverAltsDB.characters) then
+            return { outcome = "ineligible", rival = nil, reason = "Character not found" }
+        end
+
+        local char = nil
+        if type(charKey) == "table" then
+            char = charKey
+        elseif type(charKey) == "string" then
+            char = ForeverAltsDB.characters[charKey]
+            if not char then
+                for k, c in pairs(ForeverAltsDB.characters) do
+                    if type(c) == "table" and (k == charKey or c.fullName == charKey or c.name == charKey) then
+                        char = c
+                        break
+                    end
+                end
+            end
+        end
+
+        if not char then
+            return { outcome = "ineligible", rival = nil, reason = "Character not found" }
+        end
+
+        if not self:IsMailCandidate(char) or self:IsCharacterMailExcluded(char) then
+            local inelReason = GetIneligibleReason(self, char)
+            if self.IsCurrentPlayer and self:IsCurrentPlayer(char) then
+                local ownsStream = (sKey == "bank_overflow" and IsSelfBankMule(self, char))
+                    or (sKey == "scrolls" and char.routeMageScrolls == true)
+                    or (self.HasExplicitMailStream and self:HasExplicitMailStream(char, sKey))
+                if ownsStream then
+                    inelReason = "Assigned to you (stays in bags; edit via List view)"
+                end
+            end
+            return { outcome = "ineligible", rival = nil, reason = inelReason }
+        end
+
+        -- Determine current winner using the engine functions directly
+        local curWinner = nil
+        if sKey == "cooking" then
+            curWinner = self.FindBestCrafterForTrade and self:FindBestCrafterForTrade("Cooking", "Cook") or nil
+        elseif sKey == "firstaid" then
+            curWinner = self.FindBestCrafterForTrade and self:FindBestCrafterForTrade("First Aid", "First Aid") or nil
+        else
+            local ovKey = (sKey == "bank_overflow") and "overflow" or sKey
+            local overview = (self.GetMailRoutingOverview and self:GetMailRoutingOverview()) or {}
+            for _, entry in ipairs(overview) do
+                if entry.key == ovKey then
+                    if sKey ~= "bank_overflow" and (entry.reason == "Overflow" or entry.reason == "Bank Overflow") then
+                        curWinner = nil
+                    else
+                        curWinner = entry.destChar
+                    end
+                    break
+                end
+            end
+        end
+
+        if curWinner == char then
+            return {
+                outcome = "current",
+                rival = nil,
+                reason = (copy and copy.current) or "Current",
+            }
+        end
+
+        -- Mage scrolls always reassign exclusively (clears others)
+        if sKey == "scrolls" then
+            return {
+                outcome = "takes_over",
+                rival = curWinner and (curWinner.name or "Unknown") or nil,
+                reason = (copy and copy.takes_over) or "Would take over",
+            }
+        end
+
+        local chars = (self.GetCharactersList and self:GetCharactersList("level", false)) or {}
+        local bestChar = nil
+        local bestScore = -1
+        local targetTierScore
+        local bestTierScore = 0
+
+        if sKey == "bank_overflow" then
+            targetTierScore = (char.tier == "BANK") and 200 or 100
+            for _, c in ipairs(chars) do
+                if self:IsMailCandidate(c) and not self:IsCharacterMailExcluded(c) then
+                    local score = -1
+                    local cTier = (c.tier == "BANK") and 200 or 100
+                    if c == char then
+                        score = 3000 + cTier
+                    elseif type(c.mailStreams) == "table" and c.mailStreams.bank_overflow == true then
+                        score = 3000 + cTier
+                    elseif type(c.mailStreams) ~= "table" then
+                        local srole = (c.supply_role or ""):lower()
+                        if c.tier == "BANK" then
+                            score = 2000
+                        elseif srole:find("bank", 1, true) or srole:find("mule", 1, true) or srole:find("storage", 1, true) then
+                            score = 1000
+                        end
+                    end
+                    if score > bestScore then
+                        bestScore = score
+                        bestChar = c
+                        bestTierScore = cTier
+                    end
+                end
+            end
+        elseif sKey == "cooking" or sKey == "firstaid" then
+            targetTierScore = (char.tier == "CORE" and 1000) or (char.tier == "RESERVE" and 500) or 100
+            for _, c in ipairs(chars) do
+                if self:IsMailCandidate(c) and not self:IsCharacterMailExcluded(c) then
+                    local matches = (c == char)
+                    if not matches then
+                        local srole = (c.supply_role or ""):lower()
+                        if sKey == "cooking" then
+                            matches = (c.routeCooking == true)
+                                or (type(c.mailStreams) ~= "table" and srole ~= "" and (srole:find("cook", 1, true) or srole:find("meat", 1, true) or srole:find("fish", 1, true)))
+                        else
+                            matches = (c.routeFirstAid == true)
+                                or (type(c.mailStreams) ~= "table" and srole ~= "" and (srole:find("first aid", 1, true) or srole:find("bandage", 1, true)))
+                        end
+                    end
+                    if matches then
+                        local overrideScore = (type(c.mailStreams) == "table") and 3000 or 2000
+                        local cTier = (c.tier == "CORE" and 1000) or (c.tier == "RESERVE" and 500) or 100
+                        local score = overrideScore + cTier + 150
+                        if score > bestScore then
+                            bestScore = score
+                            bestChar = c
+                            bestTierScore = cTier
+                        end
+                    end
+                end
+            end
+        else
+            targetTierScore = GetExplicitTierScore(char)
+            for _, c in ipairs(chars) do
+                if self:IsMailCandidate(c) and not self:IsCharacterMailExcluded(c) then
+                    local cTier = GetExplicitTierScore(c)
+                    local score = -1
+                    if c == char then
+                        score = 3000 + cTier
+                    elseif self:HasExplicitMailStream(c, sKey) then
+                        local explicitTableScore = (type(c.mailStreams) == "table" and c.mailStreams[sKey] == true) and 3000 or 2000
+                        score = explicitTableScore + cTier
+                    end
+                    if score > bestScore then
+                        bestScore = score
+                        bestChar = c
+                        bestTierScore = cTier
+                    end
+                end
+            end
+        end
+
+        if bestChar == char then
+            return {
+                outcome = "takes_over",
+                rival = curWinner and (curWinner.name or "Unknown") or nil,
+                reason = (copy and copy.takes_over) or "Would take over",
+            }
+        end
+
+        local rivalName = (bestChar and bestChar.name) or (curWinner and curWinner.name) or "another alt"
+        local fmt = (bestTierScore > targetTierScore)
+            and ((copy and copy.loses_tier_fmt) or "Would lose to %s (higher tier)")
+            or ((copy and copy.loses_level_fmt) or "Would lose to %s (higher level)")
+        return {
+            outcome = "loses",
+            rival = rivalName,
+            reason = string.format(fmt, rivalName),
+        }
+    end)
 end
 
 function ForeverAlts:ClearRouteMapCaches()

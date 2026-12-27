@@ -5,6 +5,18 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-12-27
+
+### Added
+- **Interactive Mail Route Map Editor (`ui/tabs_routing_map.lua`, `ui.lua`, `modules/route_explain.lua`)**: Tab 7 now opens on an interactive visual route map by default (`[ Map | List ]` switcher; classic table remains available under `List` or by turning off **New routing screens** in Features). Clicking any material stream or destination opens a pooled stream picker with pre-click engine-parity outcome badges (`PreviewStreamAssignment`), optional *"Also remove from other alts (N)"*, and *"Use profession default"*.
+- **Consumables Meter Cards (`ui.lua`, `modules/route_explain.lua`)**: Tab 11's Act view now renders pooled alt cards with 2-column In-Bags / Incoming progress meters, expandable `+N more` family grids, a single primary `Fill mail (N stacks)` action, inline `Find sources`, `Why?` / `Map` route-map deep links, and a collapsible stocked-alts footer.
+- **Shared Routing UI Kit & Plain-Language Copy (`ui/routing_kit.lua`, `theme.lua`, `ForeverAlts.toc`)**: Added `ForeverAlts.RoutingKit` (`Pool`, `Card`, `Pill`, `Meter`, `Button`, `ClassIcon`, pooled pixel-snapped wires), centralized `ForeverAlts.ROUTING_COPY`, and added distinct `ready` / `danger` tokens for the Colorblind theme.
+
+### Fixed
+- **Logged-In Bank Alt & Stream Owner Recognition (`modules/route_explain.lua`)**: `GetRouteMapMail` now recognizes when the currently logged-in character owns the Bank Alt or material stream role and displays `(You — stays in bags)` instead of false `"No bank alt configured"` / `"No one assigned"` warnings.
+- **Obsidian Gold Theme RGB Completeness (`ui.lua`)**: Added missing RGB color tables (`accent`, `ready`, `pending`, `blocked`, `rowOdd`, `rowEven`, `rowHover`) to `THEMES["OBSIDIAN"]` and fallback guards in `GetTheme()`, fixing a Lua error when opening `ShowMailRouteDialog` under Obsidian Gold.
+- **Route Map Layering, List Switching & Font Glyphs (`ui/tabs_routing_map.lua`, `ui.lua`, `data.lua`)**: Raised `ForeverAltsRouteMapFrame` to `FULLSCREEN_DIALOG` strata so `Why?` / `Map` opens cleanly in front of the main dashboard, hid `mailMapPanel` when toggling Tab 7 to `List`, widened Consumables card right-side clearance so meters never overlap `Why?`, and removed unsupported Unicode `✓` glyphs from Assigned Materials text.
+
 ## [1.15.2] - 2026-12-26
 
 ### Added

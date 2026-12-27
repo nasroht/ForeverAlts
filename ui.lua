@@ -340,6 +340,13 @@ ForeverAlts.THEMES = {
         border = { 0.290, 0.231, 0.133 },
         dim = { 0.431, 0.400, 0.349 },
         highlight = { 1.0, 0.820, 0.0 },
+        accent = { 0.392, 0.784, 0.961 },
+        ready = { 0.290, 0.820, 0.396 },
+        pending = { 0.961, 0.690, 0.255 },
+        blocked = { 0.898, 0.357, 0.357 },
+        rowOdd = { 0.078, 0.067, 0.051, 0.30 },
+        rowEven = { 0.118, 0.102, 0.078, 0.50 },
+        rowHover = { 0.220, 0.180, 0.110, 0.55 },
         primaryHex = "f0c040",
         secondaryHex = "c79b3b",
         borderHex = "4a3b22",
@@ -389,8 +396,20 @@ function ForeverAlts:GetTheme()
     local key = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or "DEFAULT"
     local t = self.THEMES[key] or self.THEMES["DEFAULT"] or self.THEMES["BLIZZARD"] or self.THEMES["AMBER"]
     -- Ensure non-nil fallbacks for design tokens
+    t.bg = t.bg or { 0.039, 0.055, 0.090, 0.96 }
+    t.border = t.border or { 0.149, 0.200, 0.290, 0.85 }
+    t.primary = t.primary or { 0.133, 0.827, 0.933 }
+    t.dim = t.dim or { 0.533, 0.588, 0.671 }
+    t.highlight = t.highlight or { 0.984, 0.749, 0.141 }
+    t.accent = t.accent or { 0.133, 0.827, 0.933 }
+    t.ready = t.ready or { 0.204, 0.827, 0.600 }
+    t.pending = t.pending or { 0.961, 0.620, 0.043 }
+    t.blocked = t.blocked or { 0.937, 0.267, 0.267 }
     t.text = t.text or { 0.886, 0.910, 0.941 }
     t.muted = t.muted or t.dim or { 0.533, 0.588, 0.671 }
+    t.borderHex = t.borderHex or "26334a"
+    t.primaryHex = t.primaryHex or "22d3ee"
+    t.highlightHex = t.highlightHex or "fbbf24"
     t.textHex = t.textHex or "e2e8f0"
     t.mutedHex = t.mutedHex or t.dimHex or "8896ab"
     t.dimHex = t.dimHex or "8896ab"
@@ -4569,6 +4588,8 @@ function ForeverAlts:CreateModernMainFrame()
     local btnFocusEscape = _G["ForeverAltsCloseEscapeBtn"] or CreateFrame("Button", "ForeverAltsCloseEscapeBtn", frame)
     btnFocusEscape:SetScript("OnClick", function()
         local popups = {
+            "ForeverAltsMailStreamPicker",
+            "ForeverAltsRouteMapFrame",
             "ForeverAltsConfirmPopup",
             "ForeverAltsMailRouteDialog",
             "ForeverAltsCustomRolePopup",
@@ -5723,10 +5744,19 @@ function ForeverAlts:Render(force)
             rowFrames = mainFrame.rowFrames
         end
         local activeTab = ForeverAltsDB.settings.activeTab or 1
-        if activeTab == 7 then
+        local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
+        local mailTabMode = routingV2 and (self.mailTabMode or "map") or "list"
+        if activeTab == 7 and mailTabMode == "list" then
             self._cachedMailReadySummary = self:GetMailReadySummary()
         else
             self._cachedMailReadySummary = nil
+        end
+        if not (activeTab == 7 and routingV2) then
+            if mainFrame.mailViewBar then mainFrame.mailViewBar:Hide() end
+        end
+        if not (activeTab == 7 and routingV2 and mailTabMode == "map") then
+            if mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+            if self.HideMailStreamPicker then self:HideMailStreamPicker() end
         end
         local t = self:GetTheme()
 
@@ -5810,7 +5840,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.mailActionBar then
-        if activeTab == 7 then
+        if activeTab == 7 and mailTabMode == "list" then
             mainFrame.mailActionBar:Show()
             local isCons = ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.autoMailConsumables
             if mainFrame.mailActionBar.btnConsumables and mainFrame.mailActionBar.btnConsumables.label then
@@ -5853,7 +5883,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.headerFrame and mainFrame.rowsContainer and mainFrame.filterBar and mainFrame.mainCol then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
             mainFrame.headerFrame:Hide()
             mainFrame.rowsContainer:Hide()
         else
@@ -5867,13 +5897,13 @@ function ForeverAlts:Render(force)
             mainFrame.rowsContainer:Show()
         end
     elseif mainFrame.headerFrame then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
             mainFrame.headerFrame:Hide()
         else
             mainFrame.headerFrame:Show()
         end
         if mainFrame.rowsContainer then
-            if activeTab == 8 or activeTab == 10 or activeTab == 11 then
+            if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
                 mainFrame.rowsContainer:Hide()
             else
                 mainFrame.rowsContainer:Show()
@@ -5925,53 +5955,73 @@ function ForeverAlts:Render(force)
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
-            if mainFrame.mailRoutingBanner then
-                local mrb = mainFrame.mailRoutingBanner
-                mrb:Show()
-                local pR, pG, pB, pA = self:Hex("panel")
-                local lR, lG, lB, lA = self:Hex("line")
-                local hiR, hiG, hiB = self:Hex("accent")
-                if mrb.SetBackdropColor then mrb:SetBackdropColor(pR, pG, pB, pA) end
-                if mrb.SetBackdropBorderColor then mrb:SetBackdropBorderColor(lR, lG, lB, lA) end
-                if mrb.title then mrb.title:SetTextColor(hiR, hiG, hiB) end
-                if mrb.btnOverflowMaxed and mrb.btnOverflowMaxed.label then
-                    local skipMax = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.skipMaxedCrafters == true)
-                    mrb.btnOverflowMaxed.label:SetText(skipMax and "|cff55e39aOverflow Maxed (300): ON|r" or "|cffffb033Overflow Maxed (300): OFF|r")
-                end
-                if mrb.btnFullStacksOnly and mrb.btnFullStacksOnly.label then
-                    local fsOnly = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.mailFullStacksOnly == true)
-                    mrb.btnFullStacksOnly.label:SetText(fsOnly and "|cff55e39aFull Stacks (Mats): ON|r" or "|cffffb033Full Stacks (Mats): OFF|r")
-                end
-                local overview = (self.GetMailRoutingOverview and self:GetMailRoutingOverview()) or {}
-                local row1, row2 = {}, {}
-                for idx, item in ipairs(overview) do
-                    local destTxt = "|cffa9a08c--|r"
-                    if item.destName then
-                        local _, _, _, colorHex = self:GetClassColor(item.classFile)
-                        colorHex = colorHex or "f4ead2"
-                        local suffix = (item.reason == "Overflow") and "*" or ""
-                        destTxt = string.format("|cff%s%s%s|r", colorHex, item.destName, suffix)
-                    end
-                    local chip = string.format("|cffa9a08c%s:|r %s", item.label, destTxt)
-                    if idx <= 5 then
-                        table.insert(row1, chip)
-                    else
-                        table.insert(row2, chip)
-                    end
-                end
-                if mrb.line1 then mrb.line1:SetText(table.concat(row1, "  |cff555555·|r  ")) end
-                if mrb.line2 then mrb.line2:SetText(table.concat(row2, "  |cff555555·|r  ")) end
+            if routingV2 and self.UpdateMailTabV2Bar then
+                self:UpdateMailTabV2Bar(mailTabMode)
             end
-            if mainFrame.filterBar then
-                mainFrame.filterBar:ClearAllPoints()
+            if mailTabMode == "map" then
                 if mainFrame.mailRoutingBanner then
-                    mainFrame.filterBar:SetPoint("TOPLEFT", mainFrame.mailRoutingBanner, "BOTTOMLEFT", 0, -8)
-                    mainFrame.filterBar:SetPoint("TOPRIGHT", mainFrame.mailRoutingBanner, "BOTTOMRIGHT", 0, -8)
-                else
-                    mainFrame.filterBar:SetPoint("TOPLEFT", mainFrame.mainCol, "TOPLEFT", 0, 0)
-                    mainFrame.filterBar:SetPoint("TOPRIGHT", mainFrame.mainCol, "TOPRIGHT", 0, 0)
+                    mainFrame.mailRoutingBanner:Hide()
                 end
-                mainFrame.filterBar:Show()
+                if mainFrame.filterBar then
+                    mainFrame.filterBar:Hide()
+                end
+            else
+                if mainFrame.mailRoutingBanner then
+                    local mrb = mainFrame.mailRoutingBanner
+                    mrb:ClearAllPoints()
+                    if routingV2 and mainFrame.mailViewBar then
+                        mrb:SetPoint("TOPLEFT", mainFrame.mailViewBar, "BOTTOMLEFT", 0, -6)
+                        mrb:SetPoint("TOPRIGHT", mainFrame.mailViewBar, "BOTTOMRIGHT", 0, -6)
+                    else
+                        mrb:SetPoint("TOPLEFT", mainFrame.mainCol, "TOPLEFT", 0, 0)
+                        mrb:SetPoint("TOPRIGHT", mainFrame.mainCol, "TOPRIGHT", 0, 0)
+                    end
+                    mrb:Show()
+                    local pR, pG, pB, pA = self:Hex("panel")
+                    local lR, lG, lB, lA = self:Hex("line")
+                    local hiR, hiG, hiB = self:Hex("accent")
+                    if mrb.SetBackdropColor then mrb:SetBackdropColor(pR, pG, pB, pA) end
+                    if mrb.SetBackdropBorderColor then mrb:SetBackdropBorderColor(lR, lG, lB, lA) end
+                    if mrb.title then mrb.title:SetTextColor(hiR, hiG, hiB) end
+                    if mrb.btnOverflowMaxed and mrb.btnOverflowMaxed.label then
+                        local skipMax = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.skipMaxedCrafters == true)
+                        mrb.btnOverflowMaxed.label:SetText(skipMax and "|cff55e39aOverflow Maxed (300): ON|r" or "|cffffb033Overflow Maxed (300): OFF|r")
+                    end
+                    if mrb.btnFullStacksOnly and mrb.btnFullStacksOnly.label then
+                        local fsOnly = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.mailFullStacksOnly == true)
+                        mrb.btnFullStacksOnly.label:SetText(fsOnly and "|cff55e39aFull Stacks (Mats): ON|r" or "|cffffb033Full Stacks (Mats): OFF|r")
+                    end
+                    local overview = (self.GetMailRoutingOverview and self:GetMailRoutingOverview()) or {}
+                    local row1, row2 = {}, {}
+                    for idx, item in ipairs(overview) do
+                        local destTxt = "|cffa9a08c--|r"
+                        if item.destName then
+                            local _, _, _, colorHex = self:GetClassColor(item.classFile)
+                            colorHex = colorHex or "f4ead2"
+                            local suffix = (item.reason == "Overflow") and "*" or ""
+                            destTxt = string.format("|cff%s%s%s|r", colorHex, item.destName, suffix)
+                        end
+                        local chip = string.format("|cffa9a08c%s:|r %s", item.label, destTxt)
+                        if idx <= 5 then
+                            table.insert(row1, chip)
+                        else
+                            table.insert(row2, chip)
+                        end
+                    end
+                    if mrb.line1 then mrb.line1:SetText(table.concat(row1, "  |cff555555·|r  ")) end
+                    if mrb.line2 then mrb.line2:SetText(table.concat(row2, "  |cff555555·|r  ")) end
+                end
+                if mainFrame.filterBar then
+                    mainFrame.filterBar:ClearAllPoints()
+                    if mainFrame.mailRoutingBanner then
+                        mainFrame.filterBar:SetPoint("TOPLEFT", mainFrame.mailRoutingBanner, "BOTTOMLEFT", 0, -8)
+                        mainFrame.filterBar:SetPoint("TOPRIGHT", mainFrame.mailRoutingBanner, "BOTTOMRIGHT", 0, -8)
+                    else
+                        mainFrame.filterBar:SetPoint("TOPLEFT", mainFrame.mainCol, "TOPLEFT", 0, 0)
+                        mainFrame.filterBar:SetPoint("TOPRIGHT", mainFrame.mainCol, "TOPRIGHT", 0, 0)
+                    end
+                    mainFrame.filterBar:Show()
+                end
             end
         elseif activeTab == 8 or activeTab == 10 or activeTab == 11 then
             if mainFrame.nextBanner then
@@ -6393,6 +6443,36 @@ function ForeverAlts:Render(force)
 
     if self.UpdateFilterChips then
         self:UpdateFilterChips()
+    end
+
+    -- Tab 7 (Routing UX v2 Map Editor Mode)
+    if activeTab == 7 and mailTabMode == "map" then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then
+            sd:Hide()
+        end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then
+            mainFrame.bagsPanel:Hide()
+        end
+        if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then
+            mainFrame.potionsPanel:Hide()
+        end
+        if mainFrame.detailPanel then
+            mainFrame.detailPanel:Hide()
+        end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        if self.RenderMailTabMapV2 then
+            self:RenderMailTabMapV2()
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.mailMapPanel and mainFrame.mailMapPanel:IsShown() then
+        mainFrame.mailMapPanel:Hide()
     end
 
     -- Tab 11: Potions Routing (Embedded Panel View)
@@ -10508,6 +10588,566 @@ local function OpenPotionTargetEditor(pp, cellBtn)
     if ed.HighlightText then ed:HighlightText() end
 end
 
+-- ============================================================================
+-- Routing UX v2 (settings.routingUiV2, default ON)
+-- Tab 7 Map Editor Bar, Stream Assignment Picker & Tab 11 Consumables Cards
+-- Zero OnUpdate, zero event registrations, zero per-render allocations.
+-- ============================================================================
+local MAIL_V2_SUMMARY_KEYS = { "cloth", "herbs", "ore", "leather", "ench", "trade_misc", "boe", "lockbox" }
+
+local mailStreamPicker = nil
+
+function ForeverAlts:GetMailStreamPicker()
+    return mailStreamPicker
+end
+
+function ForeverAlts:HideMailStreamPicker()
+    if mailStreamPicker then
+        mailStreamPicker._confirmClear = false
+        if mailStreamPicker.Hide then
+            mailStreamPicker:Hide()
+        end
+    end
+end
+
+local function ComputeMailSummarySentence(selfRef)
+    local copy = selfRef.ROUTING_COPY
+    local map = selfRef.GetRouteMapMail and selfRef:GetRouteMapMail() or { streamsByKey = {} }
+    local byKey = map.streamsByKey or {}
+    local missing = {}
+    for _, key in ipairs(MAIL_V2_SUMMARY_KEYS) do
+        local st = byKey[key]
+        if not st or st.tier == "none" or st.tier == "overflow" then
+            local matName = (copy and copy.materials and copy.materials[key]) or key
+            table.insert(missing, matName)
+        end
+    end
+    if #missing == 0 then
+        return (copy and copy.mail and copy.mail.summary_ok) or "Everything has a home.", "ready"
+    elseif #missing == 1 then
+        return string.format((copy and copy.mail and copy.mail.summary_missing_one) or "1 material has no one assigned: %s", missing[1]), "warn"
+    end
+    return string.format((copy and copy.mail and copy.mail.summary_missing_n) or "%d materials have no one assigned: %s", #missing, table.concat(missing, ", ")), "warn"
+end
+
+local function EnsureMailTabV2Bar(selfRef)
+    if not mainFrame then return nil end
+    if mainFrame.mailViewBar then return mainFrame.mailViewBar end
+
+    local rk = selfRef.RoutingKit
+    local copy = selfRef.ROUTING_COPY
+    if not rk or not copy then return nil end
+    local tokens = rk.GetTokens()
+    local minClick = (tokens and tokens.minClick) or 28
+    local fontBody = (tokens and tokens.font and tokens.font.body) or 14
+
+    local bar = CreateFrame("Frame", "ForeverAltsMailViewBar", mainFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    bar:SetHeight(38)
+    if selfRef.ApplyTemplate then
+        selfRef:ApplyTemplate(bar, "panel")
+    end
+
+    local summary = bar:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(summary, fontBody, "")
+    summary:SetPoint("LEFT", bar, "LEFT", 12, 0)
+    summary:SetPoint("RIGHT", bar, "RIGHT", -156, 0)
+    if summary.SetJustifyH then summary:SetJustifyH("LEFT") end
+    if summary.SetWordWrap then summary:SetWordWrap(false) end
+    bar.summary = summary
+
+    local btnList = rk.Button(bar, copy.mail.view_list, 64, minClick, function()
+        ForeverAlts.mailTabMode = "list"
+        if mainFrame and mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+        ForeverAlts:HideMailStreamPicker()
+        ForeverAlts:Render()
+    end, "secondary")
+    btnList:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+    btnList:SetTooltip(copy.mail.view_list, copy.mail.view_list_tip, nil)
+    bar.btnList = btnList
+
+    local btnMap = rk.Button(bar, copy.mail.view_map, 64, minClick, function()
+        ForeverAlts.mailTabMode = "map"
+        ForeverAlts:Render()
+    end, "active")
+    btnMap:SetPoint("RIGHT", btnList, "LEFT", -6, 0)
+    btnMap:SetTooltip(copy.mail.view_map, copy.mail.view_map_tip, nil)
+    bar.btnMap = btnMap
+
+    bar:Hide()
+    mainFrame.mailViewBar = bar
+    return bar
+end
+
+function ForeverAlts:UpdateMailTabV2Bar(mailTabMode)
+    local bar = EnsureMailTabV2Bar(self)
+    if not bar then return end
+    local rk = self.RoutingKit
+    if self.ApplyTemplate then
+        self:ApplyTemplate(bar, "panel")
+    end
+    bar:ClearAllPoints()
+    if mailTabMode == "map" then
+        bar:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPRIGHT", 12, -8)
+        bar:SetPoint("TOPRIGHT", mainFrame, "TOPRIGHT", -12, -56)
+    else
+        bar:SetPoint("TOPLEFT", mainFrame.mainCol, "TOPLEFT", 0, 0)
+        bar:SetPoint("TOPRIGHT", mainFrame.mainCol, "TOPRIGHT", 0, 0)
+    end
+    local sentence, tok = ComputeMailSummarySentence(self)
+    bar.summary:SetText(sentence)
+    if bar.summary.SetTextColor and rk then
+        local r, g, b = rk.HexRGBA(tok == "ready" and "ready" or "text", 1)
+        bar.summary:SetTextColor(r, g, b)
+    end
+    bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
+    bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+    bar:Show()
+end
+
+function ForeverAlts:RenderMailTabMapV2()
+    if not mainFrame or not (self.RouteMap and self.RouteMap.RenderMail) then return end
+    local bar = mainFrame.mailViewBar or EnsureMailTabV2Bar(self)
+    if not mainFrame.mailMapPanel then
+        local panel = CreateFrame("Frame", "ForeverAltsMailMapPanel", mainFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        panel:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
+        panel:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -12, 42)
+        mainFrame.mailMapPanel = panel
+    end
+    local mp = mainFrame.mailMapPanel
+    if self.ApplyTemplate then
+        self:ApplyTemplate(mp, "panel")
+    end
+    mp:Show()
+    local panelW = (mp.GetWidth and mp:GetWidth()) or 0
+    if panelW < 780 then
+        local mfW = (mainFrame.GetWidth and mainFrame:GetWidth()) or 1440
+        panelW = math.max(880, mfW - 240)
+    end
+    self.RouteMap.RenderMail(mp, {
+        compact = true,
+        interactive = true,
+        width = panelW,
+        onNodeClick = function(node, streamKey)
+            ForeverAlts:OpenMailStreamPicker(node, streamKey)
+        end,
+    })
+end
+
+local STREAM_RELEVANT_PROFS = {
+    cloth   = { "Tailoring" },
+    herbs   = { "Alchemy" },
+    ore     = { "Blacksmithing", "Engineering" },
+    leather = { "Leatherworking" },
+    ench    = { "Enchanting" },
+    boe     = { "Enchanting" },
+}
+
+local function FormatCharRelevantProf(selfRef, char, streamKey)
+    if not char then return "" end
+    local targets = STREAM_RELEVANT_PROFS[streamKey]
+    if targets and char.professions and type(char.professions.primary) == "table" then
+        for _, tProf in ipairs(targets) do
+            for _, p in ipairs(char.professions.primary) do
+                local pName = type(p) == "table" and p.name or p
+                local pRank = type(p) == "table" and (tonumber(p.rank) or 0) or 0
+                if selfRef.ProfessionsMatch and selfRef:ProfessionsMatch(pName, tProf) then
+                    return string.format("%s %d", tProf, pRank)
+                end
+            end
+        end
+    end
+    if streamKey == "lockbox" and char.classFile == "ROGUE" then
+        return "Rogue"
+    end
+    return ""
+end
+
+local function CountExplicitClaimants(selfRef, streamKey, excludeChar)
+    local count = 0
+    local chars = (selfRef.GetCharactersList and selfRef:GetCharactersList("level", false)) or {}
+    for _, c in ipairs(chars) do
+        if c ~= excludeChar and selfRef.HasExplicitMailStream and selfRef:HasExplicitMailStream(c, streamKey) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function RefreshMailStreamPicker(selfRef)
+    local picker = mailStreamPicker
+    if not picker or not picker._streamKey then return end
+    local rk = selfRef.RoutingKit
+    local copy = selfRef.ROUTING_COPY
+    local sKey = picker._streamKey
+    local matLabel = (copy.materials and copy.materials[sKey]) or sKey
+
+    if selfRef.ApplyTemplate then
+        selfRef:ApplyTemplate(picker, "window")
+    end
+    picker.title:SetText(string.format(copy.picker.title_fmt, matLabel))
+    local brR, brG, brB = rk.HexRGBA("brand", 1)
+    picker.title:SetTextColor(brR, brG, brB)
+
+    picker.rowPool:ReleaseAll()
+
+    local chars = (selfRef.GetCharactersList and selfRef:GetCharactersList("level", false)) or {}
+    local rowH = 38
+    local rowGap = 4
+    local curY = 0
+    local otherCount = CountExplicitClaimants(selfRef, sKey, nil)
+    local tierOrder = { CORE = 1, RESERVE = 2, BANK = 3, UNASSIGNED = 4 }
+
+    local sorted = {}
+    for _, c in ipairs(chars) do
+        table.insert(sorted, c)
+    end
+    table.sort(sorted, function(a, b)
+        local pa = selfRef:PreviewStreamAssignment(sKey, a)
+        local pb = selfRef:PreviewStreamAssignment(sKey, b)
+        local oa = (pa.outcome == "current" and 1) or (pa.outcome == "takes_over" and 2) or (pa.outcome == "loses" and 3) or 4
+        local ob = (pb.outcome == "current" and 1) or (pb.outcome == "takes_over" and 2) or (pb.outcome == "loses" and 3) or 4
+        if oa ~= ob then return oa < ob end
+        local ta = tierOrder[a.tier or "UNASSIGNED"] or 4
+        local tb = tierOrder[b.tier or "UNASSIGNED"] or 4
+        if ta ~= tb then return ta < tb end
+        return tostring(a.name or "") < tostring(b.name or "")
+    end)
+
+    for _, char in ipairs(sorted) do
+        local row = picker.rowPool:Acquire(picker.listContent)
+        local preview = selfRef:PreviewStreamAssignment(sKey, char)
+        local isEligible = (preview.outcome ~= "ineligible")
+        local cKey = char.key or char.fullName or char.name
+
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", picker.listContent, "TOPLEFT", 0, -curY)
+        row:SetSize(316, rowH)
+        row._charData = char
+        row._charKey = cKey
+        row._streamKey = sKey
+        row._eligible = isEligible
+        row._preview = preview
+
+        row.classIcon:SetClass(char.classFile or char.class)
+        local cr, cg, cb = rk.ClassColor(char.classFile or char.class)
+        row.nameLbl:SetText(char.name or cKey)
+        if row.nameLbl.SetTextColor then row.nameLbl:SetTextColor(cr, cg, cb) end
+
+        local profStr = FormatCharRelevantProf(selfRef, char, sKey)
+        local subParts = { "Lv " .. tostring(char.level or 1) }
+        if profStr ~= "" then table.insert(subParts, profStr) end
+        row.subLbl:SetText(table.concat(subParts, " · "))
+        local muR, muG, muB = rk.HexRGBA("muted", 1)
+        if row.subLbl.SetTextColor then row.subLbl:SetTextColor(muR, muG, muB) end
+
+        local tierText = (copy.tiers and copy.tiers[char.tier or "UNASSIGNED"]) or copy.tiers.UNASSIGNED
+        local tierVar = (char.tier == "CORE" and "info") or (char.tier == "RESERVE" and "warn") or "muted"
+        row.tierPill:SetPill(tierText, tierVar, false, 78)
+
+        if preview.outcome == "current" then
+            row.outcomePill:SetPill(copy.picker.current, "ok", true, 128)
+            if selfRef.ApplyTemplate then selfRef:ApplyTemplate(row, "rowActive") end
+        elseif preview.outcome == "takes_over" then
+            row.outcomePill:SetPill(copy.picker.takes_over, "info", false, 138)
+            if selfRef.ApplyTemplate then selfRef:ApplyTemplate(row, "row") end
+        elseif preview.outcome == "loses" then
+            local shortLoses = preview.reason or copy.picker.ineligible
+            if #shortLoses > 22 then shortLoses = shortLoses:sub(1, 19) .. "..." end
+            row.outcomePill:SetPill(shortLoses, "warn", true, 146)
+            if selfRef.ApplyTemplate then selfRef:ApplyTemplate(row, "row") end
+        else
+            row.outcomePill:SetPill(copy.picker.ineligible, "muted", false, 128)
+            if selfRef.ApplyTemplate then selfRef:ApplyTemplate(row, "row", { bgAlpha = 0.35, borderAlpha = 0.25 }) end
+        end
+
+        if row.SetEnabled then row:SetEnabled(isEligible) end
+        if row.SetAlpha then row:SetAlpha(isEligible and 1.0 or 0.55) end
+        row:SetTooltip(
+            string.format("%s (%s)", char.name or cKey, tierText),
+            preview.reason or "",
+            isEligible and copy.picker.row_click_tip or nil
+        )
+        row:Show()
+        curY = curY + rowH + rowGap
+    end
+
+    if #sorted == 0 then
+        picker.emptyLbl:Show()
+    else
+        picker.emptyLbl:Hide()
+    end
+
+    local maxListH = 276
+    local contentH = math.max(rowH, curY)
+    picker.listContent:SetHeight(contentH)
+    local visibleListH = math.min(maxListH, contentH)
+    picker.listWrap:SetHeight(visibleListH)
+
+    -- Warning line
+    local warnH = 0
+    if picker._warningText and picker._warningText ~= "" then
+        picker.warningLbl:SetText(picker._warningText)
+        local wR, wG, wB = rk.HexRGBA("warn", 1)
+        if picker.warningLbl.SetTextColor then picker.warningLbl:SetTextColor(wR, wG, wB) end
+        picker.warningLbl:Show()
+        warnH = 26
+    else
+        picker.warningLbl:Hide()
+    end
+
+    -- Footer controls vs inline confirmation
+    if picker._confirmClear then
+        picker.alsoRemoveBtn:Hide()
+        picker.defaultBtn:Hide()
+        picker.confirmLbl:SetText(string.format(copy.picker.confirm_clear_fmt, matLabel, otherCount))
+        local tR, tG, tB = rk.HexRGBA("text", 1)
+        if picker.confirmLbl.SetTextColor then picker.confirmLbl:SetTextColor(tR, tG, tB) end
+        picker.confirmBar:Show()
+    else
+        picker.confirmBar:Hide()
+        local mark = picker._alsoRemoveOthers and "[x] " or "[ ] "
+        picker.alsoRemoveBtn:SetLabel(mark .. string.format(copy.picker.remove_others_fmt, otherCount))
+        picker.alsoRemoveBtn:SetVariant(picker._alsoRemoveOthers and "active" or "ghost")
+        picker.alsoRemoveBtn:Show()
+        picker.defaultBtn:SetLabel(copy.picker.use_default)
+        picker.defaultBtn:SetVariant("ghost")
+        if picker.defaultBtn.SetEnabled then picker.defaultBtn:SetEnabled(otherCount > 0) end
+        if picker.defaultBtn.SetAlpha then picker.defaultBtn:SetAlpha((otherCount > 0) and 1.0 or 0.45) end
+        picker.defaultBtn:Show()
+    end
+
+    local footerH = picker._confirmClear and 66 or 68
+    picker:SetHeight(42 + visibleListH + warnH + footerH)
+end
+
+local function EnsureMailStreamPicker(selfRef)
+    if mailStreamPicker then return mailStreamPicker end
+    local rk = selfRef.RoutingKit
+    local copy = selfRef.ROUTING_COPY
+    local tokens = rk.GetTokens()
+    local minClick = (tokens and tokens.minClick) or 28
+    local fontSmall = (tokens and tokens.font and tokens.font.small) or 12
+    local fontBody = (tokens and tokens.font and tokens.font.body) or 14
+
+    local picker = CreateFrame("Frame", "ForeverAltsMailStreamPicker", mainFrame or UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    picker:SetSize(344, 240)
+    picker:SetFrameStrata("TOOLTIP")
+    picker:SetClampedToScreen(true)
+    picker:EnableMouse(true)
+    if picker.EnableKeyboard then picker:EnableKeyboard(true) end
+    picker:SetScript("OnKeyDown", function(pSelf, key)
+        if key == "ESCAPE" then
+            if pSelf.SetPropagateKeyboardInput and not (InCombatLockdown and InCombatLockdown()) then
+                pcall(pSelf.SetPropagateKeyboardInput, pSelf, false)
+            end
+            ForeverAlts:HideMailStreamPicker()
+        elseif pSelf.SetPropagateKeyboardInput and not (InCombatLockdown and InCombatLockdown()) then
+            pcall(pSelf.SetPropagateKeyboardInput, pSelf, true)
+        end
+    end)
+
+    local title = picker:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(title, fontBody, "OUTLINE")
+    title:SetPoint("TOPLEFT", picker, "TOPLEFT", 12, -12)
+    title:SetPoint("RIGHT", picker, "RIGHT", -44, 0)
+    if title.SetJustifyH then title:SetJustifyH("LEFT") end
+    if title.SetWordWrap then title:SetWordWrap(false) end
+    picker.title = title
+
+    local closeBtn = rk.Button(picker, "X", minClick, minClick, function()
+        ForeverAlts:HideMailStreamPicker()
+    end, "ghost")
+    closeBtn:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -8, -8)
+    closeBtn:SetTooltip(copy.window.btn_close, copy.picker.close_tip, nil)
+    picker.closeBtn = closeBtn
+
+    local listWrap, listScroll, listContent = selfRef:CreateScrollArea(picker, nil, 316)
+    listWrap:SetPoint("TOPLEFT", picker, "TOPLEFT", 12, -40)
+    listWrap:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -8, -40)
+    listWrap:SetHeight(160)
+    picker.listWrap = listWrap
+    picker.listScroll = listScroll
+    picker.listContent = listContent
+
+    local emptyLbl = listContent:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(emptyLbl, fontSmall, "")
+    emptyLbl:SetPoint("TOPLEFT", listContent, "TOPLEFT", 8, -8)
+    emptyLbl:SetText(copy.picker.empty_roster)
+    emptyLbl:Hide()
+    picker.emptyLbl = emptyLbl
+
+    picker.rowPool = rk.Pool.New(function(p)
+        local row = CreateFrame("Button", nil, p, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        row:SetSize(316, 38)
+        row:EnableMouse(true)
+
+        local cIcon = rk.ClassIcon(row, 20)
+        cIcon:SetPoint("LEFT", row, "LEFT", 6, 0)
+        row.classIcon = cIcon
+
+        local nameLbl = row:CreateFontString(nil, "OVERLAY")
+        rk.ApplyFont(nameLbl, fontBody, "OUTLINE")
+        nameLbl:SetPoint("TOPLEFT", cIcon, "TOPRIGHT", 6, 3)
+        nameLbl:SetSize(130, 16)
+        if nameLbl.SetJustifyH then nameLbl:SetJustifyH("LEFT") end
+        if nameLbl.SetWordWrap then nameLbl:SetWordWrap(false) end
+        row.nameLbl = nameLbl
+
+        local subLbl = row:CreateFontString(nil, "OVERLAY")
+        rk.ApplyFont(subLbl, fontSmall, "")
+        subLbl:SetPoint("BOTTOMLEFT", cIcon, "BOTTOMRIGHT", 6, -3)
+        subLbl:SetSize(130, 14)
+        if subLbl.SetJustifyH then subLbl:SetJustifyH("LEFT") end
+        if subLbl.SetWordWrap then subLbl:SetWordWrap(false) end
+        row.subLbl = subLbl
+
+        local outcomePill = rk.Pill(row)
+        outcomePill:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+        row.outcomePill = outcomePill
+
+        local tierPill = rk.Pill(row)
+        tierPill:SetPoint("RIGHT", outcomePill, "LEFT", -4, 0)
+        row.tierPill = tierPill
+
+        rk.AttachDynamicTooltip(row, "ANCHOR_RIGHT")
+
+        row:SetScript("OnClick", function(rSelf)
+            if not rSelf._eligible or not rSelf._charData or not rSelf._streamKey then return end
+            local sKey = rSelf._streamKey
+            local targetChar = rSelf._charData
+            picker._confirmClear = false
+
+            if picker._alsoRemoveOthers then
+                local allChars = (ForeverAlts.GetCharactersList and ForeverAlts:GetCharactersList("level", false)) or {}
+                for _, other in ipairs(allChars) do
+                    if other ~= targetChar and ForeverAlts.HasExplicitMailStream and ForeverAlts:HasExplicitMailStream(other, sKey) then
+                        ForeverAlts:ToggleCharacterMailStream(other, sKey, false)
+                    end
+                end
+            end
+
+            if sKey == "scrolls" then
+                if not (picker._alsoRemoveOthers and targetChar.routeMageScrolls == true) then
+                    ForeverAlts:ToggleCharacterMailStream(targetChar, sKey)
+                end
+            elseif picker._alsoRemoveOthers and ForeverAlts.HasExplicitMailStream and ForeverAlts:HasExplicitMailStream(targetChar, sKey) then
+                ForeverAlts:ToggleCharacterMailStream(targetChar, sKey, true)
+            else
+                ForeverAlts:ToggleCharacterMailStream(targetChar, sKey)
+            end
+
+            local warnKey = (sKey == "overflow") and "bank_overflow" or sKey
+            local warns = (ForeverAlts.GetMailStreamTickWarnings and ForeverAlts:GetMailStreamTickWarnings(targetChar, warnKey)) or {}
+            if #warns > 0 then
+                local parts = {}
+                for i = 1, math.min(2, #warns) do
+                    table.insert(parts, tostring(warns[i].text or ""))
+                end
+                picker._warningText = table.concat(parts, " ")
+            else
+                picker._warningText = nil
+            end
+
+            if ForeverAlts.Render then ForeverAlts:Render() end
+            RefreshMailStreamPicker(ForeverAlts)
+        end)
+
+        return row
+    end)
+
+    local warningLbl = picker:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(warningLbl, fontSmall, "")
+    warningLbl:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 12, 74)
+    warningLbl:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -12, 74)
+    if warningLbl.SetJustifyH then warningLbl:SetJustifyH("LEFT") end
+    if warningLbl.SetWordWrap then warningLbl:SetWordWrap(true) end
+    warningLbl:Hide()
+    picker.warningLbl = warningLbl
+
+    local alsoRemoveBtn = rk.Button(picker, "", 320, minClick, function()
+        picker._alsoRemoveOthers = not picker._alsoRemoveOthers
+        RefreshMailStreamPicker(ForeverAlts)
+    end, "ghost")
+    alsoRemoveBtn:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 12, 38)
+    alsoRemoveBtn:SetTooltip("Also remove from others", copy.picker.remove_others_tip, nil)
+    picker.alsoRemoveBtn = alsoRemoveBtn
+
+    local defaultBtn = rk.Button(picker, copy.picker.use_default, 320, minClick, function()
+        picker._confirmClear = true
+        RefreshMailStreamPicker(ForeverAlts)
+    end, "ghost")
+    defaultBtn:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 12, 6)
+    defaultBtn:SetTooltip(copy.picker.use_default, copy.picker.use_default_tip, nil)
+    picker.defaultBtn = defaultBtn
+
+    local confirmBar = CreateFrame("Frame", nil, picker)
+    confirmBar:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 12, 6)
+    confirmBar:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -12, 6)
+    confirmBar:SetHeight(58)
+    confirmBar:Hide()
+    picker.confirmBar = confirmBar
+
+    local confirmLbl = confirmBar:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(confirmLbl, fontSmall, "")
+    confirmLbl:SetPoint("TOPLEFT", confirmBar, "TOPLEFT", 0, -2)
+    confirmLbl:SetPoint("TOPRIGHT", confirmBar, "TOPRIGHT", 0, -2)
+    if confirmLbl.SetJustifyH then confirmLbl:SetJustifyH("LEFT") end
+    picker.confirmLbl = confirmLbl
+
+    local confirmBtn = rk.Button(confirmBar, copy.picker.confirm, 152, minClick, function()
+        local sKey = picker._streamKey
+        local allChars = (ForeverAlts.GetCharactersList and ForeverAlts:GetCharactersList("level", false)) or {}
+        for _, c in ipairs(allChars) do
+            if ForeverAlts.HasExplicitMailStream and ForeverAlts:HasExplicitMailStream(c, sKey) then
+                ForeverAlts:ToggleCharacterMailStream(c, sKey, false)
+            end
+        end
+        picker._confirmClear = false
+        picker._warningText = nil
+        if ForeverAlts.Render then ForeverAlts:Render() end
+        RefreshMailStreamPicker(ForeverAlts)
+    end, "primary")
+    confirmBtn:SetPoint("BOTTOMLEFT", confirmBar, "BOTTOMLEFT", 0, 0)
+    confirmBtn:SetTooltip(copy.picker.confirm, "Clear all manual assignments for this material.", nil)
+    picker.confirmBtn = confirmBtn
+
+    local cancelBtn = rk.Button(confirmBar, copy.picker.cancel, 152, minClick, function()
+        picker._confirmClear = false
+        RefreshMailStreamPicker(ForeverAlts)
+    end, "ghost")
+    cancelBtn:SetPoint("BOTTOMRIGHT", confirmBar, "BOTTOMRIGHT", 0, 0)
+    cancelBtn:SetTooltip(copy.picker.cancel, "Keep current assignments.", nil)
+    picker.cancelBtn = cancelBtn
+
+    picker._alsoRemoveOthers = false
+    picker._confirmClear = false
+    picker._warningText = nil
+    picker:Hide()
+    mailStreamPicker = picker
+    return picker
+end
+
+function ForeverAlts:OpenMailStreamPicker(anchorNode, streamKey)
+    if InCombatLockdown and InCombatLockdown() then return nil end
+    if not streamKey or not self.RoutingKit then return nil end
+    local picker = EnsureMailStreamPicker(self)
+    picker._streamKey = streamKey
+    picker._alsoRemoveOthers = false
+    picker._confirmClear = false
+    picker._warningText = nil
+    picker:ClearAllPoints()
+    if anchorNode then
+        pcall(picker.SetPoint, picker, "TOPLEFT", anchorNode, "TOPRIGHT", 8, 12)
+    elseif mainFrame then
+        pcall(picker.SetPoint, picker, "CENTER", mainFrame, "CENTER", 0, 0)
+    else
+        pcall(picker.SetPoint, picker, "CENTER", UIParent, "CENTER", 0, 0)
+    end
+    RefreshMailStreamPicker(self)
+    picker:Show()
+    return picker
+end
+
 function ForeverAlts:CreatePotionsPanel()
     if not mainFrame then return nil end
     if mainFrame.potionsPanel then return mainFrame.potionsPanel end
@@ -11286,6 +11926,429 @@ function ForeverAlts:CreatePotionsPanel()
     return pp
 end
 
+local function EnsurePotionsV2Container(selfRef, pp)
+    if pp.v2Container then return pp.v2Container end
+    local rk = selfRef.RoutingKit
+    local copy = selfRef.ROUTING_COPY
+    if not rk or not copy then return nil end
+    local tokens = rk.GetTokens()
+    local minClick = (tokens and tokens.minClick) or 28
+    local fontSmall = (tokens and tokens.font and tokens.font.small) or 12
+    local fontBody = (tokens and tokens.font and tokens.font.body) or 14
+
+    local vc = CreateFrame("Frame", "ForeverAltsPotionsV2Container", pp)
+    vc:SetPoint("TOPLEFT", pp.ctrlBar, "BOTTOMLEFT", 0, -6)
+    vc:SetPoint("BOTTOMRIGHT", pp, "BOTTOMRIGHT", 0, 0)
+    pp.v2Container = vc
+    pp.v2ExpandedAlts = pp.v2ExpandedAlts or {}
+    pp.v2ShowStocked = false
+
+    -- 1. Summary Header Strip with single primary action
+    local hdr = CreateFrame("Frame", nil, vc, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    hdr:SetPoint("TOPLEFT", vc, "TOPLEFT", 0, 0)
+    hdr:SetPoint("TOPRIGHT", vc, "TOPRIGHT", 0, 0)
+    hdr:SetHeight(60)
+    if selfRef.ApplyTemplate then selfRef:ApplyTemplate(hdr, "panel") end
+    vc.header = hdr
+
+    local fillBtn = rk.Button(hdr, string.format(copy.consumables.fill_mail_fmt, 0), 174, math.max(32, minClick), function()
+        if ForeverAlts.FillSendMailPotions then
+            ForeverAlts:FillSendMailPotions(nil, false, true)
+        end
+    end, "primary")
+    fillBtn:SetPoint("RIGHT", hdr, "RIGHT", -12, 0)
+    fillBtn:SetTooltip("Fill mail", copy.consumables.fill_mail_tip, nil)
+    vc.fillBtn = fillBtn
+
+    local sumLine = hdr:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(sumLine, fontBody, "OUTLINE")
+    sumLine:SetPoint("TOPLEFT", hdr, "TOPLEFT", 12, -11)
+    sumLine:SetPoint("RIGHT", fillBtn, "LEFT", -12, 0)
+    if sumLine.SetJustifyH then sumLine:SetJustifyH("LEFT") end
+    if sumLine.SetWordWrap then sumLine:SetWordWrap(false) end
+    vc.summaryLine = sumLine
+
+    local subLine = hdr:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(subLine, fontSmall, "")
+    subLine:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 12, 11)
+    subLine:SetPoint("RIGHT", fillBtn, "LEFT", -12, 0)
+    if subLine.SetJustifyH then subLine:SetJustifyH("LEFT") end
+    if subLine.SetWordWrap then subLine:SetWordWrap(false) end
+    vc.subLine = subLine
+
+    -- 2. Footer Strip (Legend + show/hide stocked alts)
+    local footer = CreateFrame("Frame", nil, vc)
+    footer:SetPoint("BOTTOMLEFT", vc, "BOTTOMLEFT", 0, 0)
+    footer:SetPoint("BOTTOMRIGHT", vc, "BOTTOMRIGHT", 0, 0)
+    footer:SetHeight(34)
+    vc.footer = footer
+
+    local haveSwatch = footer:CreateTexture(nil, "ARTWORK")
+    haveSwatch:SetSize(16, 6)
+    haveSwatch:SetPoint("LEFT", footer, "LEFT", 6, 0)
+    vc.haveSwatch = haveSwatch
+
+    local haveLbl = footer:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(haveLbl, fontSmall, "")
+    haveLbl:SetPoint("LEFT", haveSwatch, "RIGHT", 6, 0)
+    haveLbl:SetText(copy.consumables.legend_have)
+    vc.haveLbl = haveLbl
+
+    local incSwatch = footer:CreateTexture(nil, "ARTWORK")
+    incSwatch:SetSize(16, 6)
+    incSwatch:SetPoint("LEFT", haveLbl, "RIGHT", 16, 0)
+    vc.incSwatch = incSwatch
+
+    local incLbl = footer:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(incLbl, fontSmall, "")
+    incLbl:SetPoint("LEFT", incSwatch, "RIGHT", 6, 0)
+    incLbl:SetText(copy.consumables.legend_incoming)
+    vc.incLbl = incLbl
+
+    local stockedBtn = rk.Button(footer, "", 232, minClick, function()
+        pp.v2ShowStocked = not pp.v2ShowStocked
+        ForeverAlts:RenderPotionsPanel()
+    end, "ghost")
+    stockedBtn:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
+    stockedBtn:SetTooltip("Stocked alts", "Show or hide alts that already meet all targets in this category.", nil)
+    stockedBtn:Hide()
+    vc.stockedBtn = stockedBtn
+
+    -- 3. Scrollable Pooled Cards Area
+    local scrollWrap, scroll, content = selfRef:CreateScrollArea(vc, "ForeverAltsPotionsV2Scroll", 1180)
+    scrollWrap:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -8)
+    scrollWrap:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 6)
+    vc.scrollWrap = scrollWrap
+    vc.scroll = scroll
+    vc.content = content
+
+    local emptyLbl = content:CreateFontString(nil, "OVERLAY")
+    rk.ApplyFont(emptyLbl, fontBody, "")
+    emptyLbl:SetPoint("TOPLEFT", content, "TOPLEFT", 16, -24)
+    emptyLbl:SetText(copy.consumables.empty_act)
+    emptyLbl:Hide()
+    vc.emptyLbl = emptyLbl
+
+    pp.v2MeterPool = rk.Pool.New(function(p)
+        return rk.Meter(p)
+    end)
+
+    pp.v2CardPool = rk.Pool.New(function(p)
+        local card = rk.Card(p, nil, "row")
+        local cIcon = rk.ClassIcon(card, 22)
+        cIcon:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -16)
+        card.classIcon = cIcon
+
+        local nameLbl = card:CreateFontString(nil, "OVERLAY")
+        rk.ApplyFont(nameLbl, fontBody, "OUTLINE")
+        nameLbl:SetPoint("TOPLEFT", cIcon, "TOPRIGHT", 8, 5)
+        nameLbl:SetSize(156, 18)
+        if nameLbl.SetJustifyH then nameLbl:SetJustifyH("LEFT") end
+        if nameLbl.SetWordWrap then nameLbl:SetWordWrap(false) end
+        card.nameLbl = nameLbl
+
+        local subHit = CreateFrame("Frame", nil, card)
+        subHit:SetPoint("TOPLEFT", nameLbl, "BOTTOMLEFT", 0, -2)
+        subHit:SetSize(156, 16)
+        subHit:EnableMouse(true)
+        rk.AttachDynamicTooltip(subHit, "ANCHOR_TOP")
+        subHit:SetTooltip("Priority Order", copy.consumables.priority_tip, nil)
+        local subLbl = subHit:CreateFontString(nil, "OVERLAY")
+        rk.ApplyFont(subLbl, fontSmall, "")
+        subLbl:SetAllPoints(subHit)
+        if subLbl.SetJustifyH then subLbl:SetJustifyH("LEFT") end
+        if subLbl.SetWordWrap then subLbl:SetWordWrap(false) end
+        card.subLbl = subLbl
+
+        local statusPill = rk.Pill(card)
+        statusPill:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -16)
+        card.statusPill = statusPill
+
+        local btnFind = rk.Button(card, copy.consumables.find_sources, 108, minClick, function(bSelf)
+            if not bSelf._altKey or not ForeverAlts.FindConsumableSourcesFor then return end
+            local catId = ForeverAlts.consumablesSubTab or "potions"
+            local senderK = bSelf._senderKey
+            local res = ForeverAlts:FindConsumableSourcesFor(bSelf._altKey, catId, senderK)
+            pp.actSourcesCache[bSelf._altKey .. ":" .. catId .. ":" .. tostring(senderK or "")] = res or false
+            ForeverAlts:RenderPotionsPanel()
+        end, "ghost")
+        btnFind:SetPoint("RIGHT", statusPill, "LEFT", -6, 0)
+        btnFind:SetTooltip(copy.consumables.find_sources, copy.consumables.find_sources_tip, nil)
+        btnFind:Hide()
+        card.btnFind = btnFind
+
+        local btnWhy = rk.Button(card, copy.consumables.why, 58, minClick, function(bSelf)
+            if ForeverAlts.OpenRouteMap then
+                ForeverAlts:OpenRouteMap("cons", bSelf._altKey)
+            end
+        end, "ghost")
+        btnWhy:SetPoint("RIGHT", btnFind, "LEFT", -6, 0)
+        btnWhy:SetTooltip(copy.consumables.why, copy.consumables.why_tip, nil)
+        btnWhy:Hide()
+        card.btnWhy = btnWhy
+
+        local btnExpand = rk.Button(card, "", 84, minClick, function(bSelf)
+            if not bSelf._altKey then return end
+            pp.v2ExpandedAlts[bSelf._altKey] = not pp.v2ExpandedAlts[bSelf._altKey]
+            ForeverAlts:RenderPotionsPanel()
+        end, "ghost")
+        btnExpand:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -12, 6)
+        btnExpand:SetTooltip("More families", "Expand or collapse all consumable meters for this character.", nil)
+        btnExpand:Hide()
+        card.btnExpand = btnExpand
+
+        return card
+    end)
+
+    return vc
+end
+
+local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, planAsKey)
+    local rk = selfRef.RoutingKit
+    local copy = selfRef.ROUTING_COPY
+    local vc = EnsurePotionsV2Container(selfRef, pp)
+    if not vc then return end
+    local tokens = rk.GetTokens()
+    local cardBaseH = ((tokens and tokens.rowH) or 52) + 4
+    local space2 = (tokens and tokens.space and tokens.space[2]) or 8
+
+    local actModel = selfRef.GetConsumablesActModel and selfRef:GetConsumablesActModel({
+        planAsKey = planAsKey,
+        categoryId = activeCatId,
+    }) or { rows = {}, stockedRows = {}, stockedAltCount = 0, shortAltCount = 0, fixableAltCount = 0, totalOutboundStacks = 0, senderName = "?" }
+
+    -- Header strip
+    if selfRef.ApplyTemplate then selfRef:ApplyTemplate(vc.header, "panel") end
+    local catName = ((activeCat and activeCat.label) or "consumables"):lower()
+    local shortN = actModel.shortAltCount or #(actModel.rows or {})
+    local fixN = actModel.fixableAltCount or 0
+    local sName = actModel.senderName or "You"
+    local sumText
+    if shortN == 0 then
+        sumText = string.format(copy.consumables.header_all_stocked, catName)
+    elseif shortN == 1 then
+        sumText = string.format(copy.consumables.header_short_one, catName, sName, fixN)
+    elseif fixN > 0 then
+        sumText = string.format(copy.consumables.header_short_many, shortN, catName, sName, fixN)
+    else
+        sumText = string.format(copy.consumables.header_short_none, shortN, catName, sName)
+    end
+    vc.summaryLine:SetText(sumText)
+    local tR, tG, tB = rk.HexRGBA("text", 1)
+    if vc.summaryLine.SetTextColor then vc.summaryLine:SetTextColor(tR, tG, tB) end
+
+    local subText
+    if actModel.enabled == false then
+        subText = copy.consumables.header_paused
+    elseif actModel.hint and actModel.hint.sender then
+        subText = string.format(copy.consumables.header_next_hint,
+            actModel.hint.sender.name or actModel.hint.senderKey or "?",
+            actModel.hint.packages or 0,
+            actModel.hint.totalQty or 0)
+    elseif (actModel.totals and (actModel.totals.toAlts or 0) > 0) then
+        subText = string.format(copy.consumables.header_can_send,
+            actModel.totals.toAlts or 0,
+            actModel.outboundStacks or 0,
+            catName)
+    else
+        subText = copy.consumables.header_no_hint
+    end
+    vc.subLine:SetText(subText)
+    local mR, mG, mB = rk.HexRGBA((actModel.totalOutboundStacks or 0) == 0 and actModel.hint and "ready" or "muted", 1)
+    if vc.subLine.SetTextColor then vc.subLine:SetTextColor(mR, mG, mB) end
+
+    local totalStacks = actModel.totalOutboundStacks or 0
+    if totalStacks > 0 then
+        vc.fillBtn:SetLabel(string.format(copy.consumables.fill_mail_fmt, totalStacks))
+        vc.fillBtn:SetVariant("primary")
+        vc.fillBtn:Show()
+    else
+        vc.fillBtn:Hide()
+    end
+
+    -- Legend colors
+    local rR, rG, rB = rk.HexRGBA("ready", 1)
+    local iR, iG, iB = rk.HexRGBA("info", 1)
+    rk.ColorTex(vc.haveSwatch, rR, rG, rB, 1)
+    rk.ColorTex(vc.incSwatch, iR, iG, iB, 1)
+    if vc.haveLbl.SetTextColor then vc.haveLbl:SetTextColor(tR, tG, tB) end
+    if vc.incLbl.SetTextColor then vc.incLbl:SetTextColor(tR, tG, tB) end
+
+    -- Footer stocked toggle
+    local stockedN = actModel.stockedAltCount or 0
+    if stockedN > 0 then
+        local lbl
+        if pp.v2ShowStocked then
+            lbl = (stockedN == 1) and copy.consumables.stocked_hide_one or string.format(copy.consumables.stocked_hide_n, stockedN)
+        else
+            lbl = (stockedN == 1) and copy.consumables.stocked_more_one or string.format(copy.consumables.stocked_more_n, stockedN)
+        end
+        vc.stockedBtn:SetLabel(lbl)
+        vc.stockedBtn:SetVariant("ghost")
+        vc.stockedBtn:Show()
+    else
+        vc.stockedBtn:Hide()
+    end
+
+    -- Cards + Meters
+    pp.v2MeterPool:ReleaseAll()
+    pp.v2CardPool:ReleaseAll()
+
+    local panelW = (pp.GetWidth and pp:GetWidth()) or 1206
+    if panelW < 900 then panelW = 1206 end
+    local cardW = panelW - 24
+    if vc.content.SetWidth then vc.content:SetWidth(cardW) end
+
+    local meterStartX = 208
+    local rightReserved = 436
+    local meterGap = 16
+    local meterAreaW = math.max(260, cardW - meterStartX - rightReserved)
+    local meterColW = math.max(120, math.floor((meterAreaW - meterGap) / 2))
+
+    local displayRows = {}
+    for _, r in ipairs(actModel.rows or {}) do
+        table.insert(displayRows, { row = r, isStocked = false })
+    end
+    if pp.v2ShowStocked then
+        for _, r in ipairs(actModel.stockedRows or {}) do
+            table.insert(displayRows, { row = r, isStocked = true })
+        end
+    end
+
+    local curY = 0
+    for _, item in ipairs(displayRows) do
+        local rd = item.row
+        local isStocked = item.isStocked
+        local card = pp.v2CardPool:Acquire(vc.content)
+        local families = rd.families or {}
+        local isExpanded = (pp.v2ExpandedAlts[rd.altKey] == true)
+        local shownFams = isExpanded and #families or math.min(4, #families)
+        local meterRows = math.max(1, math.ceil(shownFams / 2))
+        local cardH = math.max(cardBaseH, (meterRows * 28) + 14)
+        if not isStocked and #families > 4 then
+            cardH = math.max(cardH, 80)
+        end
+
+        card:ClearAllPoints()
+        card:SetPoint("TOPLEFT", vc.content, "TOPLEFT", 0, -curY)
+        card:SetSize(cardW, cardH)
+        if selfRef.ApplyTemplate then
+            selfRef:ApplyTemplate(card, "row")
+        end
+
+        card.classIcon:SetClass(rd.classFile)
+        local cr, cg, cb = rk.ClassColor(rd.classFile)
+        card.nameLbl:SetText(rd.name or rd.altKey)
+        if card.nameLbl.SetTextColor then card.nameLbl:SetTextColor(cr, cg, cb) end
+
+        local tierLabel = (copy.tiers and copy.tiers[rd.tier or "UNASSIGNED"]) or copy.tiers.UNASSIGNED
+        card.subLbl:SetText(string.format("Lv %d · %s · #%d", rd.level or 1, tierLabel, rd.priority or 99))
+        local muR, muG, muB = rk.HexRGBA("muted", 1)
+        if card.subLbl.SetTextColor then card.subLbl:SetTextColor(muR, muG, muB) end
+
+        -- Meters in 2-column grid
+        for fi = 1, shownFams do
+            local fm = families[fi]
+            local meter = pp.v2MeterPool:Acquire(card)
+            if meter.SetParent then meter:SetParent(card) end
+            local col = (fi - 1) % 2
+            local mRow = math.floor((fi - 1) / 2)
+            meter:ClearAllPoints()
+            meter:SetPoint("TOPLEFT", card, "TOPLEFT", meterStartX + (col * (meterColW + meterGap)), -(6 + (mRow * 28)))
+            meter:SetSize(meterColW, 24)
+            local noSupply = (fm.bucket == "WAITING" and (fm.have or 0) == 0 and (fm.incoming or 0) == 0)
+            meter:Set(fm.have or 0, fm.incoming or 0, fm.target or 0, {
+                label = fm.short or fm.famId,
+                width = meterColW,
+                noSupply = noSupply,
+            })
+            meter:SetTooltip(
+                fm.name or fm.short or fm.famId,
+                string.format("In bags/mail: %d / %d  ·  Incoming: %d", fm.have or 0, fm.target or 0, fm.incoming or 0),
+                fm.cause
+            )
+            meter:Show()
+        end
+
+        -- Status pill & actions
+        if card.statusPill then
+            card.statusPill:ClearAllPoints()
+            card.statusPill:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, (not isStocked and #families > 4) and -12 or -14)
+        end
+        local hasWaiting = (rd.waiting and #rd.waiting > 0)
+        local srcKey = rd.altKey .. ":" .. activeCatId .. ":" .. tostring((dist and dist.senderKey) or "")
+        local cachedSrc = pp.actSourcesCache and pp.actSourcesCache[srcKey]
+        if isStocked then
+            card.statusPill:SetPill(copy.consumables.stocked, "ok", true, 220)
+            card.statusPill:SetTooltip(copy.consumables.stocked, "All tracked targets for this category are met.", nil)
+        elseif cachedSrc ~= nil then
+            if cachedSrc and cachedSrc.best then
+                local sTxt = string.format(copy.consumables.best_source_fmt, cachedSrc.best.senderName or "?", cachedSrc.best.totalQty or 0)
+                if cachedSrc.others and #cachedSrc.others > 0 then
+                    local oP = {}
+                    for _, o in ipairs(cachedSrc.others) do
+                        table.insert(oP, string.format("%s (%d)", o.senderName or "?", o.totalQty or 0))
+                    end
+                    sTxt = sTxt .. string.format(copy.consumables.also_source_fmt, table.concat(oP, ", "))
+                end
+                local disp = (#sTxt > 38) and (sTxt:sub(1, 35) .. "...") or sTxt
+                card.statusPill:SetPill(disp, "info", true, 220)
+                card.statusPill:SetTooltip("Best source", sTxt, nil)
+            else
+                card.statusPill:SetPill(copy.consumables.no_source, "muted", false, 220)
+                card.statusPill:SetTooltip("Sources", copy.consumables.no_source, nil)
+            end
+        elseif hasWaiting then
+            local fullReason = string.format(copy.consumables.waiting_fmt, tostring(rd.waiting[1].cause or ""))
+            local disp = (#fullReason > 34) and (fullReason:sub(1, 31) .. "...") or fullReason
+            card.statusPill:SetPill(disp, "warn", true, 220)
+            card.statusPill:SetTooltip("Waiting on supply", fullReason, nil)
+        else
+            local incTxt = string.format(copy.consumables.incoming_from_fmt, #(rd.incoming or {}), sName)
+            card.statusPill:SetPill(incTxt, "info", true, 220)
+            card.statusPill:SetTooltip("Incoming mail", incTxt, nil)
+        end
+
+        if hasWaiting then
+            card.btnFind._altKey = rd.altKey
+            card.btnFind._senderKey = dist and dist.senderKey or nil
+            card.btnFind:SetVariant("ghost")
+            card.btnFind:Show()
+
+            card.btnWhy._altKey = rd.altKey
+            card.btnWhy:SetVariant("ghost")
+            card.btnWhy:Show()
+        else
+            card.btnFind:Hide()
+            card.btnWhy:Hide()
+        end
+
+        if #families > 4 then
+            card.btnExpand._altKey = rd.altKey
+            card.btnExpand:SetLabel(isExpanded and copy.consumables.show_less or string.format(copy.consumables.more_fmt, #families - 4))
+            card.btnExpand:SetVariant("ghost")
+            card.btnExpand:Show()
+        else
+            card.btnExpand:Hide()
+        end
+
+        card:Show()
+        curY = curY + cardH + space2
+    end
+
+    if #displayRows == 0 then
+        vc.emptyLbl:Show()
+    else
+        vc.emptyLbl:Hide()
+    end
+
+    vc.content:SetHeight(math.max(80, curY + 8))
+    if vc.scroll and vc.scroll.UpdateScrollChildRect then
+        vc.scroll:UpdateScrollChildRect()
+    end
+    vc:Show()
+end
+
 function ForeverAlts:RenderPotionsPanel()
     local pp = (mainFrame and mainFrame.potionsPanel) or self:CreatePotionsPanel()
     if not pp then return end
@@ -11401,8 +12464,88 @@ function ForeverAlts:RenderPotionsPanel()
             ))
         end
 
-        -- C7: Act / Targets mode buttons
+        local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
         local viewMode = self.potionsViewMode or "act"
+        if routingV2 and self.RoutingKit and self.ROUTING_COPY then
+            if not pp.btnOpenMap then
+                local btnMap = self.RoutingKit.Button(pp.headerBar, self.ROUTING_COPY.consumables.open_map, 64, 28, function()
+                    if ForeverAlts.OpenRouteMap then
+                        ForeverAlts:OpenRouteMap("cons")
+                    end
+                end, "ghost")
+                btnMap:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -6, 0)
+                btnMap:SetTooltip(self.ROUTING_COPY.consumables.open_map, self.ROUTING_COPY.consumables.open_map_tip, nil)
+                pp.btnOpenMap = btnMap
+            end
+            pp.btnOpenMap:Show()
+            if pp.hdrSub then
+                pp.hdrSub:ClearAllPoints()
+                pp.hdrSub:SetPoint("TOPLEFT", pp.hdrTitle, "BOTTOMLEFT", 0, -2)
+                pp.hdrSub:SetPoint("RIGHT", pp.btnOpenMap, "LEFT", -10, 0)
+            end
+            local v2MinH = (self.RoutingKit.GetTokens() and self.RoutingKit.GetTokens().minClick) or 28
+            local v2HdrBtns = { pp.btnPlanAs, pp.btnKitPreset, pp.btnAutoSend, pp.btnBankAlt, pp.btnOptimize }
+            for _, hb in ipairs(v2HdrBtns) do
+                if hb then
+                    hb:SetHeight(v2MinH)
+                    if hb.label then self.RoutingKit.ApplyFont(hb.label, 12, "") end
+                end
+            end
+            for _, sb in ipairs(pp.subTabButtons or {}) do
+                sb:SetHeight(v2MinH)
+                if sb.label then self.RoutingKit.ApplyFont(sb.label, 12, "") end
+            end
+            if pp.btnModeAct then
+                pp.btnModeAct:SetHeight(v2MinH)
+                if pp.btnModeAct.label then self.RoutingKit.ApplyFont(pp.btnModeAct.label, 12, "") end
+            end
+            if pp.btnModeTargets then
+                pp.btnModeTargets:SetHeight(v2MinH)
+                if pp.btnModeTargets.label then self.RoutingKit.ApplyFont(pp.btnModeTargets.label, 12, "") end
+            end
+        else
+            if pp.btnOpenMap then pp.btnOpenMap:Hide() end
+            if pp.v2Container then pp.v2Container:Hide() end
+            local legacyHdrBtns = { pp.btnPlanAs, pp.btnKitPreset, pp.btnAutoSend, pp.btnBankAlt, pp.btnOptimize }
+            for _, hb in ipairs(legacyHdrBtns) do
+                if hb then
+                    hb:SetHeight(22)
+                    if hb.label and self.SetWidgetFont then self:SetWidgetFont(hb.label, 11, "") end
+                end
+            end
+            for _, sb in ipairs(pp.subTabButtons or {}) do
+                sb:SetHeight(22)
+                if sb.label and self.SetWidgetFont then self:SetWidgetFont(sb.label, 11, "") end
+            end
+            if pp.btnModeAct then
+                pp.btnModeAct:SetHeight(22)
+                if pp.btnModeAct.label and self.SetWidgetFont then self:SetWidgetFont(pp.btnModeAct.label, 11, "") end
+            end
+            if pp.btnModeTargets then
+                pp.btnModeTargets:SetHeight(22)
+                if pp.btnModeTargets.label and self.SetWidgetFont then self:SetWidgetFont(pp.btnModeTargets.label, 11, "") end
+            end
+            if pp.hdrSub and pp.btnPlanAs then
+                pp.hdrSub:ClearAllPoints()
+                pp.hdrSub:SetPoint("TOPLEFT", pp.hdrTitle, "BOTTOMLEFT", 0, -2)
+                pp.hdrSub:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -10, 0)
+            end
+            if pp.btnFillMail then pp.btnFillMail:Show() end
+            if pp.senderBanner then pp.senderBanner:Show() end
+            if pp.bottomBar then pp.bottomBar:Show() end
+            if pp.ctrlBar then
+                pp.ctrlBar:ClearAllPoints()
+                pp.ctrlBar:SetPoint("TOPLEFT", pp.senderBanner, "BOTTOMLEFT", 0, -6)
+                pp.ctrlBar:SetPoint("TOPRIGHT", pp.senderBanner, "BOTTOMRIGHT", 0, -6)
+                pp.ctrlBar:SetHeight(26)
+                pp.ctrlBar:Show()
+            end
+            for _, chip in ipairs(pp.filterChips or {}) do chip:Show() end
+            if pp.summaryText then pp.summaryText:Show() end
+            if pp.pageLabel then pp.pageLabel:Show() end
+        end
+
+        -- C7: Act / Targets mode buttons
         if pp.btnModeAct then
             local isAct = (viewMode == "act")
             if pp.btnModeAct.SetBackdropColor then pp.btnModeAct:SetBackdropColor(isAct and raisedR or panelR, isAct and raisedG or panelG, isAct and raisedB or panelB, isAct and 0.94 or 0.7) end
@@ -11414,6 +12557,44 @@ function ForeverAlts:RenderPotionsPanel()
             if pp.btnModeTargets.SetBackdropColor then pp.btnModeTargets:SetBackdropColor(isTgt and raisedR or panelR, isTgt and raisedG or panelG, isTgt and raisedB or panelB, isTgt and 0.94 or 0.7) end
             if pp.btnModeTargets.SetBackdropBorderColor then pp.btnModeTargets:SetBackdropBorderColor(isTgt and brandR or lineR, isTgt and brandG or lineG, isTgt and brandB or lineB, isTgt and 0.95 or 0.55) end
             if pp.btnModeTargets.label then pp.btnModeTargets.label:SetTextColor(isTgt and brandR or mutedR, isTgt and brandG or mutedG, isTgt and brandB or mutedB) end
+        end
+
+        if routingV2 and viewMode == "act" and self.RoutingKit and self.ROUTING_COPY then
+            if pp.btnFillMail then pp.btnFillMail:Hide() end
+            if pp.senderBanner then pp.senderBanner:Hide() end
+            if pp.colHdr then pp.colHdr:Hide() end
+            if pp.rowsWrap then pp.rowsWrap:Hide() end
+            if pp.actWrap then pp.actWrap:Hide() end
+            if pp.bottomBar then pp.bottomBar:Hide() end
+            for _, chip in ipairs(pp.filterChips or {}) do chip:Hide() end
+            if pp.summaryText then pp.summaryText:Hide() end
+            if pp.pageLabel then pp.pageLabel:Hide() end
+            if pp.btnPagePrev then pp.btnPagePrev:Hide() end
+            if pp.btnPageNext then pp.btnPageNext:Hide() end
+            if pp.ctrlBar then
+                pp.ctrlBar:ClearAllPoints()
+                pp.ctrlBar:SetPoint("TOPLEFT", pp.subTabBar, "BOTTOMLEFT", 0, -6)
+                pp.ctrlBar:SetPoint("TOPRIGHT", pp.subTabBar, "BOTTOMRIGHT", 0, -6)
+                pp.ctrlBar:SetHeight(30)
+                pp.ctrlBar:Show()
+            end
+            RenderPotionsV2Act(self, pp, dist, activeCatId, activeCat, planAsKey)
+            return
+        elseif routingV2 and viewMode == "targets" then
+            if pp.v2Container then pp.v2Container:Hide() end
+            if pp.btnFillMail then pp.btnFillMail:Show() end
+            if pp.senderBanner then pp.senderBanner:Show() end
+            if pp.bottomBar then pp.bottomBar:Show() end
+            if pp.ctrlBar then
+                pp.ctrlBar:ClearAllPoints()
+                pp.ctrlBar:SetPoint("TOPLEFT", pp.senderBanner, "BOTTOMLEFT", 0, -6)
+                pp.ctrlBar:SetPoint("TOPRIGHT", pp.senderBanner, "BOTTOMRIGHT", 0, -6)
+                pp.ctrlBar:SetHeight(26)
+                pp.ctrlBar:Show()
+            end
+            for _, chip in ipairs(pp.filterChips or {}) do chip:Show() end
+            if pp.summaryText then pp.summaryText:Show() end
+            if pp.pageLabel then pp.pageLabel:Show() end
         end
 
         -- Filter chips

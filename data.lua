@@ -32,21 +32,30 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.15.2"
+    or "1.16.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.15.2")
+    local ver = tostring(self.VERSION or "1.16.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.15.2",
-    title = "What's New in ForeverAlts v1.15.2",
+    version = "1.16.0",
+    title = "What's New in ForeverAlts v1.16.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "1.16.0",
+            date = "2026-12-27",
+            highlights = {
+                "Interactive Mail Route Map Editor (Tab 7): Mail Routing now opens on an interactive visual route map by default (switchable with [ Map | List ]). Click any material or destination node to preview outcomes ('Would take over', 'Would lose to...', 'Current') and assign streams in place, or reset to profession defaults.",
+                "Visual Consumables Meter Cards (Tab 11): The Act view now displays scannable alt cards with In-Bags / Incoming progress meters, expandable family grids, a single Fill Mail (N stacks) action, lazy source finder, and quick Map / Why? links. Toggle 'New routing screens' anytime under Features.",
+                "Logged-In Bank Alt & Theme Polish: Route Map now recognizes when you are logged in on your Bank Alt or stream owner ('You — stays in bags'), opens cleanly in front of the dashboard, and fixes a Mail Route Dialog error under the Obsidian Gold theme.",
+            },
+        },
         {
             version = "1.15.2",
             date = "2026-12-26",
@@ -1325,6 +1334,7 @@ ForeverAlts.FEATURE_REGISTRY = {
     { key = "mailBoeUpgrades", category = "Mail & Automation", label = "BoE Alt Upgrade Routing", desc = "Route Green+ BoE gear upgrades to alts before falling back to Bank Alt / DE.", settingKey = "mailBoeUpgrades", default = true, dependsOn = "mailRouter" },
     { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send ([ BUFFS ])", desc = "Enable Tab 11 consumable rebalancing & [ BUFFS ] mailbox button (uses potions.enabled).", isPotionsEnabled = true, default = true },
     { key = "bagPreferCohort", category = "Mail & Automation", label = "Who Needs Bag: Cohort Priority", desc = "Prefer CORE > RESERVE > BANK over character level when choosing bag recipients.", settingKey = "bagPreferCohort", default = false },
+    { key = "routingUiV2", category = "Mail & Automation", label = "New routing screens", desc = "Use the interactive Mail Route Map editor (Tab 7) and visual Consumables meter cards (Tab 11). Turn off for classic tables.", settingKey = "routingUiV2", default = true },
 
     -- Tooltips & World UI
     { key = "showAltCountTooltips", category = "Tooltips & World UI", label = "Alt Item Count Tooltips", desc = "Show how many copies of an item your alts have on mouseover tooltips.", settingKey = "showAltCountTooltips", default = true },
@@ -1375,6 +1385,10 @@ function ForeverAlts:IsFeatureEnabled(key)
         return false
     end
     return self:IsFeatureRawEnabled(key)
+end
+
+function ForeverAlts:IsRoutingUiV2Enabled()
+    return self:IsFeatureEnabled("routingUiV2") == true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)
@@ -5819,7 +5833,7 @@ function ForeverAlts:GetCharacterAssignedMaterialsUnion(char)
                 if self:HasExplicitMailStream(char, def.key) then
                     hasExplicit = true
                     explicitKeys[def.key] = true
-                    table.insert(parts, def.short .. " ✓")
+                    table.insert(parts, def.short)
                 end
             end
         end
@@ -5827,15 +5841,15 @@ function ForeverAlts:GetCharacterAssignedMaterialsUnion(char)
 
     if char.routeCooking == true then
         hasExplicit = true
-        table.insert(parts, "Cook ✓")
+        table.insert(parts, "Cook")
     end
     if char.routeFirstAid == true then
         hasExplicit = true
-        table.insert(parts, "FA ✓")
+        table.insert(parts, "FA")
     end
     if char.routeMageScrolls == true then
         hasExplicit = true
-        table.insert(parts, "Scrolls ✓")
+        table.insert(parts, "Scrolls")
     end
 
     local skipMaxed = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.skipMaxedCrafters == true)

@@ -30,13 +30,23 @@ local function CreateDummyFrame(frameType, name, parent, template)
     end
     function frame:SetScript(handler, fn) self.scripts[handler] = fn end
     function frame:GetScript(handler) return self.scripts[handler] end
-    function frame:HookScript(handler, fn) end
+    function frame:HookScript(handler, fn)
+        local prev = self.scripts[handler]
+        if prev then
+            self.scripts[handler] = function(...)
+                prev(...)
+                fn(...)
+            end
+        else
+            self.scripts[handler] = fn
+        end
+    end
     function frame:RegisterEvent(event) end
     function frame:UnregisterEvent(event) end
     function frame:SetPoint(...) end
-    function frame:SetSize(w, h) self.width = w; self.height = h end
+    function frame:SetSize(w, h) self.width = w; self.height = h; self._lastSetHeight = h end
     function frame:SetWidth(w) self.width = w end
-    function frame:SetHeight(h) self.height = h end
+    function frame:SetHeight(h) self.height = h; self._lastSetHeight = h end
     function frame:GetWidth() return self.width or 140 end
     function frame:GetHeight() return self.height or 140 end
     function frame:GetCenter() return 100, 100 end
@@ -177,6 +187,7 @@ local function CreateDummyFrame(frameType, name, parent, template)
         end
         self.font = fontPath or "Fonts\\FRIZQT__.TTF"
         self.fontSize = size or 12
+        self._lastSetFontSize = size or 12
         self.fontFlags = flags or ""
         return true
     end
@@ -581,6 +592,7 @@ local files = {
     "modules/route_explain.lua",
     "theme.lua",
     "ui/widgets.lua",
+    "ui/routing_kit.lua",
     "minimap.lua",
     "ui.lua",
     "ui/tabs_bags.lua",
