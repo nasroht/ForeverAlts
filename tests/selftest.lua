@@ -11493,6 +11493,155 @@ function ForeverAlts:RunSelfTest()
         runPhase0Tests()
     end
 
+    do -- Phase 1: Modern App Shell (shellV3) + Gallery resize regression
+        local function runPhase1Tests()
+            local prevSettings = ForeverAltsDB and ForeverAltsDB.settings and {}
+            if ForeverAltsDB and ForeverAltsDB.settings then
+                for k, v in pairs(ForeverAltsDB.settings) do prevSettings[k] = v end
+            end
+            local prevInCombat = InCombatLockdown
+            local prevExec = self.ExecutePromptCommand
+            local executedCmds = {}
+
+            local okAll, errAll = pcall(function()
+                InCombatLockdown = function() return false end
+
+                -- 1. Gallery resize regression (920x720 bounds)
+                self:OpenGallery("OBSIDIAN")
+                local gf = self:GetGalleryFrame()
+                Assert(gf ~= nil and gf:GetWidth() == 920 and gf:GetHeight() == 720,
+                    "Phase1 Gallery Fix: ForeverAltsGalleryFrame resized to 920x720")
+                Assert(gf.samplePills and #gf.samplePills == 5,
+                    "Phase1 Gallery Fix: all 5 status pills present")
+                self:CloseGallery()
+
+                -- 2. shellV3 flag registered, default OFF preserves legacy shell
+                local flag = self.GetFeatureDef and self:GetFeatureDef("shellV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase1 Flag: shellV3 registered with default=false")
+                ForeverAltsDB.settings.shellV3 = false
+                Assert(self:IsShellV3Enabled() == false, "Phase1 Flag: OFF when false")
+                local mf = self:GetMainFrame()
+                mf:Show()
+                self:SwitchTab(1)
+                self:Render(true)
+                Assert(mf.cmdBar and mf.cmdBar:IsShown() == true,
+                    "Phase1 Flag OFF: legacy cmdBar remains visible")
+
+                -- 3. shellV3 ON: hides cmdBar, shows Commands, hides standalone Features nav
+                ForeverAltsDB.settings.shellV3 = true
+                self:SwitchTab(1)
+                self:Render(true)
+                Assert(mf.cmdBar and mf.cmdBar:IsShown() == false,
+                    "Phase1 Shell: cmdBar hidden when shellV3 ON")
+                Assert(mf.btnCommands and mf.btnCommands:IsShown() == true,
+                    "Phase1 Shell: Commands button shown when shellV3 ON")
+                local featBtn = nil
+                for _, nb in ipairs(mf.sidebarNavButtons or {}) do
+                    if nb.tabId == 12 then featBtn = nb end
+                end
+                Assert(featBtn ~= nil and featBtn:IsShown() == false,
+                    "Phase1 Shell: standalone Features sidebar item hidden (folded into Settings)")
+
+                -- 4. Settings shows [ General | Features ] sub-tab buttons when shellV3 ON
+                local sd = self:CreateSettingsPanel()
+                self:UpdateSettingsDialog()
+                Assert(sd.btnSubGeneral and sd.btnSubGeneral:IsShown() == true
+                    and sd.btnSubFeatures and sd.btnSubFeatures:IsShown() == true,
+                    "Phase1 Settings: [General | Features] toggle visible when shellV3 ON")
+
+                -- 5. Contextual & collapsible right drawer
+                Assert(self:IsDetailDrawerOpen(1) == true,
+                    "Phase1 Drawer: open by default on Overview (Tab 1)")
+                Assert(self:IsDetailDrawerOpen(4) == false,
+                    "Phase1 Drawer: auto-collapsed on Professions (Tab 4)")
+                Assert(self:IsDetailDrawerOpen(6) == false,
+                    "Phase1 Drawer: auto-collapsed on World & Locks (Tab 6)")
+                self:SwitchTab(4)
+                self:Render(true)
+                Assert(mf.detailPanel and mf.detailPanel:IsShown() == false,
+                    "Phase1 Drawer: detailPanel hidden on Professions by default")
+                local toggled = self:ToggleDetailDrawer()
+                Assert(toggled == true and mf.detailPanel:IsShown() == true,
+                    "Phase1 Drawer: ToggleDetailDrawer opens panel on Professions")
+                self:ToggleDetailDrawer() -- reset override cleanly
+
+                -- 6. Safe read-only Well Rested badge & card + explicit perk picker
+                local sel = self:GetSelectedOrCurChar()
+                if sel then
+                    self:SetWellRestedRank(2, sel)
+                    local beforeRank = self:GetWellRestedRank(sel)
+                    local clickPerk = mf.btnPerk and mf.btnPerk:GetScript("OnClick")
+                    if clickPerk then clickPerk(mf.btnPerk) end
+                    Assert(self:GetWellRestedRank(sel) == beforeRank,
+                        "Phase1 Safety: clicking top-bar Well Rested badge does NOT mutate perk rank")
+                    local rc = mf.detailPanel and mf.detailPanel.restedCard
+                    local downCard = rc and rc:GetScript("OnMouseDown")
+                    if downCard then downCard(rc) end
+                    Assert(self:GetWellRestedRank(sel) == beforeRank,
+                        "Phase1 Safety: clicking restedCard body does NOT mutate perk rank")
+                    Assert(rc and rc.btnChangePerk and rc.btnChangePerk:IsShown() == true,
+                        "Phase1 Safety: explicit Change button shown on restedCard")
+                    Assert(self:OpenPerkPicker(sel, rc.btnChangePerk) == true,
+                        "Phase1 PerkPicker: opens cleanly outside combat")
+                    local ppk = self:GetPerkPicker()
+                    Assert(ppk ~= nil and ppk:IsShown() == true and #ppk.rows == 6,
+                        "Phase1 PerkPicker: displays R0-R5 rows")
+                    local r4Click = ppk.rows[5] and ppk.rows[5]:GetScript("OnClick")
+                    if r4Click then r4Click(ppk.rows[5]) end
+                    Assert(self:GetWellRestedRank(sel) == 4 and not ppk:IsShown(),
+                        "Phase1 PerkPicker: selecting Rank 4 explicitly updates rank and closes picker")
+                    self:SetWellRestedRank(beforeRank, sel)
+                end
+
+                -- 7. Command palette popover + '>' prefix in searchBox
+                self.ExecutePromptCommand = function(_, c)
+                    executedCmds[#executedCmds + 1] = c
+                end
+                Assert(self:OpenCommandPalette(mf.btnCommands) == true,
+                    "Phase1 Palette: opens cleanly outside combat")
+                local pal = self:GetCommandPalette()
+                Assert(pal ~= nil and pal:IsShown() == true and #pal.rows >= 5,
+                    "Phase1 Palette: displays quick command rows")
+                local firstCmdClick = pal.rows[1] and pal.rows[1]:GetScript("OnClick")
+                if firstCmdClick then firstCmdClick(pal.rows[1]) end
+                Assert(executedCmds[1] == "next" and not pal:IsShown(),
+                    "Phase1 Palette: clicking command row executes and closes palette")
+
+                if mf.searchBox and mf.searchBox:GetScript("OnEnterPressed") then
+                    self.activeFilter = ""
+                    mf.searchBox:SetText("> digest")
+                    mf.searchBox:GetScript("OnEnterPressed")(mf.searchBox)
+                    Assert(executedCmds[2] == "digest" and (mf.searchBox:GetText() or "") == "",
+                        "Phase1 SearchCmd: '> digest' executes command and clears search box")
+                end
+
+                -- 8. Combat guards for popovers
+                InCombatLockdown = function() return true end
+                Assert(self:OpenCommandPalette() == false,
+                    "Phase1 Combat: Command Palette refuses to open in combat")
+                Assert(self:OpenPerkPicker() == false,
+                    "Phase1 Combat: Perk Picker refuses to open in combat")
+            end)
+
+            self.ExecutePromptCommand = prevExec
+            InCombatLockdown = prevInCombat
+            if ForeverAltsDB and prevSettings then
+                ForeverAltsDB.settings = prevSettings
+            end
+            self:HideCommandPalette()
+            self:HidePerkPicker()
+            if self.GetMainFrame and self:GetMainFrame() and self.ApplyShellV3Layout then
+                pcall(function() self:ApplyShellV3Layout(self:GetMainFrame(), ForeverAltsDB.settings.activeTab or 1) end)
+            end
+            if self.UpdateSettingsDialog then
+                pcall(function() self:UpdateSettingsDialog() end)
+            end
+            Assert(okAll, "Phase 1: Test block error: " .. tostring(errAll))
+        end
+        runPhase1Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db

@@ -163,6 +163,25 @@ function ForeverAlts:CreateSettingsPanel()
     topClose:Hide()
     sd.topClose = topClose
 
+    -- Phase 1 shellV3: [ General | Features ] sub-tab switcher inside Settings
+    local btnSubFeatures = ForeverAlts.CreateRetroButton(sd, "Features", 88, 28, function()
+        sd.activeSettingsPage = "features"
+        ForeverAlts:UpdateSettingsDialog()
+    end, 12)
+    btnSubFeatures:SetPoint("TOPRIGHT", sd, "TOPRIGHT", -16, -16)
+    AttachSettingsTooltip(btnSubFeatures, "Features", "Toggle tabs, tooltips, and experimental phase flags.")
+    btnSubFeatures:Hide()
+    sd.btnSubFeatures = btnSubFeatures
+
+    local btnSubGeneral = ForeverAlts.CreateRetroButton(sd, "General", 88, 28, function()
+        sd.activeSettingsPage = "general"
+        ForeverAlts:UpdateSettingsDialog()
+    end, 12)
+    btnSubGeneral:SetPoint("RIGHT", btnSubFeatures, "LEFT", -6, 0)
+    AttachSettingsTooltip(btnSubGeneral, "General Settings", "Configure themes, UI size, audio, and automations.")
+    btnSubGeneral:Hide()
+    sd.btnSubGeneral = btnSubGeneral
+
         -- Section 1: Themes
         local secTheme = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(secTheme, 13, "OUTLINE")
@@ -596,10 +615,13 @@ function ForeverAlts:ApplyFeatureVisibility()
         [11] = "tabConsumables",
     }
     local prevBtn = nil
+    local hideStandaloneFeatures = (self.IsShellV3Enabled and self:IsShellV3Enabled()) == true
     for _, navBtn in ipairs(mf.sidebarNavButtons) do
         local fKey = tabFeatureMap[navBtn.tabId]
         local visible = true
-        if fKey and self.IsFeatureEnabled then
+        if navBtn.tabId == 12 and hideStandaloneFeatures then
+            visible = false
+        elseif fKey and self.IsFeatureEnabled then
             visible = self:IsFeatureEnabled(fKey)
         end
         if visible then
@@ -695,8 +717,35 @@ function ForeverAlts:UpdateSettingsDialog()
     if settingsDialog.title then settingsDialog.title:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3]) end
     if settingsDialog.sub then settingsDialog.sub:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
     local v3On = (self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled()) == true
+    local shellV3On = (self.IsShellV3Enabled and self:IsShellV3Enabled()) == true
     local showLegacy = (not onFeatures) and (not v3On)
     local showV3 = (not onFeatures) and v3On
+
+    if settingsDialog.btnSubGeneral and settingsDialog.btnSubFeatures then
+        if shellV3On then
+            settingsDialog.btnSubGeneral:Show()
+            settingsDialog.btnSubFeatures:Show()
+            local genActive = not onFeatures
+            for _, pair in ipairs({ { settingsDialog.btnSubGeneral, genActive }, { settingsDialog.btnSubFeatures, onFeatures } }) do
+                local b, act = pair[1], pair[2]
+                if b.SetBackdropBorderColor then
+                    if act then b:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1)
+                    else b:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.7) end
+                end
+                if b.SetBackdropColor then
+                    if act then b:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.45)
+                    else b:SetBackdropColor(t.panelBg[1], t.panelBg[2], t.panelBg[3], 0.85) end
+                end
+                if b.label then
+                    if act then b.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
+                    else b.label:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
+                end
+            end
+        else
+            settingsDialog.btnSubGeneral:Hide()
+            settingsDialog.btnSubFeatures:Hide()
+        end
+    end
 
     if settingsDialog.secTheme then
         settingsDialog.secTheme:SetText(v3On and "Color Themes (4 Modern Palettes)" or "[ COLOR THEMES ]")

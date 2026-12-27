@@ -2632,6 +2632,18 @@ function ForeverAlts:CreateModernMainFrame()
         end
     end)
     searchBox:SetScript("OnEnterPressed", function(self)
+        local text = self:GetText() or ""
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() and text:match("^%s*>") then
+            local cmd = text:match("^%s*>%s*(.-)%s*$") or ""
+            self:SetText("")
+            if self.placeholder then self.placeholder:Show() end
+            if ForeverAlts.SetFilter then ForeverAlts:SetFilter("") end
+            self:ClearFocus()
+            if cmd ~= "" and ForeverAlts.ExecutePromptCommand then
+                ForeverAlts:ExecutePromptCommand(cmd)
+            end
+            return
+        end
         self:ClearFocus()
     end)
     frame.searchBox = searchBox
@@ -2654,6 +2666,10 @@ function ForeverAlts:CreateModernMainFrame()
     local initCharLp = ForeverAlts:CalculateCharacterLP(selChar)
     local initCharLpStr = ForeverAlts.FormatLP and ForeverAlts:FormatLP(initCharLp) or tostring(initCharLp)
     local btnPerk = CreateRetroButton(topBar, string.format("[ WELL RESTED: R%d · %s LP ]", initPerkRank, initCharLpStr), 170, 22, function(self)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            -- Phase 1 safety: status indicator is strictly read-only
+            return
+        end
         local curChar = ForeverAlts:GetSelectedOrCurChar()
         ForeverAlts:CycleWellRestedPerk(curChar)
         if MouseIsOver and MouseIsOver(self) and self:GetScript("OnEnter") then
@@ -2682,8 +2698,12 @@ function ForeverAlts:CreateModernMainFrame()
         end
         GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
-        GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            GameTooltip:AddLine("Read-only status. Use Change in Character Details to edit perk rank.", 0.7, 0.7, 0.7)
+        else
+            GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
+            GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        end
         GameTooltip:Show()
     end)
     btnPerk:SetScript("OnLeave", function(self)
@@ -2799,6 +2819,10 @@ function ForeverAlts:CreateModernMainFrame()
             if self.SetBackdropColor then self:SetBackdropColor(rR, rG, rB, 0.6) end
             local tR, tG, tB = ForeverAlts:Hex("text")
             self.label:SetTextColor(tR, tG, tB)
+            if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+                -- Phase 1: suppress sidebar tooltips that obscure table headers
+                return
+            end
             if GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 local bCount = self.badge and self.badge.text and self.badge.text:GetText()
@@ -3270,8 +3294,12 @@ function ForeverAlts:CreateModernMainFrame()
         end
         GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
-        GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            GameTooltip:AddLine("Read-only summary. Click Change to select rank (0-5).", 0.7, 0.7, 0.7)
+        else
+            GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
+            GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        end
         GameTooltip:Show()
     end)
     restedCard:SetScript("OnLeave", function(self)
@@ -3279,6 +3307,10 @@ function ForeverAlts:CreateModernMainFrame()
         GameTooltip:Hide()
     end)
     restedCard:SetScript("OnMouseDown", function(self)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            -- Phase 1 safety: card body click never modifies persistent perk rank
+            return
+        end
         local selChar = ForeverAlts:GetSelectedOrCurChar()
         ForeverAlts:CycleWellRestedPerk(selChar)
         ForeverAlts:UpdateDetailPanel(selChar)
@@ -4280,6 +4312,8 @@ function ForeverAlts:CreateModernMainFrame()
     local btnFocusEscape = _G["ForeverAltsCloseEscapeBtn"] or CreateFrame("Button", "ForeverAltsCloseEscapeBtn", frame)
     btnFocusEscape:SetScript("OnClick", function()
         local popups = {
+            "ForeverAltsCommandPalette",
+            "ForeverAltsPerkPicker",
             "ForeverAltsMailStreamPicker",
             "ForeverAltsGalleryFrame",
             "ForeverAltsRouteMapFrame",
@@ -4789,7 +4823,9 @@ function ForeverAlts:UpdateDetailPanel(charArg)
     if char.fullName or char.name then
         self.selectedCharKey = char.fullName or char.name
     end
-    dp:Show()
+    if not (self.IsShellV3Enabled and self:IsShellV3Enabled() and self.IsDetailDrawerOpen and not self:IsDetailDrawerOpen()) then
+        dp:Show()
+    end
 
     local brandR, brandG, brandB = self:Hex("brand")
     local textR, textG, textB = self:Hex("text")
@@ -6138,6 +6174,11 @@ function ForeverAlts:Render(force)
         self:UpdateFilterChips()
     end
 
+    -- Apply Phase 1 Modern App Shell layout (cmdBar, sidebar, contextual drawer)
+    if self.ApplyShellV3Layout then
+        self:ApplyShellV3Layout(mainFrame, activeTab)
+    end
+
     -- Tab 7 (Routing UX v2 Map Editor Mode)
     if activeTab == 7 and mailTabMode == "map" then
         local sd = self:GetSettingsDialog()
@@ -6252,7 +6293,7 @@ function ForeverAlts:Render(force)
         if sd and sd:IsShown() then
             sd:Hide()
         end
-        if mainFrame.detailPanel then
+        if mainFrame.detailPanel and not (self.IsShellV3Enabled and self:IsShellV3Enabled()) then
             mainFrame.detailPanel:Show()
         end
     end
@@ -6630,7 +6671,12 @@ function ForeverAlts:ApplyTheme()
             mainFrame.btnPerk:Show()
             local selChar = (self.GetSelectedOrCurChar and self:GetSelectedOrCurChar()) or (mainFrame.detailPanel and mainFrame.detailPanel.currentChar) or self:GetCurrentPlayer()
             local r = self:GetWellRestedRank(selChar)
-            mainFrame.btnPerk.label:SetText(string.format("[ PERK: R%d (+%d%%) ]", r, r * 4))
+            if self.IsShellV3Enabled and self:IsShellV3Enabled() then
+                local charLP = self:CalculateCharacterLP(selChar)
+                mainFrame.btnPerk.label:SetText(string.format("Well Rested: R%d · %s LP", r, self:FormatLP(charLP)))
+            else
+                mainFrame.btnPerk.label:SetText(string.format("[ PERK: R%d (+%d%%) ]", r, r * 4))
+            end
             mainFrame.btnPerk.label:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
         end
     end
