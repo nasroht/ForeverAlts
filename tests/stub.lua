@@ -598,6 +598,7 @@ local files = {
     "ui/tabs_bags.lua",
     "ui/tabs_settings.lua",
     "ui/tabs_routing_map.lua",
+    "ui/gallery.lua",
     "modules/tour.lua",
     "core.lua",
     "tests/selftest.lua",

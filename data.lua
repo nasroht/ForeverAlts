@@ -1352,6 +1352,7 @@ ForeverAlts.FEATURE_REGISTRY = {
     { key = "showTickingCooldownsOnOverview", category = "Dashboard Tabs & Alerts", label = "Ticking Cooldowns on Overview", desc = "Display active Transmute / Mooncloth countdown pills on Overview rows.", settingKey = "showTickingCooldownsOnOverview", default = true },
     { key = "trackSentMail", category = "Dashboard Tabs & Alerts", label = "Outgoing Sent-Mail Tracking", desc = "Track 30-day expiry countdowns for mail you send to same-ruleset alts.", settingKey = "trackSentMail", default = true },
     { key = "showWhatsNewPopup", category = "Dashboard Tabs & Alerts", label = "What's New Update Popup", desc = "Show the What's New dialog automatically after an addon version update.", settingKey = "showWhatsNewPopup", default = true },
+    { key = "designSystemV3", category = "Dashboard Tabs & Alerts", label = "Design System v3 (Phase 0)", desc = "Use the 4-theme Obsidian Gold token system, native WoW typography (no CRT font), and unified UI Size setting.", settingKey = "designSystemV3", default = false },
 }
 
 local FEATURE_BY_KEY = {}
@@ -1389,6 +1390,10 @@ end
 
 function ForeverAlts:IsRoutingUiV2Enabled()
     return self:IsFeatureEnabled("routingUiV2") == true
+end
+
+function ForeverAlts:IsDesignSystemV3Enabled()
+    return self:IsFeatureEnabled("designSystemV3") == true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)

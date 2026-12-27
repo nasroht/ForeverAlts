@@ -33,368 +33,24 @@ local probeString = nil
 local renderDirty = false
 
 -- ----------------------------------------------------------------------------
--- CRT Theme Definitions (With Syntax Coloring Hex Codes)
+-- Themes are sourced exclusively from theme.lua (ForeverAlts.THEME_TOKENS ->
+-- ForeverAlts.THEMES & ForeverAlts.THEME_MAP). Do not duplicate palettes here.
 -- ----------------------------------------------------------------------------
-ForeverAlts.THEMES = {
-    ["DEFAULT"] = {
-        name = "Default",
-        tag = "DEF",
-        bg = { 0.039, 0.055, 0.090, 0.96 }, -- near-black navy #0A0E17
-        panelBg = { 0.075, 0.102, 0.149, 0.92 }, -- dark slate #131A26
-        border = { 0.149, 0.200, 0.290, 0.85 }, -- subdued slate #26334A
-        primary = { 0.133, 0.827, 0.933 }, -- cyan selection and interactive #22D3EE
-        dim = { 0.533, 0.588, 0.671 }, -- muted grey secondary text #8896AB
-        highlight = { 0.984, 0.749, 0.141 }, -- amber/yellow recommendations #FBBF24
-        accent = { 0.133, 0.827, 0.933 }, -- cyan #22D3EE
-        ready = { 0.204, 0.827, 0.600 }, -- green ready/available #34D399
-        pending = { 0.961, 0.620, 0.043 }, -- amber warnings/capped XP #F59E0B
-        blocked = { 0.937, 0.267, 0.267 }, -- red errors/critical #EF4444
-        text = { 0.886, 0.910, 0.941 }, -- light grey primary text #E2E8F0
-        muted = { 0.533, 0.588, 0.671 }, -- muted grey secondary text #8896AB
-        rowOdd = { 0.075, 0.102, 0.149, 0.40 },
-        rowEven = { 0.106, 0.141, 0.212, 0.60 },
-        rowHover = { 0.149, 0.200, 0.290, 0.75 },
-        borderHex = "26334a",
-        primaryHex = "22d3ee",
-        dimHex = "8896ab",
-        highlightHex = "fbbf24",
-        textHex = "e2e8f0",
-        mutedHex = "8896ab",
-        accentHex = "22d3ee",
-        readyHex = "34d399",
-        pendingHex = "f59e0b",
-        blockedHex = "ef4444",
-        barFill = "|cff22d3ee",
-        barEmpty = "|cff1b2436",
-    },
-    ["BLIZZARD"] = {
-        name = "World of Warcraft Best Practice",
-        tag = "WOW",
-        bg = { 0.043, 0.055, 0.078, 0.96 }, -- deep neutral charcoal slate #0B0E14
-        panelBg = { 0.075, 0.090, 0.133, 0.92 }, -- elevated slate panel #131722
-        border = { 0.165, 0.200, 0.278, 0.85 }, -- clean 1px border #2A3347
-        primary = { 1.0, 0.820, 0.0 }, -- Blizzard Gold (NORMAL_FONT_COLOR) #FFD100
-        dim = { 0.690, 0.722, 0.784 }, -- high-contrast readable cool silver #B0B8C8
-        highlight = { 1.0, 0.90, 0.40 }, -- bright gold highlight #FFE566
-        accent = { 0.20, 0.85, 1.0 }, -- Blizzard cyan #33D9FF
-        ready = { 0.20, 1.0, 0.40 }, -- Blizzard green (GREEN_FONT_COLOR) #33FF66
-        pending = { 1.0, 0.69, 0.20 }, -- Blizzard orange (ORANGE_FONT_COLOR) #FFB033
-        blocked = { 1.0, 0.27, 0.27 }, -- Blizzard red (RED_FONT_COLOR) #FF4444
-        rowOdd = { 0.071, 0.082, 0.122, 0.40 },
-        rowEven = { 0.094, 0.114, 0.161, 0.60 },
-        rowHover = { 0.145, 0.176, 0.239, 0.75 },
-        borderHex = "2a3347",
-        primaryHex = "ffd100", -- Blizzard Gold
-        dimHex = "b0b8c8", -- readable cool silver
-        highlightHex = "ffe566",
-        textHex = "ffffff", -- crisp pure white
-        mutedHex = "b0b8c8", -- secondary text silver
-        accentHex = "33d9ff",
-        readyHex = "33ff66",
-        pendingHex = "ffb033",
-        blockedHex = "ff4444",
-        barFill = "|cff33d9ff",
-        barEmpty = "|cff1c2230",
-    },
-    ["DARK"] = {
-        name = "Dark Slate (Phase 1)",
-        tag = "DRK",
-        bg = { 0.059, 0.075, 0.102, 0.96 }, -- #0F131A
-        panelBg = { 0.090, 0.110, 0.149, 0.92 }, -- #171C26
-        border = { 0.169, 0.204, 0.271, 0.85 }, -- #2B3445
-        primary = { 0.910, 0.714, 0.290 }, -- #E8B64A
-        dim = { 0.604, 0.651, 0.722 }, -- #9AA6B8
-        highlight = { 1.0, 0.85, 0.40 },
-        accent = { 0.30, 0.76, 0.84 }, -- #4CC2D6
-        ready = { 0.20, 1.0, 0.40 },
-        pending = { 0.95, 0.72, 0.29 }, -- #F2B84B
-        blocked = { 1.0, 0.27, 0.27 },
-        rowOdd = { 0.090, 0.110, 0.149, 0.40 },
-        rowEven = { 0.137, 0.169, 0.227, 0.60 },
-        rowHover = { 0.169, 0.204, 0.271, 0.75 },
-        borderHex = "2b3445",
-        primaryHex = "e8b64a",
-        dimHex = "9aa6b8",
-        highlightHex = "ffd966",
-        textHex = "f3f5f8",
-        mutedHex = "9aa6b8",
-        accentHex = "4cc2d6",
-        readyHex = "33ff66",
-        pendingHex = "f2b84b",
-        blockedHex = "ff4444",
-        barFill = "|cff4cc2d6",
-        barEmpty = "|cff1a2230",
-    },
-    ["AMBER"] = {
-        name = "VT220 Amber",
-        tag = "AMB",
-        bg = { 0.063, 0.055, 0.031, 0.96 }, -- near-black brown #100E08
-        panelBg = { 0.098, 0.082, 0.047, 0.90 }, -- panel background #19150C
-        border = { 0.949, 0.788, 0.298, 0.85 }, -- primary amber #F2C94C
-        primary = { 0.949, 0.788, 0.298 }, -- #F2C94C
-        dim = { 0.663, 0.627, 0.549 }, -- secondary text #A9A08C
-        highlight = { 1.0, 0.827, 0.306 }, -- bright amber #FFD34E
-        accent = { 0.341, 0.839, 0.910 }, -- cyan #57D6E8
-        ready = { 0.333, 0.890, 0.604 }, -- green #55E39A
-        pending = { 1.0, 0.710, 0.278 }, -- orange #FFB547
-        blocked = { 1.0, 0.420, 0.420 }, -- red #FF6B6B
-        rowOdd = { 0.098, 0.082, 0.047, 0.12 },
-        rowEven = { 0.098, 0.082, 0.047, 0.32 },
-        rowHover = { 0.949, 0.788, 0.298, 0.25 },
-        borderHex = "f2c94c",
-        primaryHex = "f2c94c",
-        dimHex = "a9a08c",
-        highlightHex = "ffd34e",
-        textHex = "f4ead2", -- primary text #F4EAD2
-        mutedHex = "a9a08c", -- secondary text #A9A08C
-        accentHex = "57d6e8", -- cyan #57D6E8
-        readyHex = "55e39a", -- green #55E39A
-        pendingHex = "ffb547", -- orange #FFB547
-        blockedHex = "ff6b6b", -- red #FF6B6B
-        barFill = "|cfff2c94c",
-        barEmpty = "|cff4d3d19",
-    },
-    ["GREEN"] = {
-        name = "Phosphor CRT",
-        tag = "GRN",
-        bg = { 0.02, 0.05, 0.03, 0.96 },
-        panelBg = { 0.04, 0.08, 0.05, 0.90 },
-        border = { 0.0, 1.0, 0.4, 0.85 },
-        primary = { 0.0, 1.0, 0.4 },
-        dim = { 0.25, 0.65, 0.35 },
-        highlight = { 0.6, 1.0, 0.7 },
-        accent = { 0.341, 0.839, 0.910 },
-        ready = { 0.333, 0.890, 0.604 },
-        pending = { 1.0, 0.710, 0.278 },
-        blocked = { 1.0, 0.420, 0.420 },
-        rowOdd = { 0.04, 0.08, 0.05, 0.12 },
-        rowEven = { 0.04, 0.08, 0.05, 0.32 },
-        rowHover = { 0.0, 0.35, 0.15, 0.35 },
-        borderHex = "00ff66",
-        primaryHex = "00ff66",
-        dimHex = "3fa859",
-        highlightHex = "99ffb2",
-        textHex = "e8ffe8",
-        mutedHex = "5da671",
-        accentHex = "57d6e8",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cff00ff66",
-        barEmpty = "|cff1a6633",
-    },
-    ["CYAN"] = {
-        name = "Cyberdeck Cyan",
-        tag = "CYN",
-        bg = { 0.02, 0.05, 0.07, 0.96 },
-        panelBg = { 0.03, 0.08, 0.11, 0.90 },
-        border = { 0.0, 0.85, 1.0, 0.85 },
-        primary = { 0.2, 0.9, 1.0 },
-        dim = { 0.2, 0.55, 0.75 },
-        highlight = { 0.7, 1.0, 1.0 },
-        accent = { 0.341, 0.839, 0.910 },
-        ready = { 0.333, 0.890, 0.604 },
-        pending = { 1.0, 0.710, 0.278 },
-        blocked = { 1.0, 0.420, 0.420 },
-        rowOdd = { 0.03, 0.08, 0.11, 0.12 },
-        rowEven = { 0.03, 0.08, 0.11, 0.32 },
-        rowHover = { 0.05, 0.25, 0.35, 0.35 },
-        borderHex = "00d9ff",
-        primaryHex = "33e6ff",
-        dimHex = "338cbf",
-        highlightHex = "b3ffff",
-        textHex = "e0f7fc",
-        mutedHex = "5695ab",
-        accentHex = "57d6e8",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cff00e5ff",
-        barEmpty = "|cff004f66",
-    },
-    ["MONO"] = {
-        name = "VT100 Monochrome",
-        tag = "MON",
-        bg = { 0.04, 0.04, 0.04, 0.96 },
-        panelBg = { 0.08, 0.08, 0.08, 0.90 },
-        border = { 0.8, 0.8, 0.8, 0.85 },
-        primary = { 0.9, 0.9, 0.9 },
-        dim = { 0.5, 0.5, 0.5 },
-        highlight = { 1.0, 1.0, 1.0 },
-        accent = { 0.85, 0.85, 0.85 },
-        ready = { 0.8, 0.95, 0.8 },
-        pending = { 0.95, 0.85, 0.7 },
-        blocked = { 0.95, 0.7, 0.7 },
-        rowOdd = { 0.08, 0.08, 0.08, 0.12 },
-        rowEven = { 0.08, 0.08, 0.08, 0.32 },
-        rowHover = { 0.25, 0.25, 0.25, 0.35 },
-        borderHex = "cccccc",
-        primaryHex = "e6e6e6",
-        dimHex = "808080",
-        highlightHex = "ffffff",
-        textHex = "f0f0f0",
-        mutedHex = "999999",
-        accentHex = "d9d9d9",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cffd8d8d8",
-        barEmpty = "|cff555555",
-    },
-    ["COLORBLIND"] = {
-        name = "Phosphor Safe",
-        tag = "SAFE",
-        bg = { 0.02, 0.04, 0.08, 0.96 },
-        panelBg = { 0.04, 0.07, 0.14, 0.90 },
-        border = { 0.25, 0.65, 1.0, 0.85 },
-        primary = { 0.35, 0.75, 1.0 },
-        dim = { 0.40, 0.58, 0.78 },
-        highlight = { 1.0, 0.85, 0.2 },
-        accent = { 1.0, 0.85, 0.2 },
-        ready = { 0.35, 0.75, 1.0 },
-        pending = { 1.0, 0.85, 0.2 },
-        blocked = { 0.95, 0.45, 0.2 },
-        rowOdd = { 0.04, 0.07, 0.14, 0.12 },
-        rowEven = { 0.04, 0.07, 0.14, 0.32 },
-        rowHover = { 0.08, 0.20, 0.38, 0.35 },
-        borderHex = "40a6ff",
-        primaryHex = "59bfff",
-        dimHex = "6694c7",
-        highlightHex = "ffd933",
-        textHex = "e6f2ff",
-        mutedHex = "7aa3cc",
-        accentHex = "ffd933",
-        readyHex = "59bfff",
-        pendingHex = "ffd933",
-        blockedHex = "f27333",
-        barFill = "|cff40a6ff",
-        barEmpty = "|cff14334d",
-    },
-    ["SYNTHWAVE"] = {
-        name = "Synthwave CRT",
-        tag = "SYN",
-        bg = { 0.06, 0.02, 0.08, 0.96 },
-        panelBg = { 0.10, 0.03, 0.13, 0.90 },
-        border = { 1.0, 0.20, 0.60, 0.85 },
-        primary = { 1.0, 0.35, 0.70 },
-        dim = { 0.65, 0.25, 0.65 },
-        highlight = { 0.20, 0.95, 1.0 },
-        accent = { 0.20, 0.95, 1.0 },
-        ready = { 0.20, 0.95, 1.0 },
-        pending = { 1.0, 0.75, 0.20 },
-        blocked = { 1.0, 0.25, 0.35 },
-        rowOdd = { 0.10, 0.03, 0.13, 0.12 },
-        rowEven = { 0.10, 0.03, 0.13, 0.32 },
-        rowHover = { 0.35, 0.12, 0.35, 0.35 },
-        borderHex = "ff3399",
-        primaryHex = "ff59b2",
-        dimHex = "a640a6",
-        highlightHex = "33f2ff",
-        textHex = "ffe6f2",
-        mutedHex = "b36b9e",
-        accentHex = "33f2ff",
-        readyHex = "33f2ff",
-        pendingHex = "ffc033",
-        blockedHex = "ff4059",
-        barFill = "|cffff3399",
-        barEmpty = "|cff4d1433",
-    },
-    ["DRACULA"] = {
-        name = "Dracula Terminal",
-        tag = "DRA",
-        bg = { 0.05, 0.05, 0.08, 0.96 },
-        panelBg = { 0.09, 0.09, 0.14, 0.90 },
-        border = { 0.74, 0.58, 0.98, 0.85 },
-        primary = { 0.95, 0.95, 0.96 },
-        dim = { 0.38, 0.44, 0.64 },
-        highlight = { 0.31, 0.98, 0.48 },
-        accent = { 0.55, 0.91, 0.99 },
-        ready = { 0.31, 0.98, 0.48 },
-        pending = { 1.0, 0.72, 0.42 },
-        blocked = { 1.0, 0.33, 0.33 },
-        rowOdd = { 0.09, 0.09, 0.14, 0.12 },
-        rowEven = { 0.09, 0.09, 0.14, 0.32 },
-        rowHover = { 0.28, 0.30, 0.42, 0.35 },
-        borderHex = "bd93f9",
-        primaryHex = "f8f8f2",
-        dimHex = "6272a4",
-        highlightHex = "50fa7b",
-        textHex = "f8f8f2",
-        mutedHex = "6272a4",
-        accentHex = "8be9fd",
-        readyHex = "50fa7b",
-        pendingHex = "ffb86c",
-        blockedHex = "ff5555",
-        barFill = "|cffbd93f9",
-        barEmpty = "|cff382b4a",
-    },
-    ["OBSIDIAN"] = {
-        name = "Obsidian Gold",
-        tag = "OBS",
-        bg = { 0.055, 0.051, 0.043, 0.96 },
-        panelBg = { 0.078, 0.067, 0.051, 0.92 },
-        text = { 0.937, 0.925, 0.902 },
-        muted = { 0.627, 0.588, 0.525 },
-        primary = { 0.941, 0.753, 0.251 },
-        secondary = { 0.780, 0.608, 0.231 },
-        border = { 0.290, 0.231, 0.133 },
-        dim = { 0.431, 0.400, 0.349 },
-        highlight = { 1.0, 0.820, 0.0 },
-        accent = { 0.392, 0.784, 0.961 },
-        ready = { 0.290, 0.820, 0.396 },
-        pending = { 0.961, 0.690, 0.255 },
-        blocked = { 0.898, 0.357, 0.357 },
-        rowOdd = { 0.078, 0.067, 0.051, 0.30 },
-        rowEven = { 0.118, 0.102, 0.078, 0.50 },
-        rowHover = { 0.220, 0.180, 0.110, 0.55 },
-        primaryHex = "f0c040",
-        secondaryHex = "c79b3b",
-        borderHex = "4a3b22",
-        dimHex = "6e6659",
-        highlightHex = "ffd100",
-        textHex = "efece6",
-        mutedHex = "a09686",
-        accentHex = "64c8f5",
-        readyHex = "4ad165",
-        pendingHex = "f5b041",
-        blockedHex = "e55b5b",
-        barFill = "|cffc79b3b",
-        barEmpty = "|cff2f2618",
-    },
-}
-
-ForeverAlts.THEME_MAP = {
-    default = "DEFAULT",
-    def = "DEFAULT",
-    blizzard = "BLIZZARD",
-    blizz = "BLIZZARD",
-    wow = "BLIZZARD",
-    dark = "DARK",
-    drk = "DARK",
-    amber = "AMBER",
-    amb = "AMBER",
-    green = "GREEN",
-    grn = "GREEN",
-    cyan = "CYAN",
-    cyn = "CYAN",
-    mono = "MONO",
-    safe = "COLORBLIND",
-    colorblind = "COLORBLIND",
-    cb = "COLORBLIND",
-    synthwave = "SYNTHWAVE",
-    syn = "SYNTHWAVE",
-    dracula = "DRACULA",
-    dra = "DRACULA",
-    obsidian = "OBSIDIAN",
-    obs = "OBSIDIAN",
-}
-
 local THEME_ORDER = { "DEFAULT", "BLIZZARD", "AMBER", "GREEN", "CYAN", "MONO", "COLORBLIND", "SYNTHWAVE", "DRACULA", "OBSIDIAN" }
 local SCALES = { 0.8, 0.9, 1.0, 1.15, 1.3, 1.45 }
 
-function ForeverAlts:GetTheme()
-    local key = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or "DEFAULT"
-    local t = self.THEMES[key] or self.THEMES["DEFAULT"] or self.THEMES["BLIZZARD"] or self.THEMES["AMBER"]
+function ForeverAlts:GetTheme(overrideKey)
+    local key = overrideKey
+    if not key then
+        key = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or nil
+        if self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled() and self.ResolveModernThemeKey then
+            key = self:ResolveModernThemeKey(key)
+        else
+            key = key or "DEFAULT"
+        end
+    end
+    local themes = self.THEMES or {}
+    local t = themes[key] or themes["OBSIDIAN"] or themes["DEFAULT"] or themes["BLIZZARD"] or {}
     -- Ensure non-nil fallbacks for design tokens
     t.bg = t.bg or { 0.039, 0.055, 0.090, 0.96 }
     t.border = t.border or { 0.149, 0.200, 0.290, 0.85 }
@@ -444,7 +100,7 @@ end
 -- Typography & Monospace Helpers
 -- ----------------------------------------------------------------------------
 function ForeverAlts:GetFontPath(isMono)
-    if isMono then
+    if isMono and not (self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled()) then
         return FONT_MONO
     end
     return _G["STANDARD_TEXT_FONT"] or FONT_NORMAL or "Fonts\\FRIZQT__.TTF"
@@ -1625,6 +1281,42 @@ function ForeverAlts:CycleScale()
     end
     self:SetScale(nextScale)
     self:Render()
+end
+
+function ForeverAlts:GetUISize()
+    local s = ForeverAltsDB and ForeverAltsDB.settings
+    if s and s.uiSize and self.UI_SIZES and self.UI_SIZES[s.uiSize] then
+        return s.uiSize
+    end
+    local curScale = (s and self.NormalizeScale and self:NormalizeScale(s.scale)) or (s and tonumber(s.scale)) or 1.0
+    local bestKey = "standard"
+    local bestDist = math.huge
+    for _, k in ipairs(self.UI_SIZE_ORDER or { "compact", "standard", "large", "xlarge" }) do
+        local def = self.UI_SIZES and self.UI_SIZES[k]
+        if def then
+            local d = math.abs(def.scale - curScale)
+            if d < bestDist then
+                bestDist = d
+                bestKey = k
+            end
+        end
+    end
+    return bestKey
+end
+
+function ForeverAlts:SetUISize(sizeKey)
+    local def = self.UI_SIZES and self.UI_SIZES[sizeKey]
+    if not def then return false end
+    if ForeverAltsDB and ForeverAltsDB.settings then
+        ForeverAltsDB.settings.uiSize = def.key
+        ForeverAltsDB.settings.fontSize = def.fontSize
+    end
+    self:SetScale(def.scale, true)
+    if mainFrame then
+        self:UpdateAllFonts(def.fontSize)
+        self:Render()
+    end
+    return true
 end
 
 function ForeverAlts:SetFontSize(size, skipScale)
@@ -4589,6 +4281,7 @@ function ForeverAlts:CreateModernMainFrame()
     btnFocusEscape:SetScript("OnClick", function()
         local popups = {
             "ForeverAltsMailStreamPicker",
+            "ForeverAltsGalleryFrame",
             "ForeverAltsRouteMapFrame",
             "ForeverAltsConfirmPopup",
             "ForeverAltsMailRouteDialog",

@@ -246,6 +246,61 @@ function ForeverAlts:CreateSettingsPanel()
             table.insert(sd.scaleButtons, btn)
         end
 
+        -- Design System v3 Controls (shown only when designSystemV3 is ON)
+        sd.modernThemeButtons = {}
+        local modernOrder = ForeverAlts.MODERN_THEME_ORDER or { "OBSIDIAN", "MIDNIGHT", "COLORBLIND", "GRAPHITE" }
+        for i, tKey in ipairs(modernOrder) do
+            local tok = ForeverAlts.THEME_TOKENS and ForeverAlts.THEME_TOKENS[tKey]
+            local tName = (tok and tok.name) or tKey
+            local tDesc = (tok and tok.desc) or "Switch the dashboard color palette immediately."
+            local col = (i - 1) % 2
+            local row = math.floor((i - 1) / 2)
+            local btn = ForeverAlts.CreateRetroButton(sd, tName, 310, 28, function()
+                ForeverAltsDB.settings = ForeverAltsDB.settings or {}
+                ForeverAltsDB.settings.theme = tKey
+                ForeverAltsDB.settings.themeExplicit = true
+                ForeverAltsDB.settings.blizzUiPreview = (tKey == "OBSIDIAN")
+                ForeverAlts:ApplyTheme()
+                ForeverAlts:Render()
+                ForeverAlts:UpdateSettingsDialog()
+            end, 12)
+            btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + (col * 322), -94 - (row * 34))
+            btn.themeKey = tKey
+            btn.themeName = tName
+            AttachSettingsTooltip(btn, "Theme: " .. tName, tDesc)
+            btn:Hide()
+            table.insert(sd.modernThemeButtons, btn)
+        end
+
+        local btnOpenGallery = ForeverAlts.CreateRetroButton(sd, "Open Component Gallery", 200, 28, function()
+            if ForeverAlts.OpenGallery then
+                ForeverAlts:OpenGallery()
+            end
+        end, 12)
+        btnOpenGallery:SetPoint("TOPLEFT", sd, "TOPLEFT", 452, -62)
+        AttachSettingsTooltip(btnOpenGallery, "Component Gallery", "Preview every Design System v3 component across all 4 themes (/falts gallery).")
+        btnOpenGallery:Hide()
+        sd.btnOpenGallery = btnOpenGallery
+
+        sd.uiSizeButtons = {}
+        local uiSizeOrder = ForeverAlts.UI_SIZE_ORDER or { "compact", "standard", "large", "xlarge" }
+        for i, sKey in ipairs(uiSizeOrder) do
+            local sDef = ForeverAlts.UI_SIZES and ForeverAlts.UI_SIZES[sKey]
+            local sLabel = (sDef and sDef.label) or sKey
+            local btn = ForeverAlts.CreateRetroButton(sd, sLabel, 152, 28, function()
+                if ForeverAlts.SetUISize then
+                    ForeverAlts:SetUISize(sKey)
+                end
+                ForeverAlts:UpdateSettingsDialog()
+            end, 12)
+            btn:SetPoint("TOPLEFT", sd, "TOPLEFT", 20 + ((i - 1) * 160), -226)
+            btn.sizeKey = sKey
+            btn.sizeLabel = sLabel
+            AttachSettingsTooltip(btn, "UI Size: " .. sLabel, "Sets window scale and base text size together in one step.")
+            btn:Hide()
+            table.insert(sd.uiSizeButtons, btn)
+        end
+
         -- Section 4: Interface & Automation Toggles
         local secToggles = sd:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(secToggles, 13, "OUTLINE")
@@ -639,15 +694,30 @@ function ForeverAlts:UpdateSettingsDialog()
 
     if settingsDialog.title then settingsDialog.title:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3]) end
     if settingsDialog.sub then settingsDialog.sub:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
-    if settingsDialog.secTheme then settingsDialog.secTheme:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.secFont then settingsDialog.secFont:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
-    if settingsDialog.secScale then settingsDialog.secScale:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
+    local v3On = (self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled()) == true
+    local showLegacy = (not onFeatures) and (not v3On)
+    local showV3 = (not onFeatures) and v3On
+
+    if settingsDialog.secTheme then
+        settingsDialog.secTheme:SetText(v3On and "Color Themes (4 Modern Palettes)" or "[ COLOR THEMES ]")
+        settingsDialog.secTheme:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
+    end
+    if settingsDialog.secFont then
+        settingsDialog.secFont:SetText(v3On and "UI Size (Scale + Text)" or "[ INTERFACE FONT SIZE ]")
+        settingsDialog.secFont:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
+    end
+    if settingsDialog.secScale then
+        if showV3 then settingsDialog.secScale:Hide() elseif not onFeatures then settingsDialog.secScale:Show() end
+        settingsDialog.secScale:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
+    end
     if settingsDialog.secToggles then settingsDialog.secToggles:SetTextColor(t.primary[1], t.primary[2], t.primary[3]) end
     if settingsDialog.tip then settingsDialog.tip:SetTextColor(t.dim[1], t.dim[2], t.dim[3]) end
 
-    -- Theme buttons
+    -- Theme buttons (legacy 10 vs modern 4)
     local curTheme = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or "DEFAULT"
+    local curModernTheme = (self.ResolveModernThemeKey and self:ResolveModernThemeKey(curTheme)) or curTheme
     for _, btn in ipairs(settingsDialog.themeButtons or {}) do
+        if showLegacy then btn:Show() else btn:Hide() end
         local isSel = (btn.themeKey == curTheme)
         btn.isSelected = isSel
         btn.label:SetText(string.format("%s %s", isSel and "[*]" or "[ ]", btn.themeName or ""))
@@ -663,9 +733,37 @@ function ForeverAlts:UpdateSettingsDialog()
         end
     end
 
-    -- Font size buttons
+    for _, btn in ipairs(settingsDialog.modernThemeButtons or {}) do
+        if showV3 then btn:Show() else btn:Hide() end
+        local isSel = (btn.themeKey == curModernTheme)
+        btn.isSelected = isSel
+        btn.label:SetText(btn.themeName or btn.themeKey or "")
+        if isSel then
+            btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
+            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
+            if btn.SetBackdropColor then btn:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.45) end
+        else
+            btn.label:SetTextColor(t.text[1], t.text[2], t.text[3])
+            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.75) end
+            local pBg = t.panelBg or { 0.078, 0.067, 0.051, 0.90 }
+            if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.85) end
+        end
+    end
+
+    if settingsDialog.btnOpenGallery then
+        if showV3 then settingsDialog.btnOpenGallery:Show() else settingsDialog.btnOpenGallery:Hide() end
+        if settingsDialog.btnOpenGallery.label then
+            settingsDialog.btnOpenGallery.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
+        end
+        if settingsDialog.btnOpenGallery.SetBackdropBorderColor then
+            settingsDialog.btnOpenGallery:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 0.85)
+        end
+    end
+
+    -- Font size buttons (legacy only)
     local curFont = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.fontSize) or 18
     for _, btn in ipairs(settingsDialog.fontButtons or {}) do
+        if showLegacy then btn:Show() else btn:Hide() end
         local isSel = (btn.fontSize == curFont)
         btn.isSelected = isSel
         local base = (btn.fontSize == 18) and string.format("%dpx*", btn.fontSize) or string.format("%dpx", btn.fontSize)
@@ -682,9 +780,10 @@ function ForeverAlts:UpdateSettingsDialog()
         end
     end
 
-    -- Scale buttons
+    -- Scale buttons (legacy only)
     local curScale = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.scale) or 1.0
     for _, btn in ipairs(settingsDialog.scaleButtons or {}) do
+        if showLegacy then btn:Show() else btn:Hide() end
         local isSel = (math.abs(btn.scaleVal - curScale) < 0.05)
         btn.isSelected = isSel
         local pct = math.floor(btn.scaleVal * 100 + 0.5)
@@ -699,6 +798,25 @@ function ForeverAlts:UpdateSettingsDialog()
             if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.dim[1], t.dim[2], t.dim[3], 0.4) end
             local pBg = t.panelBg or { 0.098, 0.082, 0.047, 0.90 }
             if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.75) end
+        end
+    end
+
+    -- Unified 4-step UI Size buttons (Design System v3 only)
+    local curUISize = (self.GetUISize and self:GetUISize()) or "standard"
+    for _, btn in ipairs(settingsDialog.uiSizeButtons or {}) do
+        if showV3 then btn:Show() else btn:Hide() end
+        local isSel = (btn.sizeKey == curUISize)
+        btn.isSelected = isSel
+        btn.label:SetText(btn.sizeLabel or btn.sizeKey or "")
+        if isSel then
+            btn.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
+            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 1) end
+            if btn.SetBackdropColor then btn:SetBackdropColor(t.border[1], t.border[2], t.border[3], 0.45) end
+        else
+            btn.label:SetTextColor(t.text[1], t.text[2], t.text[3])
+            if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.75) end
+            local pBg = t.panelBg or { 0.078, 0.067, 0.051, 0.90 }
+            if btn.SetBackdropColor then btn:SetBackdropColor(pBg[1], pBg[2], pBg[3], 0.85) end
         end
     end
 

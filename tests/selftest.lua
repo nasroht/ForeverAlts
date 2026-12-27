@@ -11380,6 +11380,119 @@ function ForeverAlts:RunSelfTest()
         runRoutingUiV2Tests()
     end
 
+    do -- Phase 0: Design System v3 & Component Gallery
+        local function runPhase0Tests()
+            local prevSettings = ForeverAltsDB and ForeverAltsDB.settings and {}
+            if ForeverAltsDB and ForeverAltsDB.settings then
+                for k, v in pairs(ForeverAltsDB.settings) do prevSettings[k] = v end
+            end
+            local prevInCombat = InCombatLockdown
+            local okAll, errAll = pcall(function()
+                -- 1. Single-source theme table & 4 modern themes
+                Assert(self.MODERN_THEME_ORDER and #self.MODERN_THEME_ORDER == 4,
+                    "Phase0 Themes: MODERN_THEME_ORDER has exactly 4 themes")
+                for _, tk in ipairs(self.MODERN_THEME_ORDER) do
+                    local tok = self.THEME_TOKENS and self.THEME_TOKENS[tk]
+                    local leg = self.THEMES and self.THEMES[tk]
+                    Assert(tok ~= nil and leg ~= nil, "Phase0 Themes: " .. tk .. " exists in both THEME_TOKENS and derived THEMES")
+                    Assert(leg and type(leg.accent) == "table" and type(leg.ready) == "table"
+                        and type(leg.pending) == "table" and type(leg.blocked) == "table"
+                        and type(leg.rowOdd) == "table" and type(leg.rowEven) == "table" and type(leg.rowHover) == "table",
+                        "Phase0 Themes: " .. tk .. " has complete RGB tables")
+                end
+
+                -- 2. Legacy theme migration map
+                Assert(self:ResolveModernThemeKey("AMBER") == "OBSIDIAN", "Phase0 Migration: AMBER -> OBSIDIAN")
+                Assert(self:ResolveModernThemeKey("DEFAULT") == "MIDNIGHT", "Phase0 Migration: DEFAULT -> MIDNIGHT")
+                Assert(self:ResolveModernThemeKey("BLIZZARD") == "MIDNIGHT", "Phase0 Migration: BLIZZARD -> MIDNIGHT")
+                Assert(self:ResolveModernThemeKey("SYNTHWAVE") == "MIDNIGHT", "Phase0 Migration: SYNTHWAVE -> MIDNIGHT")
+                Assert(self:ResolveModernThemeKey("DRACULA") == "MIDNIGHT", "Phase0 Migration: DRACULA -> MIDNIGHT")
+                Assert(self:ResolveModernThemeKey("MONO") == "GRAPHITE", "Phase0 Migration: MONO -> GRAPHITE")
+                Assert(self:ResolveModernThemeKey("LIGHT") == "GRAPHITE", "Phase0 Migration: LIGHT -> GRAPHITE")
+                Assert(self:ResolveModernThemeKey("COLORBLIND") == "COLORBLIND", "Phase0 Migration: COLORBLIND -> COLORBLIND")
+                Assert(self:ResolveModernThemeKey("UNKNOWN_XYZ") == "OBSIDIAN", "Phase0 Migration: unknown -> OBSIDIAN")
+
+                -- 3. designSystemV3 feature flag (default OFF) & native font retirement
+                local flag = self.GetFeatureDef and self:GetFeatureDef("designSystemV3")
+                Assert(flag ~= nil and flag.default == false, "Phase0 Flag: designSystemV3 registered with default=false")
+                ForeverAltsDB.settings.designSystemV3 = false
+                Assert(self:IsDesignSystemV3Enabled() == false, "Phase0 Flag: OFF when false")
+                local legacyMono = self:GetFontPath(true)
+                Assert(legacyMono and legacyMono:find("VT323") ~= nil, "Phase0 Font: VT323 preserved when designSystemV3 OFF")
+                ForeverAltsDB.settings.designSystemV3 = true
+                Assert(self:IsDesignSystemV3Enabled() == true, "Phase0 Flag: ON when true")
+                local v3Mono = self:GetFontPath(true)
+                Assert(v3Mono and v3Mono:find("VT323") == nil, "Phase0 Font: VT323 retired when designSystemV3 ON")
+
+                -- 4. Unified 4-step UI Size setting
+                Assert(self.UI_SIZE_ORDER and #self.UI_SIZE_ORDER == 4, "Phase0 UISize: 4 steps defined")
+                Assert(self:SetUISize("large") == true and self:GetUISize() == "large"
+                    and math.abs((ForeverAltsDB.settings.scale or 0) - 1.15) < 0.01,
+                    "Phase0 UISize: SetUISize('large') sets 1.15 scale and persists key")
+
+                -- 5. Settings v3 controls toggle cleanly
+                local sd = self:CreateSettingsPanel()
+                self:UpdateSettingsDialog()
+                Assert(sd.modernThemeButtons and #sd.modernThemeButtons == 4
+                    and sd.uiSizeButtons and #sd.uiSizeButtons == 4
+                    and sd.btnOpenGallery ~= nil,
+                    "Phase0 Settings: 4 modern themes, 4 UI size buttons, and Gallery button exist")
+                Assert(sd.modernThemeButtons[1]:IsShown() == true and sd.themeButtons[1]:IsShown() == false,
+                    "Phase0 Settings: v3 hides legacy 10-theme buttons and shows 4 modern ones")
+
+                -- 6. RoutingKit Row, Header, EmptyState min sizes & pooling
+                local rk = self.RoutingKit
+                local holder = CreateFrame("Frame", nil, UIParent)
+                local rowPool = rk.Pool.New(function(p)
+                    return rk.Row(p, nil, { height = 20 })
+                end, function(r) r:Hide() end)
+                local r1 = rowPool:Acquire(holder)
+                Assert((r1._lastSetHeight or r1:GetHeight()) >= 28, "Phase0 RoutingKit.Row: height clamped >= 28px")
+                rowPool:ReleaseAll()
+                local r2 = rowPool:Acquire(holder)
+                Assert(r1 == r2, "Phase0 RoutingKit.Row: pool reuses existing frame")
+                local hdr = rk.Header(holder)
+                hdr:SetContent("Test Header", "Sub line", "Action", function() end)
+                Assert(hdr.primaryBtn:IsShown() and hdr.primaryBtn:GetHeight() >= 28,
+                    "Phase0 RoutingKit.Header: shows primary CTA >= 28px")
+                local empty = rk.EmptyState(holder)
+                empty:SetContent("All clear", "Nothing to do.", "Next: 4d 2h", nil, nil)
+                Assert(empty.title:GetText() == "All clear" and not empty.ctaBtn:IsShown(),
+                    "Phase0 RoutingKit.EmptyState: displays All clear without unused CTA")
+
+                -- 7. Component Gallery: non-mutating theme preview, strata, combat guard, ESC close
+                ForeverAltsDB.settings.theme = "OBSIDIAN"
+                InCombatLockdown = function() return true end
+                Assert(self:OpenGallery() == false, "Phase0 Gallery: refuses to open during combat")
+                InCombatLockdown = function() return false end
+                Assert(self:OpenGallery("MIDNIGHT") == true, "Phase0 Gallery: opens cleanly outside combat")
+                local gf = self:GetGalleryFrame()
+                Assert(gf ~= nil and gf:IsShown() == true and gf.previewTheme == "MIDNIGHT",
+                    "Phase0 Gallery: previews requested theme")
+                Assert(ForeverAltsDB.settings.theme == "OBSIDIAN",
+                    "Phase0 Gallery: previewing theme NEVER mutates SavedVariables")
+                for _, tk in ipairs(self.MODERN_THEME_ORDER) do
+                    gf.previewTheme = tk
+                    self:RenderGallery()
+                end
+                Assert(ForeverAltsDB.settings.theme == "OBSIDIAN",
+                    "Phase0 Gallery: cycling all 4 themes leaves saved theme untouched")
+                self:CloseGallery()
+                Assert(gf:IsShown() == false, "Phase0 Gallery: CloseGallery hides frame")
+            end)
+
+            InCombatLockdown = prevInCombat
+            if ForeverAltsDB and prevSettings then
+                ForeverAltsDB.settings = prevSettings
+            end
+            if self.UpdateSettingsDialog then
+                pcall(function() self:UpdateSettingsDialog() end)
+            end
+            Assert(okAll, "Phase 0: Test block error: " .. tostring(errAll))
+        end
+        runPhase0Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db
