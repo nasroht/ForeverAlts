@@ -5,6 +5,26 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-27
+
+### Added
+- **Obsidian Gold Design System (`theme.lua`, `ui/routing_kit.lua`, `ui/gallery.lua`)**: Single authoritative token source powering 4 modern themes (`OBSIDIAN`, `MIDNIGHT`, `COLORBLIND`, `GRAPHITE`) with automatic legacy theme migration (`THEME_MIGRATION`), native WoW typography (`STANDARD_TEXT_FONT`, 4-step `12/14/16/19pt` scale), unified 4-step `UI Size` (`Compact 85%`, `Standard 100%`, `Large 115%`, `Extra Large 130%`), expanded `RoutingKit` components (`Row`, `Header`, `EmptyState`), and `/falts gallery`.
+- **Modern App Shell (`ui/shell.lua`)**: Dual-purpose top search bar with `>` Command Palette + `Commands` popover, collapsible contextual right detail drawer, explicit Well Rested `R0–R5` perk picker (`Change` button — top badge & rested card are read-only), and `Features` folded into `Settings` (`[ General | Features ]`).
+- **Unified Action Center (`ui/tabs_action_center.lua`)**: New default landing view aggregating capped rested XP (excluding Bank Alts), profession training with faction trainer locations, ready trade cooldowns, expiring mail, and active lockouts, plus an `"All clear"` empty state and friendly `"Welcome to ForeverAlts"` first-run state for 0–1 alt rosters.
+- **Mail Routing Materials Grid (`ui/tabs_mail.lua`)**: Default Tab 7 view is now **`Material -> Goes to -> Why -> Change`**, with a 3-way `[ Materials | By Alt | How it works ]` switcher, collapsed excluded alts in `By Alt`, auxiliary stream resolution for Mage Scrolls / Cooking / First Aid, and the 9-gate diagram + item trace inside `How it works`.
+- **Unified Split Mailbox Control (`ui/mailbox.lua`)**: Compact split button (`98×22` + `22×22` mode dropdown) on `SendMailFrame` replacing the three bracket buttons with one coherent switcher across **Materials** (`Auto-Fill`), **Consumables** (`Buffs`), and **Petty Cash** (`Top Up`), preserving Right-Click auto-send and Shift+Left-Click partial flushing.
+
+### Changed
+- **Clean Overview & Quieter Reference Tabs (`ui/tabs_overview.lua`, `ui.lua`)**: Next Session collapses to a 38px quiet strip when 0 alts are urgent, shows a single status pill per row (amber `Train <Prof>`, never red), hides zero-count and redundant single-faction filter chips, removes `[CITY]` and single-faction subline noise, excludes Bank Alts from the `Capped` chip, and simplifies `Professions` and `World & Locks`.
+- **Bags & Consumables v2 (`ui/tabs_bags.lua`, `ui/tabs_consumables.lua`, `ui.lua`)**: Level-aware bag upgrade thresholds (`Lv 1–9` empty slots only, `Lv 10–29` `<10`, `Lv 30–49` `<12`, `Lv 50+` `<14`, Bank Alts exempt), clean purchased bank tabs + 1 `+ Next` placeholder, consolidated `Options [v]` header menu, shared waiting banner de-duplication (keeping `Find sources` and `Why?` visible on waiting cards across all 6 categories), and non-red 4-state `12pt`/`28px` Targets cells.
+- **Permanent Redesign Cutover (`data.lua`, `ui/tabs_settings.lua`)**: Retired all 8 temporary UI rollout flags (`routingUiV2`, `designSystemV3`, `shellV3`, `overviewV3`, `actionCenterV3`, `mailV3`, `bagsConsV3`, `polishV3`) from `FEATURE_REGISTRY` so the v2.0.0 experience is always active. Functional routing, tooltip, tab-visibility, and automation preferences remain configurable.
+
+### Fixed
+- **Expanded Buff Food Recognition (`modules/potions.lua`)**: Added **Blood Sausage** (`3220`, Req Lv 5, `+3 Strength` + `+5% kill XP`) to `food_str` (lowering its min-level gate from `45` to `5`), **Spiced Wolf Meat** (`2680`) to `food_agi`, and Classic/Forever Well Fed foods (`724`, `1082`, `3727`, `12210`, `3729`, `17222`, `18045`) to `food_stam`.
+- **`LIGHT -> GRAPHITE` Toggle Contrast (`ui/widgets.lua`)**: `IsLightThemeActive()` now derives light/dark mode strictly from the resolved theme's panel luminance instead of the raw `"LIGHT"` string, preventing inverted dark-on-dark toggle text for users migrating from the legacy Light theme.
+- **Consumables Header Overlap & Stream Picker Tooltips (`ui.lua`, `ui/tabs_mail.lua`)**: Fixed `Auto-Send: ON` overlapping `Fill Mail (0)` in Targets view, kept `Find sources` accessible on all 6 categories when `sharedWait` hides redundant pills, and fixed `ForeverAltsMailStreamPicker` strata from `TOOLTIP` to `FULLSCREEN_DIALOG` so hover tooltips render in front.
+- **Bug Fixes Across Overview & Action Center**: Fixed duplicate `"Low urgency"` overwrite on Next Session cards, phantom `World & Locks` ready cooldown count from `unlockedRaids`, inaccurate `98-Slot` bank tab header label, and removed unsupported Unicode glyphs (`▾`, `≈`, `✓`).
+
 ## [1.16.0] - 2026-12-27
 
 ### Added

@@ -32,21 +32,33 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "1.16.0"
+    or "2.0.0"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "1.16.0")
+    local ver = tostring(self.VERSION or "2.0.0")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "1.16.0",
-    title = "What's New in ForeverAlts v1.16.0",
+    version = "2.0.0",
+    title = "What's New in ForeverAlts v2.0.0",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.0",
+            date = "2026-12-27",
+            highlights = {
+                "Obsidian Gold Design System: Retired the CRT aesthetic for 4 modern palettes (Obsidian Gold, Midnight Slate, Colorblind High-Contrast, Neutral Graphite), native WoW typography, a unified 4-step UI Size setting (85%-130%), and /falts gallery.",
+                "Modern App Shell: Added the top Command Palette (Commands button or '>' prefix in search), collapsible contextual right drawer, read-only Well Rested badge with an explicit R0-R5 perk picker, and folded Features cleanly into Settings (General | Features).",
+                "Unified Action Center: New default landing tab combining capped rested XP, profession training (with faction trainer locations), ready trade cooldowns, expiring mail, and active lockouts — plus a quieter Overview, Professions, and World & Locks (phantom raid lockout badge fixed).",
+                "Mail Routing Materials Grid: Default Tab 7 view is now Material -> Goes to -> Why -> Change, with collapsed excluded alts in By Alt and the 9-gate diagram + item trace under How it works.",
+                "Bags & Consumables v2: Level-aware bag upgrade thresholds, clean purchased bank tabs (+ next tab), shared waiting banner + Options [v] menu, non-red 12pt/28px Targets grid, and expanded Classic/Forever buff foods (including Blood Sausage).",
+                "Unified Split Mailbox Control & First-Run Welcome: Compact split button on SendMailFrame combines Auto-Fill, Buffs, and Top Up in one dropdown, plus a friendly welcome state for 0-1 alt rosters. Temporary UI rollout flags have been retired.",
+            },
+        },
         {
             version = "1.16.0",
             date = "2026-12-27",

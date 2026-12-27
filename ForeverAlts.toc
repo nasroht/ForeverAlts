@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: |cff00ff66ForeverAlts|r - WoW Forever Alt Manager
-## Notes: Purpose-built for World of Warcraft: Forever. Retro terminal alt dashboard, Well Rested perk optimization, leveling cohorts & milestones, automated dungeon quest tracker, Legacy Point calculator, and inter-alt supply chain router.
+## Notes: Purpose-built for World of Warcraft: Forever. Modern Obsidian Gold alt dashboard, Unified Action Center, Well Rested perk optimization, Materials Grid mail routing, Bags & Bank tracker, and Consumables rebalancing.
 ## Author: ForeverAlts
-## Version: 1.16.0
+## Version: 2.0.0
 ## SavedVariables: ForeverAltsDB, CLIAltsDB
 ## OptionalDeps: LibDataBroker-1.1
 ## IconTexture: Interface\AddOns\ForeverAlts\media\minimap_icon.tga

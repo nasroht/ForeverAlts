@@ -40,9 +40,9 @@ You can assign characters with crafting professions as recipients for the releva
 - **Multi-Select Mail Streams & Bank Overflow**: Configure multiple checkboxes per character (`Cloth`, `Herbs`, `Ore & Stone`, `Leather & Hides`, `Enchanting Mats`, `Gems / Elemental / Misc`, `BoE Gear (Green+)`, `Lockboxes`, `Bank Overflow`, `Exclude`). Bank alts automatically catch unassigned/unneeded items and overflow from maxed (`300`) crafters (`/falts overflowbank`), unneeded/duplicate recipes route to Bank while learnable recipes route to crafters, and White gear always stays safely in your bags.
 - **Smart Full-Stack Gathering Hold & Postage Profit Guard**: Partial Common/White stacks of **Leather**, **Herbs**, and **Ore & Stone** are held until full (`mailFullStacksOnly`, ON by default; toggle in Tab 7 or `/falts fullstacks [on|off]`) to minimize `30c`-per-slot postage, while **Green+ rare mats** and **Cloth** bypass the hold. Hold **Shift + Left-Click** on `[ AUTO-FILL ]` anytime to flush profitable partials when leaving a zone. Meanwhile, the **Postage Profit Guard** (`mailProfitGuard`, ON by default; `/falts profitguard [on|off]`) blocks mailing any stack whose vendor value is `<= 30c` (even on Shift-flush) while exempting `0c`-vendor valuables (Enchanting mats, Lockboxes, Mage Scrolls) and learnable recipes.
 - **Who Needs Bag (Bag Upgrade Routing)**: Tradeable bags in your inventory (standard bags, Reagent Bags, and specialty bags like Herb/Soul/Enchanting/Quivers) are automatically held if they would fill or upgrade the currently logged-in character (shown on tooltips as `Keep for: You — held by Auto-Fill`), and otherwise split largest-first to the highest-level same-faction/same-ruleset alt missing a bag or needing an upgrade (with runner-ups shown on tooltips and optional `CORE > RESERVE > BANK` priority via `/falts whoneedsbag cohort on`). Excess bags route to your Bank Alt for sale, and sent bag upgrades are tracked in transit with `+N mail` badges in Tab 10 so alts are never over-sent.
-- **Low-Alt Petty Cash Top-Up**: When logged into an alt with spare gold above your `1g` reserve and same-faction alts drop to or below **10% of your target** (default `50s` target -> triggers at `<= 5s`), a `[ TOP UP (N) ]` button appears on `SendMailFrame` to pre-fill recipient and exact deficit back to `X` (and won't nag again until they fall to `<= 10%` of `X`). Tracks in-transit gold on send (`pendingGoldInTransit`), auto-advances to the next low alt, supports click-to-cycle before sending, and clears automatically when looted (`/falts topup <Xg|Xs|pct N|fill|off>`).
+- **Low-Alt Petty Cash Top-Up**: When logged into an alt with spare gold above your `1g` reserve and same-faction alts drop to or below **10% of your target** (default `50s` target -> triggers at `<= 5s`), **Petty Cash (`Top Up (N)`)** mode in the unified split button on `SendMailFrame` pre-fills recipient and exact deficit back to `X` (and won't nag again until they fall to `<= 10%` of `X`). Tracks in-transit gold on send (`pendingGoldInTransit`), auto-advances to the next low alt, supports click-to-cycle before sending, and clears automatically when looted (`/falts topup <Xg|Xs|pct N|fill|off>`).
 - **BoE Alt Upgrade Tooltips & Routing (`/falts boeupgrades [on|off]`)**: Scans equipped gear (slots `1–18`, excluding Shirt/Tabard) and highlights Green+ BoE items with higher `iLvl` for same-faction/ruleset alts — both current (**Now**) and **Future** level upgrades — after lightweight class/armor/weapon and obvious primary-stat mismatch filters (no stat weighting; players verify stats on the receiving alt). Holds `Now` upgrades for your currently logged-in character (explicitly shown on the tooltip as `— held by Auto-Fill`), protects 2H-weapon off-hands from false shield matches, tracks in-transit gear per slot (`pendingGearInTransit`), and falls back to your Bank Alt / Disenchanting route when no alt needs it.
-- **Consumables & Buffs Routing (6 Categories)**: Dedicated **Consumables** tab (`/falts consumables` / `/falts potions` / `/falts 11`) with 6 horizontal sub-tabs — **Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food** (Well-Fed buffs only), and **Weapon Imbues** (Sharpening Stones, Weightstones, Wizard Oils, Mana Oils) — with category-smart defaults (`10` Potions/Scrolls/Buff Food, `5` Elixirs/Weapon Imbues, `2` Flasks; `0` for unusable class stats and Bank Alts), real in-game icons and tooltips, visible `[-]` `Target` `[+]` steppers (`±1`, `Shift` `±5`, or click the number to type `0–60`, saved **per character**), and live bag + in-mail tracking. Every character's single **Target** is both what they receive from others and what they keep in reserve when logged in as the sender — using **two-pass step-down reserve protection** (in-range usable ranks first, falling back to highest drinkable outgrown ranks if still short), so **any** alt can safely rebalance dropped consumables across the roster (with exact `SplitContainerItem` stack splitting at the mailbox), sending lowest surplus ranks to lowest-level eligible alts first, liquidating outgrown lower ranks to your Bank Alt for sale when covered, and prioritizing lowest stock/target ratio across the roster. Clicking between `[ AUTO-FILL ]` and `[ BUFFS ]` works seamlessly in the same open mailbox window.
+- **Consumables & Buffs Routing (6 Categories)**: Dedicated **Consumables** tab (`/falts consumables` / `/falts potions` / `/falts 11`) with 6 horizontal sub-tabs — **Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food** (Well-Fed buffs including Blood Sausage and Classic/Forever leveling foods), and **Weapon Imbues** (Sharpening Stones, Weightstones, Wizard Oils, Mana Oils) — with category-smart defaults (`10` Potions/Scrolls/Buff Food, `5` Elixirs/Weapon Imbues, `2` Flasks; `0` for unusable class stats and Bank Alts), real in-game icons and tooltips, non-red 4-state `12pt` / `28px` `[-]` `Target` `[+]` steppers (`±1`, `Shift` `±5`, or click the number to type `0–60`, saved **per character**), shared waiting banners, an **`Options [v]`** menu (`Plan As`, `Kit`, `Bank`, `Optimize`), and live bag + in-mail tracking. Every character's single **Target** is both what they receive from others and what they keep in reserve when logged in as the sender — using **two-pass step-down reserve protection** (in-range usable ranks first, falling back to highest drinkable outgrown ranks if still short), so **any** alt can safely rebalance dropped consumables across the roster (with exact `SplitContainerItem` stack splitting at the mailbox), sending lowest surplus ranks to lowest-level eligible alts first, liquidating outgrown lower ranks to your Bank Alt for sale when covered, and prioritizing lowest stock/target ratio across the roster. Switch seamlessly between **Materials**, **Consumables**, and **Petty Cash** using the compact split button on `SendMailFrame`.
 - The mailing route feature is deliberately straightforward: configure who should receive what, and let your characters work together instead of leaving useful materials scattered across your roster.
 
 ### Character and Progression Tracking
@@ -86,49 +86,39 @@ If you're also playing WoW with a growing army of alts, I hope it helps you as m
 
 ## Dashboard Overview & Features
 
-ForeverAlts provides a focused, retro-terminal dashboard with 10 dedicated views (including Bags & Bank and Consumables):
+ForeverAlts v2.0.0 features a modern, WoW-native **Obsidian Gold** interface with native typography, a dual-purpose top search / **`>` Command Palette**, a collapsible contextual right drawer, a read-only **Well Rested** badge with an explicit `R0–R5` perk picker, and focused sidebar views:
 
-1. **Overview (`/falts 1`)**:
-   - **Gauges & Table View Toggle (`/falts view`)**: Switch seamlessly between visual dual-gauge cards and condensed table columns (`[ View: Gauges | View: Table ]`).
-   - **Next Session / Play Next Cards**: Instant recommendations highlighting who to play next based on rested XP waste, current rested bonus, and time to cap.
-   - **Dual Circular Gauges**: At-a-glance circular meters showing current level XP progress (`% of lvl`) and rested XP (`% of level` with precise decimal display and progress toward cap).
-   - **Details Subline**: Accrual telemetry (`+... XP/h (Inn)` or `Wild · 4x in Inn`) and countdown time to cap.
-   - **Urgency & 30s Login Nudges**: Capped and XP-wasting alts stand out with warning borders, while compact row tags show **`[CITY]`/`[INN]`/`[WILD!]`** parking status, **`[Xm READY]`/`[Moon READY]`** cooldowns, **`[MAIL]`** expiry timers (including outgoing sent mail), and **Profession Cap / Legacy Point** proximity warnings.
-   - **Bank Alt Mute & Hide Toggle**: Bank Alts display a muted `---` rested circle (never drawing focus as capped), and you can hide any alt with the **`Show Hidden / Hide Hidden`** toggle button.
-   - **Ruleset Isolation**: Mail Routing and Legacy Points are isolated per Ruleset (`Normal`, `PvP`, `RP`, `Hardcore`, and `Self-Found`), with an Overview Ruleset filter when multiple rulesets exist.
-   - **Liquid Wealth**: Coin display with colored gold, silver, and copper tokens.
+1. **Action Center (Default Landing View)**:
+   - Aggregates everything needing attention today across your roster: capped rested XP (excluding Bank Alts), profession training caps (with faction trainer locations), ready trade cooldowns, expiring mail, and active lockouts.
+   - Displays a quiet `"All clear"` state when nothing is urgent, or a `"Welcome to ForeverAlts"` onboarding card for first-run 0–1 alt rosters.
 
-2. **Forever Route (`/falts 2`)**:
-   - Strategic leveling priority ranking and rotation recommendations across cohort tiers (**`CORE`**, **`RESERVE`**, **`BANK`**).
+2. **Overview (`/falts 1`)**:
+   - **Adaptive Next Session Strip**: Collapses to a slim 38px summary when 0 alts are urgent; expands only for genuinely urgent cards with no duplicate status text.
+   - **Dual Circular Gauges & Clean Rows**: Level XP and rested XP radial gauges, widened `Location · Prof1, Prof2` sublines (omitting `[CITY]` and redundant single-faction tags), zero-count filter chips hidden automatically, and **one** highest-priority status pill per row (amber `Train <Prof>` — red reserved strictly for wasting XP / errors).
+   - **Bank Alt Mute & Hide Toggle**: Bank Alts display a muted dash (`—`) rested gauge and are excluded from the `Capped` count; hide any alt anytime.
+   - **Ruleset Isolation**: Mail Routing and Legacy Points stay isolated per Ruleset (`Normal`, `PvP`, `RP`, `Hardcore`, and `Self-Found`).
 
-3. **Rested XP Monitor (`/falts 3`)**:
-   - 10 streamlined analysis columns with right-aligned numeric data: Current XP, Rested Pool, Perk Bonus, Rested Cap, Rest Location, and Time to Cap.
-   - Progress bars calibrated to individual perk caps with standardized states (`Accruing`, `[CAPPED]`, `[+WASTED]`).
+3. **Professions (`/falts 4`)**:
+   - Primary and secondary profession ranks, skill caps (75/150/225/300), and recipe discovery tracking — quieter reference view with training exceptions surfaced directly in **Action Center**.
 
-4. **Professions (`/falts 4`)**:
-   - Primary and secondary profession ranks, skill caps (75/150/225/300), and recipe discovery tracking.
+4. **World & Locks (`/falts 6`)**:
+   - Crafting trade cooldowns (Transmutes, Mooncloth, Salt Shaker) and raid/dungeon instance reset timers with accurate ready-only sidebar badge counts.
 
-5. **Economy (`/falts 5`)**:
-   - Total account treasury across all alts, individual gold balances, and wealth trends.
+5. **Mail Routing (`/falts 7`)**:
+   - Opens on the **Materials Grid** (`Material -> Goes to -> Why -> Change`) with one-click assignment pickers (including auxiliary **Mage Scrolls**, **Cooking**, and **First Aid** streams) and a 3-way **`[ Materials | By Alt | How it works ]`** switcher.
+   - **By Alt** collapses excluded alts cleanly; **How it works** houses the interactive 9-gate diagram and item tracer.
+   - **Unified Split Mailbox Control**: One compact `Auto-Fill` / `Buffs` / `Top Up` dropdown button on `SendMailFrame` (Right-Click toggles auto-load on send; Shift+Left-Click flushes profitable partials; `> 30c` Postage Profit Guard always protected).
 
-6. **Cooldowns & Locks (`/falts 6`)**:
-   - Crafting trade cooldowns (Transmutes, Mooncloth, Salt Shaker) and raid/dungeon instance reset timers.
+6. **Bags & Bank (`/falts bags` or `/falts 10`)**:
+   - Visual slot grid (`BP + 4 Bags + Reagent`) and **purchased bank tabs + 1 `+ Next` placeholder** with color-coded capacity tiers.
+   - **Level-aware upgrade thresholds** (`Lv 1–9` empty slots only, `Lv 10–29` `<10`, `Lv 30–49` `<12`, `Lv 50+` `<14`, Bank Alts exempt) eliminate low-level warning fatigue.
 
-7. **Mail Routing (`/falts 7`)**:
-   - Automated supply chain routing with an **Active Mail Routing Summary** banner (including one-click `Full Stacks (Mats)` and `Overflow Maxed (300)` toggles).
-   - 1-click `[ AUTO-FILL ]` button at mailboxes (with **Shift+Left-Click** partial flush, live `30c`/slot postage telemetry, and `> 30c` Postage Profit Guard) plus `[ TOP UP (N) ]` for funding low alts.
-   - Includes cross-faction safety guards and a customizable `/falts mailignore` list.
+7. **Consumables & Buffs (`/falts consumables` / `/falts potions` / `/falts 11`)**:
+   - 6 horizontal sub-tabs (**Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food**, **Weapon Imbues**) with **Act** meter cards (default) and a non-red 4-state **`12pt` / `28px` Targets** grid.
+   - De-duplicated shared waiting banner (keeping `Why?` and `Find sources` right at hand across every category), consolidated **`Options [v]`** menu (`Plan As`, `Kit Preset`, `Bank Alt`, `Optimize by Class`), and level-locked family filtering so low-level alts don't inflate shortage totals.
 
-8. **Bags & Bank (`/falts bags` or `/falts 10`)**:
-   - Roster-wide visual slot grid tracking equipped bags (`BP + 4 Bags + Reagent`) and bank storage with the slot size inside each box and color-coded capacity tiers (`Empty`, `6–8`, `10–12`, `14+`).
-   - Includes a live **Bank Mode switcher** (`Bank Bag Slots` vs `Bank Tabs (98-slot)`), KPI summary cards, filter chips (`All Alts`, `Needs Bags`, `Empty Slots`, `Small (<10)`, `Bank Unscanned`), `+N mail` in-transit badges, sorting, and a bottom **`Who Needs Bag`** priority summary + slot inspector bar.
-
-9. **Consumables & Buffs (`/falts consumables` / `/falts potions` / `/falts 11`)**:
-   - 6 horizontal sub-tabs (**Potions**, **Elixirs**, **Flasks**, **Scrolls**, **Buff Food**, **Weapon Imbues** — Sharpening Stones, Weightstones, Wizard Oils, Mana Oils) with live queued badges per sub-tab, in-game WoW icons, `GameTooltip` stats + live breakdown, visible `[-]` `Target` `[+]` stepper controls (`±1`, `Shift` `±5`, or click the number to type `0–60`), and `Optimize Class` (Click = active sub-tab, Shift+Click = all 6 categories).
-   - Compact active-sender banner showing which alt is balancing drops right now: each character's single target acts as both their request and their step-down keep-reserve when sending, so any class can mail surplus drops to higher-level alts first, route lowest surplus ranks to lowest-level eligible alts, liquidate outgrown lower ranks to your Bank Alt for sale, track sent-in-mail counts until looted, and attach exact splits via `[ BUFFS (N) ]` on `SendMailFrame`.
-
-10. **Settings & Preferences (`/falts 8` or `/falts config`)**:
-   - Integrated configuration panel to adjust CRT themes, UI scaling, font sizes, alert digests, **Chat Layout Cloner & Auto-Sync to All Alts** (`/falts syncchat`), and the scrollable multi-version **What's New** history popup (`/falts whatsnew`).
+8. **Settings & Features (`/falts 8` or `/falts config`)**:
+   - Clean **`[ General | Features ]`** switcher inside one panel: 4 modern palettes, unified 4-step **UI Size** (`85%`–`130%`), **Component Gallery** (`/falts gallery`), audio/tooltip toggles, **Chat Layout Cloner & Auto-Sync** (`/falts syncchat`), **What's New** history popup (`/falts whatsnew`), and functional feature toggles.
 
 ---
 
@@ -147,9 +137,11 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 | `/falts config` | Open the integrated Settings & Preferences view (Tab 8) |
 | `/falts tour` | Launch the interactive first-run onboarding tour |
 | `/falts compact` | Toggle 680px compact mode |
-| `/falts theme [name]` | Cycle or set phosphor theme (`AMBER`, `GREEN`, `CYAN`, `MONO`, `SAFE`, `SYNTHWAVE`, `DRACULA`) |
-| `/falts scale <val>` | Adjust UI scale (`0.8` to `1.45`) |
-| `/falts font <size>` | Set monospace font size (`12` to `24`) |
+| `/falts gallery` | Open the Component Gallery to preview all UI components across all 4 modern themes |
+| `/falts theme [name]` | Set modern theme (`OBSIDIAN`, `MIDNIGHT`, `COLORBLIND`, `GRAPHITE`) — legacy keys migrate automatically |
+| `/falts scale <val>` | Adjust UI scale (`0.8` to `1.45`) or choose unified UI Size (`85%`–`130%`) in Settings |
+| `/falts font <size>` | Adjust base font size (`12` to `24`) |
+| `> <cmd>` (top search bar) | Run any command from the integrated Command Palette (or click `Commands`) |
 | `/falts copychat <alt>` | Copy chat window layout and channels from another character |
 | `/falts syncchat <alt\|now\|off>` | Designate a master chat source to auto-sync to all alts on login (`now` to re-sync all, `off` to disable) |
 | `/falts sort <col>` | Sort table by column (`name`, `level`, `xp`, `rested`, `bonus`, `progress`, `cap`, `loc`, `waste`, `gold`) |
@@ -200,26 +192,23 @@ You can type commands into the in-game chat (`/falts`, `/foreveralts`, or `/fa` 
 
 ---
 
-## Retro CRT Phosphor Themes
+## Modern Themes (v2.0.0)
 
-Choose your preferred retro visual aesthetic from `/falts config` or via `/falts theme <name>`:
+Choose from 4 curated dark themes in **Settings → General** (`/falts config`), via `/falts theme <name>`, or preview all components live inside `/falts gallery` (legacy theme keys migrate automatically):
 
 | Theme Key | Name | Palette Description |
 | :--- | :--- | :--- |
-| **`AMBER`** | VT220 Amber | Classic warm P4 amber phosphor on deep terminal black (Default) |
-| **`GREEN`** | Phosphor Green | Traditional P1 monochrome green CRT display |
-| **`CYAN`** | Cyberdeck Cyan | High-tech BBS neon cyan on midnight blue |
-| **`MONO`** | VT100 Monochrome | Crisp high-contrast white phosphor on jet black |
-| **`SAFE`** | Phosphor Safe | Colorblind-accessible cerulean, slate, and amber palette |
-| **`SYNTHWAVE`** | Synthwave Neon | Retrowave magenta, hot pink, and purple phosphor glow |
-| **`DRACULA`** | Dracula Modern | Dark gothic purple and mint modern terminal theme |
+| **`OBSIDIAN`** | Obsidian Gold | Warm dark obsidian with WoW gold accents *(Default)* |
+| **`MIDNIGHT`** | Midnight Slate | Cool slate-blue dark palette with warm gold highlights |
+| **`COLORBLIND`** | Colorblind High-Contrast | Accessible cerulean, gold, orange, and magenta semantic states |
+| **`GRAPHITE`** | Neutral Graphite | Clean neutral charcoal with muted gold accents |
 
 ---
 
 <details>
 <summary><strong>Under the Hood (For Developers &amp; Power Users)</strong></summary>
 
-- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors) plus a headless **Lua 5.1 test suite** (`1,907` core assertions in `tests/selftest.lua` and `38` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/falts selftest` live in-game.
+- **Automated CI Quality Gate**: Every push and release tag runs `Luacheck` (0 warnings, 0 errors across 26 files) plus a headless **Lua 5.1 test suite** (`2,673` core assertions in `tests/selftest.lua` and `39` character-saving regression tests in `tests/character_saving.lua`) — and players can run `/falts selftest` live in-game.
 - **Resizable & Scrollable UI**: Drag the bottom-right corner grip to resize the dashboard (`1080×560` to `1920×1200`, double-click to reset to `1440×800`) with saved size & position across reloads, and scroll smoothly through full alt rosters on all tabs (Main, Bags & Bank, Consumables) inside clipped `ScrollFrame`s with slim theme-colored scrollbars.
 - **Built-in Profiler & Diagnostics**: Run `/falts perf` to benchmark `Render()` with `debugprofilestop()` and report live addon memory usage, or `/falts diagnostics [alt]` to inspect saved snapshots and bounded API/event traces.
 - **Zero-Taint Combat Safety**: ESC window dismissal uses Blizzard's native `UISpecialFrames` system (avoiding `ADDON_ACTION_BLOCKED` protected key overrides), and UI show/hide/layout changes defer safely while `InCombatLockdown()` is active.
