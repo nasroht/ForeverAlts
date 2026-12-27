@@ -76,6 +76,24 @@ local function EnsureQuietLine(banner)
 end
 
 -- ----------------------------------------------------------------------------
+-- 0. First-Run Roster Detection (Phase 6 polishV3)
+-- ----------------------------------------------------------------------------
+function ForeverAlts:IsFirstRunRoster()
+    if ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.firstRunDismissed == true then
+        return false
+    end
+    local allChars = self.GetCharactersList and self:GetCharactersList() or {}
+    local count = 0
+    for _, c in ipairs(allChars) do
+        if c and not c.hidden then
+            count = count + 1
+            if count > 1 then return false end
+        end
+    end
+    return true
+end
+
+-- ----------------------------------------------------------------------------
 -- 1. Next Session Banner v3 (38px quiet strip vs. urgent cards only)
 -- ----------------------------------------------------------------------------
 function ForeverAlts:UpdatePlayNextBannerV3(banner)
@@ -158,7 +176,9 @@ function ForeverAlts:UpdatePlayNextBannerV3(banner)
             end
         end
         local line
-        if soonestName and soonestStr and soonestStr ~= "---" then
+        if self.IsPolishV3Enabled and self:IsPolishV3Enabled() and self:IsFirstRunRoster() then
+            line = "Welcome to ForeverAlts -- log into your other alts once to scan rested XP, professions, and bags."
+        elseif soonestName and soonestStr and soonestStr ~= "---" then
             local cleanStr = tostring(soonestStr):gsub("^~", "")
             line = string.format("%d alts · 0 capped · Next cap: %s in %s", trackedCount, soonestName, cleanStr)
         else

@@ -1358,6 +1358,7 @@ ForeverAlts.FEATURE_REGISTRY = {
     { key = "actionCenterV3", category = "Dashboard Tabs & Alerts", label = "Unified Action Center (Phase 3)", desc = "Adds the Action Center tab combining training-ready professions, ready cooldowns, expiring mail, and capped rested XP, plus quieter Professions and World & Locks views.", settingKey = "actionCenterV3", default = false },
     { key = "mailV3", category = "Mail & Automation", label = "Mail Materials Grid (Phase 4)", desc = "Makes the Material -> Goes to -> Why -> Change grid the default Mail view, collapses excluded alts in By Alt, and moves the 9-gate diagram to How it works.", settingKey = "mailV3", default = false, dependsOn = "mailRouter" },
     { key = "bagsConsV3", category = "Mail & Automation", label = "Bags & Consumables v3 (Phase 5)", desc = "Level-aware bag thresholds, clean purchased bank tabs, single Consumables waiting banner + Options menu, and non-red 12pt/28px Targets grid.", settingKey = "bagsConsV3", default = false },
+    { key = "polishV3", category = "Mail & Automation", label = "Final Polish & Split Mailbox (Phase 6)", desc = "Unifies the three mailbox routing buttons into one split control, polishes Settings headers, and adds a first-run welcome state.", settingKey = "polishV3", default = false },
 }
 
 local FEATURE_BY_KEY = {}
@@ -1419,6 +1420,10 @@ end
 
 function ForeverAlts:IsBagsConsV3Enabled()
     return self:IsFeatureEnabled("bagsConsV3") == true
+end
+
+function ForeverAlts:IsPolishV3Enabled()
+    return self:IsFeatureEnabled("polishV3") == true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)

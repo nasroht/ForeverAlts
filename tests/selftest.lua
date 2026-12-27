@@ -12322,6 +12322,169 @@ function ForeverAlts:RunSelfTest()
         runPhase5Tests()
     end
 
+    do -- Phase 6: Final Polish & Split Mailbox (polishV3)
+        local function runPhase6Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevInCombat = InCombatLockdown
+            local prevMode = self._mailboxMode
+
+            local okAll, errAll = pcall(function()
+                InCombatLockdown = function() return false end
+
+                -- 1. Feature flag registered, default OFF
+                local flag = self.GetFeatureDef and self:GetFeatureDef("polishV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase6 Flag: polishV3 registered with default=false")
+
+                -- 2. Split mailbox control replaces 3 legacy buttons when polishV3=true
+                ForeverAltsDB = {
+                    settings = {
+                        activeTab = 13,
+                        designSystemV3 = true,
+                        shellV3 = true,
+                        overviewV3 = true,
+                        actionCenterV3 = true,
+                        mailV3 = true,
+                        bagsConsV3 = true,
+                        polishV3 = true,
+                        showMailAutoFillButton = true,
+                        mailRouter = true,
+                        theme = "OBSIDIAN",
+                    },
+                    potions = { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard" },
+                    characters = {
+                        ["SoloAlt"] = {
+                            key = "SoloAlt", fullName = "SoloAlt", name = "SoloAlt",
+                            class = "Mage", classFile = "MAGE", level = 12, faction = "Alliance", ruleset = "NORMAL",
+                            restedXP = 0, maxXP = 10000, money = 5000,
+                            inventory = {}, bags = {}, lockouts = {}, tradeCooldowns = {},
+                        },
+                    },
+                }
+                self.curPlayerKey = "SoloAlt"
+                self.curPlayerPrimary = "SoloAlt"
+                self.curPlayerName = "SoloAlt"
+                self.curPlayerFullName = "SoloAlt"
+
+                self:InitMailAutoFillButton()
+                self:UpdateMailAutoFillButton()
+                Assert(self.mailSplitButton and self.mailSplitButton:IsShown() == true,
+                    "Phase6 Mailbox: split button shown when polishV3=true")
+                Assert(self.mailModeButton and self.mailModeButton:IsShown() == true,
+                    "Phase6 Mailbox: mode dropdown button shown when polishV3=true")
+                Assert(not (self.mailAutoFillButton and self.mailAutoFillButton:IsShown()),
+                    "Phase6 Mailbox: legacy AUTO-FILL button hidden when polishV3=true")
+                Assert(not (self.mailTopUpButton and self.mailTopUpButton:IsShown()),
+                    "Phase6 Mailbox: legacy TOP UP button hidden when polishV3=true")
+                Assert(not (self.mailPotionsButton and self.mailPotionsButton:IsShown()),
+                    "Phase6 Mailbox: legacy BUFFS button hidden when polishV3=true")
+
+                -- Mode switching updates label cleanly
+                self:SetMailboxMode("materials")
+                local matLbl = self.mailSplitButton.label and self.mailSplitButton.label:GetText() or ""
+                self:SetMailboxMode("consumables")
+                local consLbl = self.mailSplitButton.label and self.mailSplitButton.label:GetText() or ""
+                self:SetMailboxMode("pettycash")
+                local cashLbl = self.mailSplitButton.label and self.mailSplitButton.label:GetText() or ""
+                Assert(matLbl ~= "" and consLbl ~= "" and cashLbl ~= "" and matLbl ~= consLbl and consLbl ~= cashLbl,
+                    "Phase6 Mailbox: switching between materials/consumables/pettycash updates button label")
+
+                -- Mode popover opens outside combat and refuses in combat
+                Assert(self:OpenMailboxModeMenu(self.mailModeButton) == true,
+                    "Phase6 Mailbox: mode menu opens cleanly outside combat")
+                local mm = self:GetMailboxModeMenu()
+                Assert(mm and mm:IsShown() == true and #mm.rows == 3,
+                    "Phase6 Mailbox: mode menu displays 3 mode rows")
+                self:HideMailboxModeMenu()
+                InCombatLockdown = function() return true end
+                Assert(self:OpenMailboxModeMenu(self.mailModeButton) == false,
+                    "Phase6 Mailbox: mode menu refuses to open during combat")
+                InCombatLockdown = function() return false end
+
+                -- Disabling polishV3 restores legacy button and hides split control
+                ForeverAltsDB.settings.polishV3 = false
+                self:UpdateMailAutoFillButton()
+                Assert(not (self.mailSplitButton and self.mailSplitButton:IsShown()),
+                    "Phase6 Mailbox: split button hidden when polishV3=false")
+                Assert(self.mailAutoFillButton and self.mailAutoFillButton:IsShown() == true,
+                    "Phase6 Mailbox: legacy AUTO-FILL button restored when polishV3=false")
+                ForeverAltsDB.settings.polishV3 = true
+                self:UpdateMailAutoFillButton()
+
+                -- 3. First-run empty state
+                Assert(self:IsFirstRunRoster() == true,
+                    "Phase6 FirstRun: IsFirstRunRoster returns true for 1 alt")
+                local mf = self:GetMainFrame()
+                mf:Show()
+                self:SwitchTab(13)
+                self:Render(true)
+                local ac = self:GetActionCenterPanel()
+                Assert(ac and ac.emptyState and ac.emptyState:IsShown() == true
+                    and ac.emptyState.title and ac.emptyState.title:GetText() == "Welcome to ForeverAlts",
+                    "Phase6 FirstRun: Action Center displays Welcome to ForeverAlts for 1-alt roster")
+
+                -- Settings polish: no brackets on Interface & Automation header
+                self:SwitchTab(8)
+                self:UpdateSettingsDialog()
+                local sd = self:GetSettingsDialog()
+                Assert(sd and sd.secToggles and sd.secToggles:GetText() == "Interface & Automation",
+                    "Phase6 Settings: removes brackets from Interface & Automation header")
+                Assert(sd and sd.featuresPage and sd.featuresPage.btnEnableV3 and sd.featuresPage.btnResetV3,
+                    "Phase6 Settings: Features page includes Enable All v3 and Reset v3 buttons")
+
+                -- Adding a second alt disables first-run mode
+                ForeverAltsDB.characters["SecondAlt"] = {
+                    key = "SecondAlt", fullName = "SecondAlt", name = "SecondAlt",
+                    class = "Warrior", classFile = "WARRIOR", level = 20, faction = "Alliance", ruleset = "NORMAL",
+                    restedXP = 0, maxXP = 20000, money = 10000,
+                    inventory = {}, bags = {}, lockouts = {}, tradeCooldowns = {},
+                }
+                Assert(self:IsFirstRunRoster() == false,
+                    "Phase6 FirstRun: IsFirstRunRoster returns false for 2+ alts")
+
+                -- 4. Cross-theme x UI-size sweep (4 themes x 4 UI sizes) across all v3 tabs + Gallery
+                local themes = { "OBSIDIAN", "MIDNIGHT", "COLORBLIND", "GRAPHITE" }
+                local sizes = { "compact", "standard", "large", "xlarge" }
+                local tabs = { 13, 1, 7, 10, 11, 8 }
+                local sweepCount = 0
+                for _, tKey in ipairs(themes) do
+                    ForeverAltsDB.settings.theme = tKey
+                    self:ApplyTheme()
+                    for _, sKey in ipairs(sizes) do
+                        self:SetUISize(sKey)
+                        for _, tid in ipairs(tabs) do
+                            self:SwitchTab(tid)
+                            self:Render(true)
+                        end
+                        if self.OpenGallery then
+                            self:OpenGallery(tKey)
+                            self:CloseGallery()
+                        end
+                        sweepCount = sweepCount + 1
+                    end
+                end
+                Assert(sweepCount == 16,
+                    "Phase6 Sweep: all 4 themes x 4 UI sizes rendered across tabs 13,1,7,10,11,8 and Gallery without errors")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self._mailboxMode = prevMode
+            InCombatLockdown = prevInCombat
+            self:HideMailboxModeMenu()
+            self:HideSplitMailboxControl()
+            Assert(okAll, "Phase 6: Test block error: " .. tostring(errAll))
+        end
+        runPhase6Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db

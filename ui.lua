@@ -10120,6 +10120,13 @@ end
 -- Send Mail Auto-Fill Button Integration (SendMailFrame)
 -- ----------------------------------------------------------------------------
 function ForeverAlts:UpdateMailAutoFillButton()
+    if self.IsPolishV3Enabled and self:IsPolishV3Enabled() and self.UpdateSplitMailboxControl then
+        self:UpdateSplitMailboxControl()
+        return
+    end
+    if self.HideSplitMailboxControl then
+        self:HideSplitMailboxControl()
+    end
     local btn = self.mailAutoFillButton
     local t = self:GetTheme()
 
@@ -10442,6 +10449,11 @@ function ForeverAlts:InitMailAutoFillButton()
         pcall(parent.HookScript, parent, "OnShow", function()
             if ForeverAlts.UpdateMailAutoFillButton then
                 ForeverAlts:UpdateMailAutoFillButton()
+            end
+        end)
+        pcall(parent.HookScript, parent, "OnHide", function()
+            if ForeverAlts.HideMailboxModeMenu then
+                ForeverAlts:HideMailboxModeMenu()
             end
         end)
     end

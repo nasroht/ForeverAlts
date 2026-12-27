@@ -303,13 +303,29 @@ function ForeverAlts:RenderActionCenterPanel(modelOverride)
 
     if model.totalCount == 0 then
         p.scrollWrap:Hide()
-        p.emptyState:SetContent(
-            "All clear",
-            "No capped alts, training-ready professions, ready cooldowns, or expiring mail.",
-            model.nextUpcoming,
-            nil,
-            nil
-        )
+        if self.IsPolishV3Enabled and self:IsPolishV3Enabled() and self.IsFirstRunRoster and self:IsFirstRunRoster() then
+            p.emptyState:SetContent(
+                "Welcome to ForeverAlts",
+                "Log into each alt once so ForeverAlts can track rested XP, professions, mail, and bags.",
+                "Tip: Type /falts help or click Commands at the top anytime.",
+                "Open Quick Guide",
+                function()
+                    if ForeverAlts.ShowQuickGuide then
+                        ForeverAlts:ShowQuickGuide()
+                    elseif ForeverAlts.SwitchTab then
+                        ForeverAlts:SwitchTab(1)
+                    end
+                end
+            )
+        else
+            p.emptyState:SetContent(
+                "All clear",
+                "No capped alts, training-ready professions, ready cooldowns, or expiring mail.",
+                model.nextUpcoming,
+                nil,
+                nil
+            )
+        end
         p.emptyState:Show()
         return
     end
