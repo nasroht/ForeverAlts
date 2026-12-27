@@ -581,46 +581,13 @@ function ForeverAlts:CreateSettingsPanel()
         local fNote = fPage:CreateFontString(nil, "OVERLAY")
         self:SetWidgetFont(fNote, 11, "")
         fNote:SetPoint("TOPLEFT", fPage, "TOPLEFT", 12, -10)
-        fNote:SetPoint("TOPRIGHT", fPage, "TOPRIGHT", -206, -10)
+        fNote:SetPoint("TOPRIGHT", fPage, "TOPRIGHT", -12, -10)
         fNote:SetJustifyH("LEFT")
         fNote:SetText("Toggle tabs, tooltips, and automations safely. Passive scanning & tracked-buff protection stay always ON.")
         fPage.note = fNote
 
-        local v3FlagKeys = {
-            "designSystemV3", "shellV3", "overviewV3",
-            "actionCenterV3", "mailV3", "bagsConsV3", "polishV3",
-        }
-        local function ApplyAllV3Flags(enable)
-            if not ForeverAltsDB or not ForeverAltsDB.settings then return end
-            for _, fk in ipairs(v3FlagKeys) do
-                if ForeverAlts.SetFeatureEnabled then
-                    ForeverAlts:SetFeatureEnabled(fk, enable)
-                else
-                    ForeverAltsDB.settings[fk] = (enable == true)
-                end
-            end
-            if ForeverAlts.ApplyFeatureVisibility then ForeverAlts:ApplyFeatureVisibility() end
-            if ForeverAlts.ApplyTheme then ForeverAlts:ApplyTheme() end
-            if ForeverAlts.Render then ForeverAlts:Render(true) end
-            if ForeverAlts.UpdateSettingsDialog then ForeverAlts:UpdateSettingsDialog() end
-        end
-
-        local btnResetV3 = ForeverAlts.CreateRetroButton(fPage, "Reset v3", 82, 24, function()
-            ApplyAllV3Flags(false)
-        end, 11)
-        btnResetV3:SetPoint("TOPRIGHT", fPage, "TOPRIGHT", -10, -6)
-        AttachSettingsTooltip(btnResetV3, "Reset All v3 Phases", "Turns off all 7 Phase 0-6 redesign flags and restores the classic layout.")
-        fPage.btnResetV3 = btnResetV3
-
-        local btnEnableV3 = ForeverAlts.CreateRetroButton(fPage, "Enable All v3", 104, 24, function()
-            ApplyAllV3Flags(true)
-        end, 11)
-        btnEnableV3:SetPoint("RIGHT", btnResetV3, "LEFT", -6, 0)
-        AttachSettingsTooltip(btnEnableV3, "Enable All v3 Phases", "Turns on all 7 Phase 0-6 redesign flags together.")
-        fPage.btnEnableV3 = btnEnableV3
-
         local fScrollWrap, fScroll, fContent = self:CreateScrollArea(fPage, "ForeverAltsFeaturesScroll", 616)
-        fScrollWrap:SetPoint("TOPLEFT", fPage, "TOPLEFT", 8, -36)
+        fScrollWrap:SetPoint("TOPLEFT", fPage, "TOPLEFT", 8, -32)
         fScrollWrap:SetPoint("BOTTOMRIGHT", fPage, "BOTTOMRIGHT", -8, 8)
         fPage.scrollWrap = fScrollWrap
         fPage.scroll = fScroll
@@ -750,14 +717,6 @@ function ForeverAlts:UpdateSettingsDialog()
                 self:ApplyTemplate(fp, "panel", { bgToken = "bg" })
             end
             if fp.note then fp.note:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-            if fp.btnEnableV3 then
-                if fp.btnEnableV3.SetBackdropBorderColor then fp.btnEnableV3:SetBackdropBorderColor(t.primary[1], t.primary[2], t.primary[3], 0.9) end
-                if fp.btnEnableV3.label then fp.btnEnableV3.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3]) end
-            end
-            if fp.btnResetV3 then
-                if fp.btnResetV3.SetBackdropBorderColor then fp.btnResetV3:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 0.75) end
-                if fp.btnResetV3.label then fp.btnResetV3.label:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-            end
             if self.RenderFeatureSchema then
                 self:RenderFeatureSchema(fp, self.FEATURE_REGISTRY or {})
             end

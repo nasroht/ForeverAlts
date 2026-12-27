@@ -1325,16 +1325,15 @@ end
 -- ============================================================================
 ForeverAlts.FEATURE_REGISTRY = {
     -- Mail & Automation
-    { key = "mailRouter", category = "Mail & Automation", label = "Mail Routing (Tab 7 & Auto-Fill)", desc = "Show Tab 7 and the [ AUTO-FILL ] mailbox button (leaves [ BUFFS ] independent).", settingKey = "featureMailRouter", default = true, affectsTab = 7 },
+    { key = "mailRouter", category = "Mail & Automation", label = "Mail Routing (Tab 7 & Auto-Fill)", desc = "Show Tab 7 and the mailbox Auto-Fill routing control.", settingKey = "featureMailRouter", default = true, affectsTab = 7 },
     { key = "mailFullStacksOnly", category = "Mail & Automation", label = "Hold Partial Gathering Stacks", desc = "Wait for full White Leather/Herb/Ore stacks before mailing (Shift-Click to flush).", settingKey = "mailFullStacksOnly", default = true, dependsOn = "mailRouter" },
     { key = "mailProfitGuard", category = "Mail & Automation", label = "Postage Profit Guard (<=30c)", desc = "Skip mailing stacks worth <= 30c vendor value (exempts recipes, scrolls & bag upgrades).", settingKey = "mailProfitGuard", default = true, dependsOn = "mailRouter" },
     { key = "skipMaxedCrafters", category = "Mail & Automation", label = "Overflow Maxed Crafters (Skill 300)", desc = "When a crafter hits max profession skill (300/300), send extra mats to Bank Alt instead.", settingKey = "skipMaxedCrafters", default = false, dependsOn = "mailRouter" },
     { key = "autoFillMailOnSend", category = "Mail & Automation", label = "Auto-Fill Next Package on Send", desc = "Automatically stage the next alt package right after clicking Send Mail.", settingKey = "autoFillMailOnSend", default = true, dependsOn = "mailRouter" },
     { key = "autoMailConsumables", category = "Mail & Automation", label = "Auto-Mail Generic Consumables", desc = "Allow mailing untracked food/drink/bandages (tracked buffs stay protected).", settingKey = "autoMailConsumables", default = false, dependsOn = "mailRouter" },
     { key = "mailBoeUpgrades", category = "Mail & Automation", label = "BoE Alt Upgrade Routing", desc = "Route Green+ BoE gear upgrades to alts before falling back to Bank Alt / DE.", settingKey = "mailBoeUpgrades", default = true, dependsOn = "mailRouter" },
-    { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send ([ BUFFS ])", desc = "Enable Tab 11 consumable rebalancing & [ BUFFS ] mailbox button (uses potions.enabled).", isPotionsEnabled = true, default = true },
+    { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send (Mailbox)", desc = "Enable Tab 11 consumable rebalancing and Consumables mode at the mailbox (uses potions.enabled).", isPotionsEnabled = true, default = true },
     { key = "bagPreferCohort", category = "Mail & Automation", label = "Who Needs Bag: Cohort Priority", desc = "Prefer CORE > RESERVE > BANK over character level when choosing bag recipients.", settingKey = "bagPreferCohort", default = false },
-    { key = "routingUiV2", category = "Mail & Automation", label = "New routing screens", desc = "Use the interactive Mail Route Map editor (Tab 7) and visual Consumables meter cards (Tab 11). Turn off for classic tables.", settingKey = "routingUiV2", default = true },
 
     -- Tooltips & World UI
     { key = "showAltCountTooltips", category = "Tooltips & World UI", label = "Alt Item Count Tooltips", desc = "Show how many copies of an item your alts have on mouseover tooltips.", settingKey = "showAltCountTooltips", default = true },
@@ -1352,13 +1351,6 @@ ForeverAlts.FEATURE_REGISTRY = {
     { key = "showTickingCooldownsOnOverview", category = "Dashboard Tabs & Alerts", label = "Ticking Cooldowns on Overview", desc = "Display active Transmute / Mooncloth countdown pills on Overview rows.", settingKey = "showTickingCooldownsOnOverview", default = true },
     { key = "trackSentMail", category = "Dashboard Tabs & Alerts", label = "Outgoing Sent-Mail Tracking", desc = "Track 30-day expiry countdowns for mail you send to same-ruleset alts.", settingKey = "trackSentMail", default = true },
     { key = "showWhatsNewPopup", category = "Dashboard Tabs & Alerts", label = "What's New Update Popup", desc = "Show the What's New dialog automatically after an addon version update.", settingKey = "showWhatsNewPopup", default = true },
-    { key = "designSystemV3", category = "Dashboard Tabs & Alerts", label = "Design System v3 (Phase 0)", desc = "Use the 4-theme Obsidian Gold token system, native WoW typography (no CRT font), and unified UI Size setting.", settingKey = "designSystemV3", default = false },
-    { key = "shellV3", category = "Dashboard Tabs & Alerts", label = "Modern App Shell (Phase 1)", desc = "Streamlined sidebar (Features inside Settings), dual-purpose top search/command bar, collapsible contextual right drawer, and read-only Well Rested badge with explicit perk picker.", settingKey = "shellV3", default = false },
-    { key = "overviewV3", category = "Dashboard Tabs & Alerts", label = "Clean Overview (Phase 2)", desc = "Compact Next Session strip when quiet, single status pill per row, hide zero-count filter chips, fix Bank Alt Capped count, and cleaner location/profession rows.", settingKey = "overviewV3", default = false },
-    { key = "actionCenterV3", category = "Dashboard Tabs & Alerts", label = "Unified Action Center (Phase 3)", desc = "Adds the Action Center tab combining training-ready professions, ready cooldowns, expiring mail, and capped rested XP, plus quieter Professions and World & Locks views.", settingKey = "actionCenterV3", default = false },
-    { key = "mailV3", category = "Mail & Automation", label = "Mail Materials Grid (Phase 4)", desc = "Makes the Material -> Goes to -> Why -> Change grid the default Mail view, collapses excluded alts in By Alt, and moves the 9-gate diagram to How it works.", settingKey = "mailV3", default = false, dependsOn = "mailRouter" },
-    { key = "bagsConsV3", category = "Mail & Automation", label = "Bags & Consumables v3 (Phase 5)", desc = "Level-aware bag thresholds, clean purchased bank tabs, single Consumables waiting banner + Options menu, and non-red 12pt/28px Targets grid.", settingKey = "bagsConsV3", default = false },
-    { key = "polishV3", category = "Mail & Automation", label = "Final Polish & Split Mailbox (Phase 6)", desc = "Unifies the three mailbox routing buttons into one split control, polishes Settings headers, and adds a first-run welcome state.", settingKey = "polishV3", default = false },
 }
 
 local FEATURE_BY_KEY = {}
@@ -1394,36 +1386,37 @@ function ForeverAlts:IsFeatureEnabled(key)
     return self:IsFeatureRawEnabled(key)
 end
 
+-- Modern v3 UI redesign is permanent (always ON); helpers retained for call-site clarity.
 function ForeverAlts:IsRoutingUiV2Enabled()
-    return self:IsFeatureEnabled("routingUiV2") == true
+    return true
 end
 
 function ForeverAlts:IsDesignSystemV3Enabled()
-    return self:IsFeatureEnabled("designSystemV3") == true
+    return true
 end
 
 function ForeverAlts:IsShellV3Enabled()
-    return self:IsFeatureEnabled("shellV3") == true
+    return true
 end
 
 function ForeverAlts:IsOverviewV3Enabled()
-    return self:IsFeatureEnabled("overviewV3") == true
+    return true
 end
 
 function ForeverAlts:IsActionCenterV3Enabled()
-    return self:IsFeatureEnabled("actionCenterV3") == true
+    return true
 end
 
 function ForeverAlts:IsMailV3Enabled()
-    return self:IsFeatureEnabled("mailV3") == true
+    return self:IsFeatureEnabled("mailRouter") == true
 end
 
 function ForeverAlts:IsBagsConsV3Enabled()
-    return self:IsFeatureEnabled("bagsConsV3") == true
+    return true
 end
 
 function ForeverAlts:IsPolishV3Enabled()
-    return self:IsFeatureEnabled("polishV3") == true
+    return true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)
