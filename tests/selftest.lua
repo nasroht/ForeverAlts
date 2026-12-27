@@ -11780,6 +11780,162 @@ function ForeverAlts:RunSelfTest()
         runPhase2Tests()
     end
 
+    do -- Phase 3: Unified Action Center (actionCenterV3)
+        local function runPhase3Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevFilter = self.activeFilter
+
+            local okAll, errAll = pcall(function()
+                -- 1. Feature flag registration & default OFF behavior
+                local flag = self.GetFeatureDef and self:GetFeatureDef("actionCenterV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase3 Flag: actionCenterV3 registered with default=false")
+
+                local nowT = time()
+                local testDB = {
+                    settings = { activeTab = 1, actionCenterV3 = false, shellV3 = true },
+                    characters = {
+                        ["Pal26"] = {
+                            key = "Pal26", fullName = "Pal26", name = "Pal26",
+                            class = "Paladin", classFile = "PALADIN", level = 26,
+                            faction = "Alliance", ruleset = "NORMAL", location = "Stormwind City",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 200, xp = 5000, maxXP = 36400,
+                            money = 269078, lastUpdate = nowT,
+                            professions = { primary = { { name = "Alchemy", rank = 150, maxRank = 150 } } },
+                            tradeCooldowns = { ["Transmute"] = nowT - 60 },
+                            mailCount = 2, minMailDays = 30, mailCheckedTime = nowT - (86400 * 28), -- 2d left (urgent!)
+                        },
+                        ["BankAlt"] = {
+                            key = "BankAlt", fullName = "BankAlt", name = "BankAlt",
+                            class = "Mage", classFile = "MAGE", level = 1, tier = "BANK",
+                            faction = "Alliance", ruleset = "NORMAL", location = "Ironforge",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 900, xp = 0, maxXP = 400,
+                            money = 55906, lastUpdate = nowT,
+                        },
+                        ["HuntCapped"] = {
+                            key = "HuntCapped", fullName = "HuntCapped", name = "HuntCapped",
+                            class = "Hunter", classFile = "HUNTER", level = 12,
+                            faction = "Alliance", ruleset = "NORMAL", location = "Ironforge",
+                            loggedOutInRestZone = true, isResting = true, restedXP = 22000, xp = 100, maxXP = 10000,
+                            money = 4970, lastUpdate = nowT,
+                        },
+                    },
+                }
+                ForeverAltsDB = testDB
+                self.curPlayerKey = "Pal26"
+                self.curPlayerPrimary = "Pal26"
+                self.curPlayerName = "Pal26"
+                self.curPlayerFullName = "Pal26"
+                self.activeFilter = nil
+                self._cachedSidebarBadges = nil
+
+                local mf = self:GetMainFrame()
+                mf:Show()
+                self:Render(true)
+                Assert(mf.btnActionCenter ~= nil and mf.btnActionCenter:IsShown() == false,
+                    "Phase3 Flag OFF: Action Center sidebar button hidden")
+                -- Legacy #sidebarNavButtons invariant stays intact
+                Assert(#mf.sidebarNavButtons == 8,
+                    "Phase3 Invariant: sidebarNavButtons remains exactly 8")
+
+                -- 2. Enable actionCenterV3
+                testDB.settings.actionCenterV3 = true
+                self._cachedSidebarBadges = nil
+
+                -- Verify BuildActionCenterModel aggregates rested, training, CD, mail (excl. Bank Alt)
+                local model = self:BuildActionCenterModel(nowT)
+                Assert(model.counts.rested == 1,
+                    "Phase3 Model: 1 capped rested alt (Bank Alt excluded; got " .. tostring(model.counts.rested) .. ")")
+                Assert(model.counts.training == 1,
+                    "Phase3 Model: 1 training-ready profession (Alchemy 150/150; got " .. tostring(model.counts.training) .. ")")
+                Assert(model.counts.training == 1 and model.sections[2] and model.sections[2].items[1].sub:find("Ainethil", 1, true) ~= nil,
+                    "Phase3 Model: training item includes faction-aware Alchemy trainer (Ainethil)")
+                Assert(model.counts.cooldowns == 1,
+                    "Phase3 Model: 1 ready trade cooldown (Transmute)")
+                Assert(model.counts.mail == 1,
+                    "Phase3 Model: 1 expiring mail item")
+                Assert(model.totalCount == 4,
+                    "Phase3 Model: totalCount == 4 across all buckets")
+
+                -- 3. Phantom World & Locks badge fix: unlockedRaids does NOT inflate cooldowns badge
+                local prevDigest = self.GetLoginDigestItems
+                self.GetLoginDigestItems = function()
+                    return { losingAlts = 0, readyCooldowns = 0, unlockedRaids = 3 }
+                end
+                self._cachedSidebarBadges = nil
+                local badges = self:GetSidebarBadgeCounts(nowT)
+                self.GetLoginDigestItems = prevDigest
+                Assert(badges.cooldowns == 0,
+                    "Phase3 Badge Fix: unlockedRaids (3) no longer inflates World & Locks Ready count")
+                Assert(badges.actionCenter == 4,
+                    "Phase3 Badge: actionCenter badge reports real totalCount (4)")
+
+                -- 4. Tab 13 rendering, drawer auto-hidden, zero allocations on re-render
+                self:SwitchTab(13)
+                self:Render(true)
+                local acp = self:GetActionCenterPanel()
+                Assert(mf.btnActionCenter:IsShown() == true,
+                    "Phase3 UI: Action Center sidebar button visible when flag ON")
+                Assert(acp ~= nil and acp:IsShown() == true,
+                    "Phase3 UI: Action Center panel shown on Tab 13")
+                Assert(self:IsDetailDrawerAllowed(13) == false and mf.detailPanel:IsShown() == false,
+                    "Phase3 UI: detailPanel hidden on Action Center (full-width)")
+                Assert(acp.emptyState:IsShown() == false and acp.scrollWrap:IsShown() == true,
+                    "Phase3 UI: populated model displays rows and hides empty state")
+
+                local firstRowObj = acp.rowPool and acp.rowPool.active and acp.rowPool.active[1]
+                for _ = 1, 5 do
+                    self:RenderActionCenterPanel(model)
+                end
+                local reusedRowObj = acp.rowPool and acp.rowPool.active and acp.rowPool.active[1]
+                Assert(firstRowObj ~= nil and firstRowObj == reusedRowObj,
+                    "Phase3 Pool: 5x re-render reuses exact pooled row frames")
+
+                -- 5. All clear empty state with nextUpcoming forecast
+                local clearModel = {
+                    totalCount = 0, urgentCount = 0,
+                    counts = { rested = 0, training = 0, cooldowns = 0, mail = 0, lockouts = 0 },
+                    sections = {},
+                    nextUpcoming = "Next upcoming: HuntCapped reaches rested cap in 4d 2h.",
+                }
+                self:RenderActionCenterPanel(clearModel)
+                Assert(acp.emptyState:IsShown() == true and acp.scrollWrap:IsShown() == false
+                    and acp.emptyState.title:GetText() == "All clear"
+                    and (acp.emptyState.nextLine:GetText() or ""):find("4d 2h", 1, true) ~= nil,
+                    "Phase3 EmptyState: displays 'All clear' and nextUpcoming milestone")
+
+                -- 6. Quieter World & Locks tab: renders '—' instead of 'NO TRADE CDS' / 'NO ACTIVE LOCKS'
+                local cols6 = self:GetColumns(6)
+                local emptyChar = { name = "QuietAlt", level = 10, class = "Warrior", classFile = "WARRIOR" }
+                local cdTxt, lockTxt = "", ""
+                for _, col in ipairs(cols6) do
+                    if col.key == "cooldowns" or col.key == "tradeCds" or (col.header and col.header:find("COOLDOWN")) then
+                        cdTxt = col.fmt and col.fmt(emptyChar) or ""
+                    end
+                    if col.key == "lockouts" or col.key == "locks" or (col.header and col.header:find("LOCK")) then
+                        lockTxt = col.fmt and col.fmt(emptyChar) or ""
+                    end
+                end
+                Assert(not cdTxt:find("NO TRADE CDS", 1, true) and not lockTxt:find("NO ACTIVE LOCKS", 1, true),
+                    "Phase3 Quiet Tabs: World & Locks suppresses repetitive NO TRADE CDS / NO ACTIVE LOCKS")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self.activeFilter = prevFilter
+            self._cachedSidebarBadges = nil
+            Assert(okAll, "Phase 3: Test block error: " .. tostring(errAll))
+        end
+        runPhase3Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db

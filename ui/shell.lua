@@ -262,7 +262,7 @@ end
 -- ----------------------------------------------------------------------------
 function ForeverAlts:IsDetailDrawerAllowed(activeTab)
     local t = activeTab or (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
-    if t == 8 or t == 10 or t == 11 then
+    if t == 8 or t == 10 or t == 11 or t == 13 then
         return false
     end
     if t == 7 and (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) then
@@ -410,6 +410,17 @@ function ForeverAlts:ApplyShellV3Layout(frame, activeTab)
         -- Hide standalone Features nav button (folded inside Settings) & compact stack
         if frame.sidebarNavButtons then
             local prevNav = nil
+            local acOn = (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) == true
+            if frame.btnActionCenter then
+                if acOn then
+                    frame.btnActionCenter:ClearAllPoints()
+                    frame.btnActionCenter:SetPoint("TOPLEFT", frame.sidebar, "TOPLEFT", 10, -14)
+                    frame.btnActionCenter:Show()
+                    prevNav = frame.btnActionCenter
+                else
+                    frame.btnActionCenter:Hide()
+                end
+            end
             for _, navBtn in ipairs(frame.sidebarNavButtons) do
                 if navBtn.tabId == 12 then
                     navBtn:Hide()
@@ -477,6 +488,17 @@ function ForeverAlts:ApplyShellV3Layout(frame, activeTab)
         end
         if frame.sidebarNavButtons then
             local prevNav = nil
+            local acOn = (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) == true
+            if frame.btnActionCenter then
+                if acOn then
+                    frame.btnActionCenter:ClearAllPoints()
+                    frame.btnActionCenter:SetPoint("TOPLEFT", frame.sidebar, "TOPLEFT", 10, -14)
+                    frame.btnActionCenter:Show()
+                    prevNav = frame.btnActionCenter
+                else
+                    frame.btnActionCenter:Hide()
+                end
+            end
             for _, navBtn in ipairs(frame.sidebarNavButtons) do
                 if navBtn.tabId == 12 then navBtn:Show() end
                 if navBtn:IsShown() then

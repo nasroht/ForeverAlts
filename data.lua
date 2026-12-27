@@ -1355,6 +1355,7 @@ ForeverAlts.FEATURE_REGISTRY = {
     { key = "designSystemV3", category = "Dashboard Tabs & Alerts", label = "Design System v3 (Phase 0)", desc = "Use the 4-theme Obsidian Gold token system, native WoW typography (no CRT font), and unified UI Size setting.", settingKey = "designSystemV3", default = false },
     { key = "shellV3", category = "Dashboard Tabs & Alerts", label = "Modern App Shell (Phase 1)", desc = "Streamlined sidebar (Features inside Settings), dual-purpose top search/command bar, collapsible contextual right drawer, and read-only Well Rested badge with explicit perk picker.", settingKey = "shellV3", default = false },
     { key = "overviewV3", category = "Dashboard Tabs & Alerts", label = "Clean Overview (Phase 2)", desc = "Compact Next Session strip when quiet, single status pill per row, hide zero-count filter chips, fix Bank Alt Capped count, and cleaner location/profession rows.", settingKey = "overviewV3", default = false },
+    { key = "actionCenterV3", category = "Dashboard Tabs & Alerts", label = "Unified Action Center (Phase 3)", desc = "Adds the Action Center tab combining training-ready professions, ready cooldowns, expiring mail, and capped rested XP, plus quieter Professions and World & Locks views.", settingKey = "actionCenterV3", default = false },
 }
 
 local FEATURE_BY_KEY = {}
@@ -1404,6 +1405,10 @@ end
 
 function ForeverAlts:IsOverviewV3Enabled()
     return self:IsFeatureEnabled("overviewV3") == true
+end
+
+function ForeverAlts:IsActionCenterV3Enabled()
+    return self:IsFeatureEnabled("actionCenterV3") == true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)

@@ -698,10 +698,22 @@ function ForeverAlts:GetSidebarBadgeCounts(nowOverride)
             visibleOverviewCount = visibleOverviewCount + 1
         end
     end
+    local acV3 = (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) == true
+    local acCount = 0
+    if acV3 and self.BuildActionCenterModel then
+        local acModel = self:BuildActionCenterModel(now)
+        acCount = (acModel and acModel.totalCount) or 0
+    end
     wipe(sidebarBadgeScratch)
+    sidebarBadgeScratch.actionCenter = acCount
     sidebarBadgeScratch.overview = visibleOverviewCount
     sidebarBadgeScratch.rested = (digest and digest.losingAlts) or 0
-    sidebarBadgeScratch.cooldowns = (digest and ((digest.readyCooldowns or 0) + (digest.unlockedRaids or 0))) or 0
+    -- Phase 3 fix: never inflate World & Locks "Ready" badge with unlockedRaids
+    if acV3 then
+        sidebarBadgeScratch.cooldowns = (digest and digest.readyCooldowns) or 0
+    else
+        sidebarBadgeScratch.cooldowns = (digest and ((digest.readyCooldowns or 0) + (digest.unlockedRaids or 0))) or 0
+    end
     sidebarBadgeScratch.mail = (mailSummary and mailSummary.totalPackages) or 0
     sidebarBadgeScratch.bags = (bagMetrics and bagMetrics.emptyBagSlots) or 0
     sidebarBadgeScratch.potions = (potionDist and ((potionDist.totalAltQueued or 0) + (potionDist.totalBankQueued or 0))) or 0
@@ -1783,8 +1795,14 @@ local function FmtProf1(char, t)
     if not p then return string.format("|cff%s---|r", t.mutedHex or "a9a08c") end
     local m = ForeverAlts:GetProfessionMilestoneInfo(char, p)
     if m and m.canTrainNext and m.isCappedAtCurrentRank then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Train|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0)
+        end
         return string.format("|cff%s%s: %d / %d [TRAIN]|r", t.readyHex or "55e39a", p.name or "Prof", p.rank or 0, p.maxRank or 0)
     elseif m and m.levelBottleneck then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Req Lv %d|r", t.mutedHex or "a09686", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
+        end
         return string.format("|cff%s%s: %d / %d [Req Lvl %d]|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
     elseif m and m.nearLP then
         return string.format("|cff%s%s: %d / %d [LP SOON]|r", t.accentHex or "57d6e8", p.name or "Prof", p.rank or 0, p.maxRank or 0)
@@ -1804,8 +1822,14 @@ local function FmtProf2(char, t)
     if not p then return string.format("|cff%s---|r", t.mutedHex or "a9a08c") end
     local m = ForeverAlts:GetProfessionMilestoneInfo(char, p)
     if m and m.canTrainNext and m.isCappedAtCurrentRank then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Train|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0)
+        end
         return string.format("|cff%s%s: %d / %d [TRAIN]|r", t.readyHex or "55e39a", p.name or "Prof", p.rank or 0, p.maxRank or 0)
     elseif m and m.levelBottleneck then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Req Lv %d|r", t.mutedHex or "a09686", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
+        end
         return string.format("|cff%s%s: %d / %d [Req Lvl %d]|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
     elseif m and m.nearLP then
         return string.format("|cff%s%s: %d / %d [LP SOON]|r", t.accentHex or "57d6e8", p.name or "Prof", p.rank or 0, p.maxRank or 0)
@@ -1873,8 +1897,12 @@ end
 -- Tab 6 Cooldowns & Lockouts Formatters
 local function FmtTradeCooldowns(char, t)
     t = t or ForeverAlts:GetTheme()
+    local quiet = (ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled()) == true
     local cds = char.tradeCooldowns
     if not cds or not next(cds) then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
         return string.format("|cff%sNO TRADE CDS|r", t.mutedHex or "a9a08c")
     end
     local parts = {}
@@ -1906,8 +1934,12 @@ end
 
 local function FmtRaidLocks(char, t)
     t = t or ForeverAlts:GetTheme()
+    local quiet = (ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled()) == true
     local locks = char.lockouts
     if not locks or not next(locks) then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
         return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c")
     end
     local parts = {}
@@ -1924,7 +1956,12 @@ local function FmtRaidLocks(char, t)
             table.insert(parts, string.format("%s: in %s", short, tStr))
         end
     end
-    if #parts == 0 then return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c") end
+    if #parts == 0 then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
+        return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c")
+    end
     return string.format("|cff%s%s|r", t.dimHex, table.concat(parts, " | "))
 end
 
@@ -2901,6 +2938,66 @@ function ForeverAlts:CreateModernMainFrame()
         table.insert(frame.sidebarNavButtons, navBtn)
         prevNavBtn = navBtn
     end
+
+    -- Phase 3 Action Center nav button (kept out of sidebarNavButtons so #sidebarNavButtons == 8 stays intact)
+    local acBtn = CreateFrame("Button", "ForeverAltsActionCenterNavBtn", sidebar, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    acBtn:SetSize(190, 36)
+    acBtn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, -14)
+    acBtn:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    local acLabel = acBtn:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(acLabel, 14, "")
+    acLabel:SetPoint("LEFT", acBtn, "LEFT", 12, 0)
+    acLabel:SetText("Action Center")
+    acBtn.label = acLabel
+    acBtn.tabId = 13
+    acBtn.baseText = "Action Center"
+    local acBadge = CreateFrame("Frame", nil, acBtn, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    acBadge:SetSize(24, 18)
+    acBadge:SetPoint("RIGHT", acBtn, "RIGHT", -10, 0)
+    acBadge:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    if acBadge.SetBackdropColor then
+        acBadge:SetBackdropColor(warnR, warnG, warnB, 0.22)
+        acBadge:SetBackdropBorderColor(warnR, warnG, warnB, 0.75)
+    end
+    local acBadgeText = acBadge:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(acBadgeText, 12, "OUTLINE", "mono")
+    acBadgeText:SetPoint("CENTER", 0, 0)
+    acBadgeText:SetText("0")
+    acBadgeText:SetTextColor(warnR, warnG, warnB)
+    acBadge.kind = "warn"
+    acBadge.text = acBadgeText
+    acBtn.badge = acBadge
+    acBtn:SetScript("OnClick", function() ForeverAlts:SwitchTab(13) end)
+    acBtn:SetScript("OnEnter", function(bSelf)
+        local rR, rG, rB = ForeverAlts:Hex("raised")
+        if bSelf.SetBackdropColor then bSelf:SetBackdropColor(rR, rG, rB, 0.6) end
+        local tR, tG, tB = ForeverAlts:Hex("text")
+        bSelf.label:SetTextColor(tR, tG, tB)
+    end)
+    acBtn:SetScript("OnLeave", function(bSelf)
+        local curTab = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
+        local active = (curTab == 13)
+        local rR, rG, rB = ForeverAlts:Hex("raised")
+        local lR, lG, lB = ForeverAlts:Hex("line")
+        local mR, mG, mB = ForeverAlts:Hex("muted")
+        local bR, bG, bB = ForeverAlts:Hex("brand")
+        if bSelf.SetBackdropColor then bSelf:SetBackdropColor(active and rR or 0, active and rG or 0, active and rB or 0, active and 0.85 or 0) end
+        if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(active and lR or 0, active and lG or 0, active and lB or 0, active and 0.8 or 0) end
+        bSelf.label:SetTextColor(active and bR or mR, active and bG or mG, active and bB or mB)
+    end)
+    acBtn:Hide()
+    frame.btnActionCenter = acBtn
+    table.insert(frame.tabButtons, acBtn)
 
     -- Pinned Account Wealth Widget at bottom of sidebar
     local wealthWidget = CreateFrame("Frame", "ForeverAltsWealthWidget", sidebar)
@@ -5602,6 +5699,7 @@ function ForeverAlts:Render(force)
         [9] = "SETTINGS & PREFERENCES",
         [10] = "BAGS & BANK",
         [11] = "CONSUMABLES & BUFFS",
+        [13] = "ACTION CENTER",
     }
     local curTabTitle = tabTitles[activeTab] or "OVERVIEW"
     if mainFrame.titleText then
@@ -5711,7 +5809,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.headerFrame and mainFrame.rowsContainer and mainFrame.filterBar and mainFrame.mainCol then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
             mainFrame.headerFrame:Hide()
             mainFrame.rowsContainer:Hide()
         else
@@ -5725,13 +5823,13 @@ function ForeverAlts:Render(force)
             mainFrame.rowsContainer:Show()
         end
     elseif mainFrame.headerFrame then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
             mainFrame.headerFrame:Hide()
         else
             mainFrame.headerFrame:Show()
         end
         if mainFrame.rowsContainer then
-            if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+            if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
                 mainFrame.rowsContainer:Hide()
             else
                 mainFrame.rowsContainer:Show()
@@ -5851,7 +5949,7 @@ function ForeverAlts:Render(force)
                     mainFrame.filterBar:Show()
                 end
             end
-        elseif activeTab == 8 or activeTab == 10 or activeTab == 11 then
+        elseif activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 then
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
@@ -6219,6 +6317,15 @@ function ForeverAlts:Render(force)
             local textW = (badgeFrame.text.GetStringWidth and badgeFrame.text:GetStringWidth()) or 0
             badgeFrame:SetWidth(math.max(24, (#txt * 8) + 10, math.ceil(textW) + 12))
         end
+        if mainFrame.btnActionCenter and mainFrame.btnActionCenter.badge then
+            local acCnt = badgeCounts.actionCenter or 0
+            if acCnt > 0 then
+                SetBadgeCount(mainFrame.btnActionCenter.badge, acCnt)
+                mainFrame.btnActionCenter.badge:Show()
+            else
+                mainFrame.btnActionCenter.badge:Hide()
+            end
+        end
         for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
             if navBtn.badge then
                 if navBtn.tabId == 1 then
@@ -6276,6 +6383,33 @@ function ForeverAlts:Render(force)
     -- Apply Phase 1 Modern App Shell layout (cmdBar, sidebar, contextual drawer)
     if self.ApplyShellV3Layout then
         self:ApplyShellV3Layout(mainFrame, activeTab)
+    end
+
+    -- Tab 13: Unified Action Center (Phase 3)
+    if activeTab == 13 and self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled() then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then sd:Hide() end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then mainFrame.bagsPanel:Hide() end
+        if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then mainFrame.potionsPanel:Hide() end
+        if mainFrame.mailMapPanel and mainFrame.mailMapPanel:IsShown() then mainFrame.mailMapPanel:Hide() end
+        if mainFrame.detailPanel then mainFrame.detailPanel:Hide() end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        local acp = mainFrame.actionCenterPanel or (self.CreateActionCenterPanel and self:CreateActionCenterPanel())
+        if acp then
+            acp:Show()
+            if self.RenderActionCenterPanel then
+                self:RenderActionCenterPanel()
+            end
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.actionCenterPanel and mainFrame.actionCenterPanel:IsShown() then
+        mainFrame.actionCenterPanel:Hide()
     end
 
     -- Tab 7 (Routing UX v2 Map Editor Mode)
@@ -6704,6 +6838,12 @@ function ForeverAlts:ApplyTheme()
         end
     end
     if mainFrame.sidebarNavButtons then
+        if mainFrame.btnActionCenter and mainFrame.btnActionCenter.badge then
+            local b = mainFrame.btnActionCenter.badge
+            if b.SetBackdropColor then b:SetBackdropColor(warnR, warnG, warnB, 0.22) end
+            if b.SetBackdropBorderColor then b:SetBackdropBorderColor(warnR, warnG, warnB, 0.75) end
+            if b.text then b.text:SetTextColor(warnR, warnG, warnB) end
+        end
         for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
             local badge = navBtn.badge
             if badge and badge.kind ~= "beta" then
@@ -6861,7 +7001,13 @@ function ForeverAlts:SwitchTab(tabId)
         local sd = self:GetSettingsDialog()
         if sd then sd.activeSettingsPage = "general" end
     end
-    if tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then return end
+    if tabId == 13 then
+        if not (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) then
+            tabId = 1
+        end
+    elseif tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then
+        return
+    end
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.activeTab = tabId
     end

@@ -615,6 +615,20 @@ function ForeverAlts:ApplyFeatureVisibility()
         [11] = "tabConsumables",
     }
     local prevBtn = nil
+    local acOn = (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) == true
+    if mf.btnActionCenter then
+        if acOn then
+            mf.btnActionCenter:ClearAllPoints()
+            mf.btnActionCenter:SetPoint("TOPLEFT", mf.sidebar, "TOPLEFT", 10, -14)
+            mf.btnActionCenter:Show()
+            prevBtn = mf.btnActionCenter
+        else
+            mf.btnActionCenter:Hide()
+        end
+    end
+    if not acOn and ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab == 13 then
+        ForeverAltsDB.settings.activeTab = 1
+    end
     local hideStandaloneFeatures = (self.IsShellV3Enabled and self:IsShellV3Enabled()) == true
     for _, navBtn in ipairs(mf.sidebarNavButtons) do
         local fKey = tabFeatureMap[navBtn.tabId]
