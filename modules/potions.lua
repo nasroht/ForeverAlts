@@ -328,12 +328,19 @@ local FOOD_FAMILIES = {
         colorHex = "f59e0b", r = 0.96, g = 0.62, b = 0.04,
         cd = "Well Fed (15 min)", bestFor = "All 9 classes (buff food only)",
         ranks = {
-            { itemID = 6888,  name = "Herb Baked Egg",               short = "Baked Egg",      req = 1,  outgrown = 12, icon = "Interface\\Icons\\INV_Egg_03",       effect = "Well Fed: +2 Stamina and Spirit for 15 min." },
-            { itemID = 2687,  name = "Dry Pork Ribs",                short = "Pork Ribs",      req = 5,  outgrown = 20, icon = "Interface\\Icons\\INV_Misc_Food_16", effect = "Well Fed: +4 Stamina and Spirit for 15 min." },
-            { itemID = 3726,  name = "Big Bear Steak",               short = "Bear Steak",     req = 15, outgrown = 30, icon = "Interface\\Icons\\INV_Misc_Food_14", effect = "Well Fed: +6 Stamina and Spirit for 15 min." },
-            { itemID = 12209, name = "Lean Wolf Steak",              short = "Wolf Steak",     req = 25, outgrown = 40, icon = "Interface\\Icons\\INV_Misc_Food_47", effect = "Well Fed: +8 Stamina and Spirit for 15 min." },
-            { itemID = 12218, name = "Monster Omelet",               short = "Monster Omelet", req = 40, outgrown = 56, icon = "Interface\\Icons\\INV_Misc_Food_06", effect = "Well Fed: +12 Stamina and Spirit for 15 min." },
-            { itemID = 21023, name = "Dirge's Kickin' Chimaerok Chops", short = "Chimaerok",   req = 55, outgrown = 99, icon = "Interface\\Icons\\INV_Misc_Food_65", effect = "Well Fed: +25 Stamina for 15 min." },
+            { itemID = 6888,  name = "Herb Baked Egg",                  short = "Baked Egg",      req = 1,  outgrown = 15, icon = "Interface\\Icons\\INV_Egg_03",       effect = "Well Fed: +2 Stamina and Spirit for 15 min." },
+            { itemID = 2687,  name = "Dry Pork Ribs",                   short = "Pork Ribs",      req = 5,  outgrown = 22, icon = "Interface\\Icons\\INV_Misc_Food_16", effect = "Well Fed: +4 Stamina and Spirit for 15 min." },
+            { itemID = 724,   name = "Goretusk Liver Pie",              short = "Liver Pie",      req = 5,  outgrown = 22, icon = "Interface\\Icons\\INV_Misc_Food_10", effect = "Well Fed: +4 Stamina and Spirit for 15 min." },
+            { itemID = 1082,  name = "Redridge Goulash",                short = "Goulash",        req = 10, outgrown = 30, icon = "Interface\\Icons\\INV_Misc_Bowl_01", effect = "Well Fed: +6 Stamina and Spirit for 15 min." },
+            { itemID = 3726,  name = "Big Bear Steak",                  short = "Bear Steak",     req = 15, outgrown = 32, icon = "Interface\\Icons\\INV_Misc_Food_14", effect = "Well Fed: +6 Stamina and Spirit for 15 min." },
+            { itemID = 12209, name = "Lean Wolf Steak",                 short = "Wolf Steak",     req = 25, outgrown = 42, icon = "Interface\\Icons\\INV_Misc_Food_47", effect = "Well Fed: +8 Stamina and Spirit for 15 min." },
+            { itemID = 3727,  name = "Hot Lion Chops",                  short = "Lion Chops",     req = 25, outgrown = 42, icon = "Interface\\Icons\\INV_Misc_Food_18", effect = "Well Fed: +8 Stamina and Spirit for 15 min." },
+            { itemID = 12210, name = "Roast Raptor",                    short = "Roast Raptor",   req = 30, outgrown = 45, icon = "Interface\\Icons\\INV_Misc_Food_65", effect = "Well Fed: +10 Stamina and Spirit for 15 min." },
+            { itemID = 3729,  name = "Soothing Turtle Bisque",          short = "Turtle Bisque",  req = 30, outgrown = 45, icon = "Interface\\Icons\\INV_Misc_Bowl_01", effect = "Well Fed: +10 Stamina and Spirit for 15 min." },
+            { itemID = 17222, name = "Spider Sausage",                  short = "Spider Sausage", req = 35, outgrown = 56, icon = "Interface\\Icons\\INV_Misc_Food_53", effect = "Well Fed: +12 Stamina and Spirit for 15 min." },
+            { itemID = 12218, name = "Monster Omelet",                  short = "Monster Omelet", req = 40, outgrown = 56, icon = "Interface\\Icons\\INV_Misc_Food_06", effect = "Well Fed: +12 Stamina and Spirit for 15 min." },
+            { itemID = 18045, name = "Tender Wolf Steak",               short = "Tender Wolf",    req = 40, outgrown = 56, icon = "Interface\\Icons\\INV_Misc_Food_47", effect = "Well Fed: +12 Stamina and Spirit for 15 min." },
+            { itemID = 21023, name = "Dirge's Kickin' Chimaerok Chops", short = "Chimaerok",      req = 55, outgrown = 99, icon = "Interface\\Icons\\INV_Misc_Food_65", effect = "Well Fed: +25 Stamina for 15 min." },
         },
     },
     {
@@ -341,6 +348,7 @@ local FOOD_FAMILIES = {
         colorHex = "ef4444", r = 0.94, g = 0.27, b = 0.27,
         cd = "Well Fed (10-15 min)", bestFor = "Warrior, Paladin, Rogue, Druid, Shaman",
         ranks = {
+            { itemID = 3220,  name = "Blood Sausage",           short = "Blood Sausage",    req = 5,  outgrown = 45, icon = "Interface\\Icons\\INV_Misc_Food_53", effect = "Well Fed: +3 Strength and +5% kill XP for 15 min." },
             { itemID = 13810, name = "Blessed Sunfruit",        short = "Sunfruit",         req = 45, outgrown = 56, icon = "Interface\\Icons\\INV_Misc_Food_41", effect = "Well Fed: +10 Strength for 10 min." },
             { itemID = 20452, name = "Smoked Desert Dumplings", short = "Desert Dumplings", req = 45, outgrown = 99, icon = "Interface\\Icons\\INV_Misc_Food_64", effect = "Well Fed: +20 Strength for 15 min." },
         },
@@ -348,9 +356,10 @@ local FOOD_FAMILIES = {
     {
         id = "food_agi", short = "Agi", name = "Agility Buff Food",
         colorHex = "22c55e", r = 0.13, g = 0.77, b = 0.37,
-        cd = "Well Fed (10 min)", bestFor = "Rogue, Hunter, Warrior, Druid, Paladin, Shaman",
+        cd = "Well Fed (10-15 min)", bestFor = "Rogue, Hunter, Warrior, Druid, Paladin, Shaman",
         ranks = {
-            { itemID = 13928, name = "Grilled Squid", short = "Grilled Squid", req = 35, outgrown = 99, icon = "Interface\\Icons\\INV_Misc_Fish_13", effect = "Well Fed: +10 Agility for 10 min." },
+            { itemID = 2680,  name = "Spiced Wolf Meat", short = "Wolf Meat",     req = 1,  outgrown = 35, icon = "Interface\\Icons\\INV_Misc_Food_65", effect = "Well Fed: +1 Agility and +5% kill XP for 15 min." },
+            { itemID = 13928, name = "Grilled Squid",    short = "Grilled Squid", req = 35, outgrown = 99, icon = "Interface\\Icons\\INV_Misc_Fish_13", effect = "Well Fed: +10 Agility for 10 min." },
         },
     },
     {

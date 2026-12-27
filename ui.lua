@@ -4431,6 +4431,7 @@ function ForeverAlts:CreateModernMainFrame()
         local popups = {
             "ForeverAltsCommandPalette",
             "ForeverAltsPerkPicker",
+            "ForeverAltsConsumablesOptionsMenu",
             "ForeverAltsMailStreamPicker",
             "ForeverAltsGalleryFrame",
             "ForeverAltsRouteMapFrame",
@@ -12235,9 +12236,14 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
     local tR, tG, tB = rk.HexRGBA("text", 1)
     if vc.summaryLine.SetTextColor then vc.summaryLine:SetTextColor(tR, tG, tB) end
 
+    local bagsConsV3 = (selfRef.IsBagsConsV3Enabled and selfRef:IsBagsConsV3Enabled()) == true
+    local sharedWait = (bagsConsV3 and selfRef.ComputeSharedWaitingBanner) and selfRef:ComputeSharedWaitingBanner(actModel) or { shared = false }
+
     local subText
     if actModel.enabled == false then
         subText = copy.consumables.header_paused
+    elseif sharedWait.shared then
+        subText = string.format("%d waiting — %s", sharedWait.count or 0, sharedWait.reason or "")
     elseif actModel.hint and actModel.hint.sender then
         subText = string.format(copy.consumables.header_next_hint,
             actModel.hint.sender.name or actModel.hint.senderKey or "?",
@@ -12252,7 +12258,7 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
         subText = copy.consumables.header_no_hint
     end
     vc.subLine:SetText(subText)
-    local mR, mG, mB = rk.HexRGBA((actModel.totalOutboundStacks or 0) == 0 and actModel.hint and "ready" or "muted", 1)
+    local mR, mG, mB = rk.HexRGBA(sharedWait.shared and "warn" or (((actModel.totalOutboundStacks or 0) == 0 and actModel.hint) and "ready" or "muted"), 1)
     if vc.subLine.SetTextColor then vc.subLine:SetTextColor(mR, mG, mB) end
 
     local totalStacks = actModel.totalOutboundStacks or 0
@@ -12376,9 +12382,11 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
         local hasWaiting = (rd.waiting and #rd.waiting > 0)
         local srcKey = rd.altKey .. ":" .. activeCatId .. ":" .. tostring((dist and dist.senderKey) or "")
         local cachedSrc = pp.actSourcesCache and pp.actSourcesCache[srcKey]
+        local suppressSharedWait = (sharedWait.shared == true and hasWaiting and not (rd.incoming and #rd.incoming > 0) and cachedSrc == nil)
         if isStocked then
             card.statusPill:SetPill(copy.consumables.stocked, "ok", true, 220)
             card.statusPill:SetTooltip(copy.consumables.stocked, "All tracked targets for this category are met.", nil)
+            card.statusPill:Show()
         elseif cachedSrc ~= nil then
             if cachedSrc and cachedSrc.best then
                 local sTxt = string.format(copy.consumables.best_source_fmt, cachedSrc.best.senderName or "?", cachedSrc.best.totalQty or 0)
@@ -12396,21 +12404,33 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
                 card.statusPill:SetPill(copy.consumables.no_source, "muted", false, 220)
                 card.statusPill:SetTooltip("Sources", copy.consumables.no_source, nil)
             end
+            card.statusPill:Show()
+        elseif suppressSharedWait then
+            -- Shown once in header banner (Phase 5 de-duplication)
+            card.statusPill:Hide()
         elseif hasWaiting then
             local fullReason = string.format(copy.consumables.waiting_fmt, tostring(rd.waiting[1].cause or ""))
             local disp = (#fullReason > 34) and (fullReason:sub(1, 31) .. "...") or fullReason
             card.statusPill:SetPill(disp, "warn", true, 220)
             card.statusPill:SetTooltip("Waiting on supply", fullReason, nil)
+            card.statusPill:Show()
         else
             local incTxt = string.format(copy.consumables.incoming_from_fmt, #(rd.incoming or {}), sName)
             card.statusPill:SetPill(incTxt, "info", true, 220)
             card.statusPill:SetTooltip("Incoming mail", incTxt, nil)
+            card.statusPill:Show()
         end
 
         if hasWaiting then
             card.btnFind._altKey = rd.altKey
             card.btnFind._senderKey = dist and dist.senderKey or nil
             card.btnFind:SetVariant("ghost")
+            card.btnFind:ClearAllPoints()
+            if suppressSharedWait then
+                card.btnFind:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, (not isStocked and #families > 4) and -12 or -14)
+            else
+                card.btnFind:SetPoint("RIGHT", card.statusPill, "LEFT", -6, 0)
+            end
             card.btnFind:Show()
 
             card.btnWhy._altKey = rd.altKey
@@ -12562,8 +12582,62 @@ function ForeverAlts:RenderPotionsPanel()
             ))
         end
 
+        local bagsConsV3 = (self.IsBagsConsV3Enabled and self:IsBagsConsV3Enabled()) == true
         local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
         local viewMode = self.potionsViewMode or "act"
+        local showFillInHeader = (not routingV2) or (viewMode == "targets")
+        if bagsConsV3 and self.RoutingKit then
+            if not pp.btnOptions then
+                local btnOpt = self.RoutingKit.Button(pp.headerBar, "Options [v]", 104, 28, function(bSelf)
+                    local m = ForeverAlts.GetConsumablesOptionsMenu and ForeverAlts:GetConsumablesOptionsMenu()
+                    if m and m:IsShown() then
+                        ForeverAlts:HideConsumablesOptionsMenu()
+                    elseif ForeverAlts.OpenConsumablesOptionsMenu then
+                        ForeverAlts:OpenConsumablesOptionsMenu(bSelf)
+                    end
+                end, "secondary")
+                btnOpt:SetPoint("RIGHT", pp.btnAutoSend, "LEFT", -6, 0)
+                btnOpt:SetTooltip("Consumables Options", "Access Plan As sender preview, Kit Preset, Bank Alt, and Optimize by Class.", nil)
+                pp.btnOptions = btnOpt
+            end
+            if pp.btnPlanAs then pp.btnPlanAs:Hide() end
+            if pp.btnKitPreset then pp.btnKitPreset:Hide() end
+            if pp.btnBankAlt then pp.btnBankAlt:Hide() end
+            if pp.btnOptimize then pp.btnOptimize:Hide() end
+            if showFillInHeader and pp.btnFillMail then
+                pp.btnFillMail:ClearAllPoints()
+                pp.btnFillMail:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -2)
+                pp.btnFillMail:SetHeight(28)
+                if pp.btnAutoSend then
+                    pp.btnAutoSend:ClearAllPoints()
+                    pp.btnAutoSend:SetPoint("RIGHT", pp.btnFillMail, "LEFT", -6, 0)
+                    pp.btnAutoSend:SetHeight(28)
+                end
+            elseif pp.btnAutoSend then
+                pp.btnAutoSend:ClearAllPoints()
+                pp.btnAutoSend:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -2)
+                pp.btnAutoSend:SetHeight(28)
+            end
+            pp.btnOptions:ClearAllPoints()
+            pp.btnOptions:SetPoint("RIGHT", pp.btnAutoSend, "LEFT", -6, 0)
+            pp.btnOptions:Show()
+        else
+            if pp.btnOptions then pp.btnOptions:Hide() end
+            if self.HideConsumablesOptionsMenu then self:HideConsumablesOptionsMenu() end
+            if pp.btnFillMail then
+                pp.btnFillMail:ClearAllPoints()
+                pp.btnFillMail:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -6)
+                pp.btnFillMail:SetHeight(22)
+            end
+            if pp.btnAutoSend and pp.btnBankAlt then
+                pp.btnAutoSend:ClearAllPoints()
+                pp.btnAutoSend:SetPoint("RIGHT", pp.btnBankAlt, "LEFT", -6, 0)
+            end
+            if pp.btnPlanAs then pp.btnPlanAs:Show() end
+            if pp.btnKitPreset then pp.btnKitPreset:Show() end
+            if pp.btnBankAlt then pp.btnBankAlt:Show() end
+            if pp.btnOptimize then pp.btnOptimize:Show() end
+        end
         if routingV2 and self.RoutingKit and self.ROUTING_COPY then
             if not pp.btnOpenMap then
                 local btnMap = self.RoutingKit.Button(pp.headerBar, self.ROUTING_COPY.consumables.open_map, 64, 28, function()
@@ -12574,6 +12648,12 @@ function ForeverAlts:RenderPotionsPanel()
                 btnMap:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -6, 0)
                 btnMap:SetTooltip(self.ROUTING_COPY.consumables.open_map, self.ROUTING_COPY.consumables.open_map_tip, nil)
                 pp.btnOpenMap = btnMap
+            end
+            pp.btnOpenMap:ClearAllPoints()
+            if bagsConsV3 and pp.btnOptions then
+                pp.btnOpenMap:SetPoint("RIGHT", pp.btnOptions, "LEFT", -6, 0)
+            else
+                pp.btnOpenMap:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -6, 0)
             end
             pp.btnOpenMap:Show()
             if pp.hdrSub then
@@ -12712,14 +12792,35 @@ function ForeverAlts:RenderPotionsPanel()
                     local fs = dist.familySummary[fam.id]
                     if fs then
                         totSpare = totSpare + (fs.spare or 0)
-                        totShort = totShort + (fs.shortfall or 0)
+                        if not bagsConsV3 then
+                            totShort = totShort + (fs.shortfall or 0)
+                        end
                     end
                 end
             end
-            pp.summaryText:SetText(string.format(
-                "Account: |cff55e39a%d spare|r · |cffffb547%d short|r  |  [-] [+] (±1, Shift ±5) or click to override",
-                totSpare, totShort
-            ))
+            if bagsConsV3 and dist and dist.cellPlan and self.IsConsumableLevelLocked then
+                local allChars = self:GetCharactersList("name", true)
+                for _, c in ipairs(allChars) do
+                    local ck = c.key or c.fullName or c.name
+                    for _, fam in ipairs(fams) do
+                        if not self:IsConsumableLevelLocked(c, fam) then
+                            local info = dist.cellPlan[ck .. ":" .. fam.id]
+                            if info and (info.preDeficit or 0) > 0 then
+                                totShort = totShort + (info.preDeficit or 0)
+                            end
+                        end
+                    end
+                end
+                pp.summaryText:SetText(string.format(
+                    "Usable: |cff55e39a%d spare|r · |cffffb547%d short|r (excl. level-locked)  |  Click cell to override",
+                    totSpare, totShort
+                ))
+            else
+                pp.summaryText:SetText(string.format(
+                    "Account: |cff55e39a%d spare|r · |cffffb547%d short|r  |  [-] [+] (±1, Shift ±5) or click to override",
+                    totSpare, totShort
+                ))
+            end
         end
 
         -- Column header positioning
@@ -12822,16 +12923,32 @@ function ForeverAlts:RenderPotionsPanel()
                 row.subText:SetText(string.format("Lv %d %s%s", tonumber(char.level) or 1, char.class or classFile, roleTag))
                 row.subText:SetTextColor(mutedR, mutedG, mutedB)
 
+                local rowH = bagsConsV3 and 68 or 56
+                local rowPitch = bagsConsV3 and 72 or 60
+                if row.SetHeight then row:SetHeight(rowH) end
+                if row.ClearAllPoints and row.GetParent then
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", 0, -((r - 1) * rowPitch))
+                    row:SetPoint("TOPRIGHT", row:GetParent(), "TOPRIGHT", 0, -((r - 1) * rowPitch))
+                end
+
                 for c = 1, maxCols do
                     local fam = fams[c]
                     local cell = row.cells[c]
                     local info = fam and dist and dist.cellPlan[cKey .. ":" .. fam.id] or nil
                     if cell and info and fam then
                         cell:SetWidth(cellW)
+                        if cell.SetHeight then cell:SetHeight(bagsConsV3 and 64 or 48) end
                         cell:ClearAllPoints()
                         cell:SetPoint("LEFT", row, "LEFT", POTIONS_LEFT_COL_W + ((c - 1) * (cellW + POTIONS_CELL_GAP)), 0)
 
-                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetPotionStatusStyle(self, info.status)
+                        local levelLocked = bagsConsV3 and self.IsConsumableLevelLocked and self:IsConsumableLevelLocked(char, fam) or false
+                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb
+                        if bagsConsV3 and self.GetPotionStatusStyleV3 then
+                            br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = self:GetPotionStatusStyleV3(info.status, levelLocked)
+                        else
+                            br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetPotionStatusStyle(self, info.status)
+                        end
                         if cell.SetBackdropColor then cell:SetBackdropColor(fr, fg, fb, fa) end
                         if cell.SetBackdropBorderColor then cell:SetBackdropBorderColor(br, bg, bb, ba) end
 
@@ -12840,44 +12957,63 @@ function ForeverAlts:RenderPotionsPanel()
                         local bagsDisp = info.isSender and (info.bagsTop or 0) or (info.bagsUsable or 0)
                         local mailSuffix = ((info.sentUsable or 0) > 0) and string.format("+%dM", info.sentUsable) or ""
                         if cell.stockText then
-                            cell.stockText:SetText(string.format("%d bag%s", bagsDisp, mailSuffix))
+                            if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.stockText, 12, "") end
+                            if levelLocked then
+                                cell.stockText:SetText("—")
+                            else
+                                cell.stockText:SetText(string.format("%d bag%s", bagsDisp, mailSuffix))
+                            end
                             cell.stockText:SetTextColor(tr, tg, tb)
                         end
-                        if cell.btnTarget and cell.btnTarget.label then
-                            cell.btnTarget.label:SetText(tostring(info.target or 0))
-                            cell.btnTarget.label:SetTextColor(textR, textG, textB)
+                        if cell.btnTarget then
+                            if cell.btnTarget.SetHeight then cell.btnTarget:SetHeight(bagsConsV3 and 28 or 16) end
+                            if cell.btnTarget.label then
+                                if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnTarget.label, 12, "") end
+                                cell.btnTarget.label:SetText(tostring(info.target or 0))
+                                cell.btnTarget.label:SetTextColor(textR, textG, textB)
+                            end
                         end
-                        if cell.btnMinus and cell.btnMinus.SetBackdropColor then
-                            cell.btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        if cell.btnMinus then
+                            cell.btnMinus:SetSize(bagsConsV3 and 24 or 18, bagsConsV3 and 28 or 16)
+                            if cell.btnMinus.label and bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnMinus.label, 12, "") end
+                            if cell.btnMinus.SetBackdropColor then cell.btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
                         end
-                        if cell.btnPlus and cell.btnPlus.SetBackdropColor then
-                            cell.btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        if cell.btnPlus then
+                            cell.btnPlus:SetSize(bagsConsV3 and 24 or 18, bagsConsV3 and 28 or 16)
+                            if cell.btnPlus.label and bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnPlus.label, 12, "") end
+                            if cell.btnPlus.SetBackdropColor then cell.btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
                         end
 
                         local subStr = ""
-                        if (info.target or 0) == 0 then
-                            subStr = info.isBank and "SALE" or (bagsDisp > 0 and "DROP" or "--")
+                        if levelLocked then
+                            local minReq = self.GetConsumableFamilyMinLevel and self:GetConsumableFamilyMinLevel(fam) or 1
+                            subStr = string.format("Lv %d+", minReq)
+                        elseif (info.target or 0) == 0 then
+                            subStr = info.isBank and "SALE" or (bagsDisp > 0 and "DROP" or "—")
                         elseif info.isSender then
                             if info.status == "sender-low" then
-                                subStr = "LOCK"
+                                subStr = bagsConsV3 and "Need" or "LOCK"
                             elseif info.status == "sender-exact" then
-                                subStr = "HOLD"
+                                subStr = bagsConsV3 and "Keep" or "HOLD"
                             else
-                                subStr = "KEEP OK"
+                                subStr = bagsConsV3 and "OK" or "KEEP OK"
                             end
                         elseif (info.queued or 0) > 0 then
                             subStr = "->" .. tostring(info.queued)
                         elseif (info.sentUsable or 0) > 0 then
                             subStr = "+" .. tostring(info.sentUsable) .. " mail"
                         elseif info.status == "locked" then
-                            subStr = "LOCK"
+                            subStr = bagsConsV3 and "Wait" or "LOCK"
                         elseif info.status == "ok" then
                             subStr = "OK"
                         elseif info.status == "empty-surplus" then
-                            subStr = "WAIT"
+                            subStr = bagsConsV3 and "Wait" or "WAIT"
                         end
-                        cell.subText:SetText(subStr)
-                        cell.subText:SetTextColor(tr, tg, tb)
+                        if cell.subText then
+                            if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.subText, 12, "") end
+                            cell.subText:SetText(subStr)
+                            cell.subText:SetTextColor(tr, tg, tb)
+                        end
 
                         cell.altKey = cKey
                         cell.altChar = char
@@ -12902,7 +13038,7 @@ function ForeverAlts:RenderPotionsPanel()
             end
         end
         if pp.rowsWrap and pp.rowsWrap.UpdateScrollLayout then
-            pp.rowsWrap:UpdateScrollLayout(#filteredAlts * 60, false)
+            pp.rowsWrap:UpdateScrollLayout(#filteredAlts * (bagsConsV3 and 72 or 60), false)
         end
 
         -- C7: Populate & toggle Act view vs Targets grid

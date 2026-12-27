@@ -12111,6 +12111,217 @@ function ForeverAlts:RunSelfTest()
         runPhase4Tests()
     end
 
+    do -- Phase 5: Bags & Consumables v3 (bagsConsV3)
+        local function runPhase5Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevPotionsMode = self.potionsViewMode
+            local prevSubTab = self.consumablesSubTab
+            local prevInCombat = InCombatLockdown
+
+            local okAll, errAll = pcall(function()
+                InCombatLockdown = function() return false end
+
+                -- 1. Feature flag registered, default OFF
+                local flag = self.GetFeatureDef and self:GetFeatureDef("bagsConsV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase5 Flag: bagsConsV3 registered with default=false")
+
+                -- 2. Level-aware bag thresholds
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 3 }) == 0,
+                    "Phase5 Bags: Lv 3 threshold is 0 (empty slots only)")
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 9 }) == 0,
+                    "Phase5 Bags: Lv 9 threshold is 0")
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 1, tier = "BANK" }) == 0,
+                    "Phase5 Bags: Bank Alt exempt from small-bag threshold")
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 15 }) == 10,
+                    "Phase5 Bags: Lv 15 threshold is 10")
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 35 }) == 12,
+                    "Phase5 Bags: Lv 35 threshold is 12")
+                Assert(self:GetBagUpgradeThresholdForChar({ level = 55 }) == 14,
+                    "Phase5 Bags: Lv 55 threshold is 14")
+
+                Assert(self:CharHasSmallBagV3({ level = 3 }, { smallestBag = 6 }) == false,
+                    "Phase5 Bags: Lv 3 alt with 6-slot bags NOT flagged small")
+                Assert(self:CharHasSmallBagV3({ level = 15 }, { smallestBag = 8 }) == true,
+                    "Phase5 Bags: Lv 15 alt with 8-slot bags IS flagged small")
+
+                -- 3. Consumable family min-level & non-red 4-state palette
+                local fapFam = { id = "fap", ranks = { { req = 20 }, { req = 35 } } }
+                Assert(self:GetConsumableFamilyMinLevel(fapFam) == 20,
+                    "Phase5 Cons: GetConsumableFamilyMinLevel returns 20 for FAP")
+                Assert(self:IsConsumableLevelLocked({ level = 8 }, fapFam) == true,
+                    "Phase5 Cons: Lv 8 alt is level-locked for FAP (req 20)")
+                Assert(self:IsConsumableLevelLocked({ level = 22 }, fapFam) == false,
+                    "Phase5 Cons: Lv 22 alt is eligible for FAP")
+
+                local _, _, _, _, _, _, _, _, wr, wg, wb = self:GetPotionStatusStyleV3("sender-low", false)
+                local dr, dg, db = self:Hex("danger")
+                Assert(not (math.abs(wr - dr) < 0.01 and math.abs(wg - dg) < 0.01 and math.abs(wb - db) < 0.01),
+                    "Phase5 Cons: sender-low uses amber (warn), NEVER red (danger)")
+
+                -- 4. Shared waiting banner detector
+                local shared = self:ComputeSharedWaitingBanner({
+                    rows = {
+                        { altKey = "A", waiting = { { cause = "Held: Main has 0/0 usable" } }, incoming = {} },
+                        { altKey = "B", waiting = { { cause = "Held: Main has 0/0 usable" } }, incoming = {} },
+                    },
+                })
+                Assert(shared.shared == true and shared.count == 2,
+                    "Phase5 Cons: detects identical waiting reason across multiple cards")
+                local mixed = self:ComputeSharedWaitingBanner({
+                    rows = {
+                        { altKey = "A", waiting = { { cause = "Reason A" } }, incoming = {} },
+                        { altKey = "B", waiting = { { cause = "Reason B" } }, incoming = {} },
+                    },
+                })
+                Assert(mixed.shared == false,
+                    "Phase5 Cons: does not collapse distinct waiting reasons")
+
+                -- 5. Live UI: Bags tabs cleanup + Consumables Options menu + 28px Targets steppers
+                ForeverAltsDB = {
+                    settings = { activeTab = 10, bagsConsV3 = true, routingUiV2 = true, bagsBankMode = "tabs" },
+                    potions = { enabled = true, targets = {}, log = {}, charCatDisabled = {}, kitPreset = "standard" },
+                    characters = {
+                        ["LowAlt"] = {
+                            key = "LowAlt", fullName = "LowAlt", name = "LowAlt",
+                            class = "Mage", classFile = "MAGE", level = 5, faction = "Alliance", ruleset = "NORMAL",
+                            inventory = {},
+                            bags = {
+                                { bagID = 0, slots = 20, size = 20, name = "Backpack" },
+                                { bagID = 1, slots = 6, size = 6, name = "Small Brown Pouch" },
+                                { bagID = 2, slots = 6, size = 6, name = "Small Brown Pouch" },
+                                { bagID = 3, slots = 6, size = 6, name = "Small Brown Pouch" },
+                                { bagID = 4, slots = 6, size = 6, name = "Small Brown Pouch" },
+                            },
+                            bankScanned = true,
+                            bankTabs = {
+                                { tabID = 1, name = "T1", size = 48, slots = 48, locked = false },
+                                { tabID = 2, name = "T2", size = 0, slots = 0, locked = true },
+                                { tabID = 3, name = "T3", size = 0, slots = 0, locked = true },
+                                { tabID = 4, name = "T4", size = 0, slots = 0, locked = true },
+                            },
+                        },
+                    },
+                }
+                self.curPlayerKey = "LowAlt"
+                self.curPlayerPrimary = "LowAlt"
+                self.curPlayerName = "LowAlt"
+                self.curPlayerFullName = "LowAlt"
+
+                local mf = self:GetMainFrame()
+                mf:Show()
+                self:SwitchTab(10)
+                self:Render(true)
+                local bp = mf.bagsPanel
+                Assert(bp and bp.colBank and not (bp.colBank:GetText() or ""):find("98%-Slot"),
+                    "Phase5 Bags UI: bank tabs header omits inaccurate '98-Slot' label")
+
+                -- Consumables Options menu & Targets 28px steppers + non-red labels
+                self.consumablesSubTab = "potions"
+                self.potionsViewMode = "targets"
+                self:SwitchTab(11)
+                self:Render(true)
+                local pp = mf.potionsPanel
+                Assert(pp and pp.btnOptions and pp.btnOptions:IsShown() == true
+                    and pp.btnPlanAs and not pp.btnPlanAs:IsShown(),
+                    "Phase5 Cons UI: Options [v] consolidates Plan/Kit/Bank/Optimize")
+                Assert(self:OpenConsumablesOptionsMenu(pp.btnOptions) == true,
+                    "Phase5 Cons UI: Options menu opens cleanly outside combat")
+                local om = self:GetConsumablesOptionsMenu()
+                Assert(om and om:IsShown() == true and #om.rows == 4,
+                    "Phase5 Cons UI: Options menu displays 4 items")
+                self:HideConsumablesOptionsMenu()
+
+                local cell1 = pp.rows and pp.rows[1] and pp.rows[1].cells and pp.rows[1].cells[1]
+                if cell1 and cell1.btnMinus and cell1.btnPlus and cell1.btnTarget then
+                    Assert(cell1.btnMinus:GetHeight() >= 28 and cell1.btnPlus:GetHeight() >= 28 and cell1.btnTarget:GetHeight() >= 28,
+                        "Phase5 Cons UI: Targets stepper buttons are >= 28px tall")
+                end
+                local summaryTxt = pp.summaryText and pp.summaryText:GetText() or ""
+                Assert(summaryTxt:find("excl%. level%-locked") ~= nil,
+                    "Phase5 Cons UI: shortage summary notes level-locked families excluded")
+
+                -- Regression: Blood Sausage (3220) and Classic/Forever Well Fed foods tracked
+                Assert(self:IsTrackedConsumable(3220) == true
+                    and self.CONSUMABLE_BY_ITEM_ID[3220]
+                    and self.CONSUMABLE_BY_ITEM_ID[3220].family.id == "food_str"
+                    and self:GetConsumableFamilyMinLevel(self.CONSUMABLE_FAMILY_BY_ID["food_str"]) == 5,
+                    "Phase5 Food: Blood Sausage (3220) tracked as food_str with min level 5")
+                Assert(self:IsTrackedConsumable(2680) == true
+                    and self:IsTrackedConsumable(1082) == true
+                    and self:IsTrackedConsumable(17222) == true,
+                    "Phase5 Food: Spiced Wolf Meat (2680), Redridge Goulash (1082), Spider Sausage (17222) tracked")
+
+                -- Regression: Auto-Send does not overlap Fill Mail in Targets header
+                -- (tests/stub.lua's GetPoint always returns CENTER/nil, so spy on SetPoint like other selftest checks)
+                local autoPt, autoRel = nil, nil
+                if pp.btnAutoSend and pp.btnAutoSend.SetPoint then
+                    local origAutoSetPoint = pp.btnAutoSend.SetPoint
+                    pp.btnAutoSend.SetPoint = function(s, point, rel, relPoint, x, y)
+                        autoPt = point
+                        autoRel = rel
+                        if origAutoSetPoint then return origAutoSetPoint(s, point, rel, relPoint, x, y) end
+                    end
+                    self:Render(true)
+                    pp.btnAutoSend.SetPoint = origAutoSetPoint
+                end
+                Assert(autoRel == pp.btnFillMail and autoPt == "RIGHT",
+                    "Phase5 Cons UI: Auto-Send anchored LEFT of Fill Mail in Targets view (no overlap)")
+
+                -- Regression: Find sources stays visible in Act view even when sharedWait hides statusPill
+                ForeverAltsDB.characters["WaitAlt1"] = {
+                    key = "WaitAlt1", fullName = "WaitAlt1", name = "WaitAlt1",
+                    class = "Warrior", classFile = "WARRIOR", level = 10, faction = "Alliance", ruleset = "NORMAL",
+                    inventory = {},
+                }
+                ForeverAltsDB.characters["WaitAlt2"] = {
+                    key = "WaitAlt2", fullName = "WaitAlt2", name = "WaitAlt2",
+                    class = "Rogue", classFile = "ROGUE", level = 10, faction = "Alliance", ruleset = "NORMAL",
+                    inventory = {},
+                }
+                self.consumablesSubTab = "food"
+                self.potionsViewMode = "act"
+                self:Render(true)
+                local sharedCheck = self.GetConsumablesActModel and self:ComputeSharedWaitingBanner(
+                    self:GetConsumablesActModel({ planAsKey = self.curPlayerKey, categoryId = "food" })
+                ) or { shared = false }
+                Assert(sharedCheck.shared == true,
+                    "Phase5 Cons UI: Buff Food Act view triggers sharedWait when multiple alts share waiting reason")
+                local cardChecked = false
+                if pp.v2CardPool and pp.v2CardPool.active then
+                    for _, card in ipairs(pp.v2CardPool.active) do
+                        if card and card:IsShown() and card.btnWhy and card.btnWhy:IsShown() then
+                            Assert(card.btnFind and card.btnFind:IsShown() == true,
+                                "Phase5 Cons UI: Find sources remains visible on waiting cards when sharedWait is active")
+                            Assert(card.statusPill and not card.statusPill:IsShown(),
+                                "Phase5 Cons UI: redundant waiting pill stays hidden when sharedWait is active")
+                            cardChecked = true
+                            break
+                        end
+                    end
+                end
+                Assert(cardChecked == true,
+                    "Phase5 Cons UI: verified at least one waiting card in Buff Food Act view")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self.potionsViewMode = prevPotionsMode
+            self.consumablesSubTab = prevSubTab
+            InCombatLockdown = prevInCombat
+            self:HideConsumablesOptionsMenu()
+            Assert(okAll, "Phase 5: Test block error: " .. tostring(errAll))
+        end
+        runPhase5Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db
