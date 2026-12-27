@@ -21,10 +21,6 @@ local function ApplyFontSafe(selfRef, fs, size, flags, kind)
 end
 
 local function IsLightThemeActive(selfRef)
-    local db = ForeverAltsDB or CLIAltsDB
-    if db and db.settings and db.settings.theme == "LIGHT" then
-        return true
-    end
     if selfRef and selfRef.Hex then
         local r, g, b = selfRef:Hex("panel")
         if r and g and b then

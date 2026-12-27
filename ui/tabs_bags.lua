@@ -796,8 +796,16 @@ function ForeverAlts:RenderBagsPanel()
     end
     if bp.colChar then bp.colChar:SetTextColor(brandR, brandG, brandB) end
     if bp.colCarried then bp.colCarried:SetTextColor(brandR, brandG, brandB) end
+    local bagsConsV3 = (self.IsBagsConsV3Enabled and self:IsBagsConsV3Enabled()) == true
+    if bp.btnModeTabs and bp.btnModeTabs.label then
+        bp.btnModeTabs.label:SetText(bagsConsV3 and "Bank Tabs" or "Bank Tabs (98-slot)")
+    end
     if bp.colBank then
-        bp.colBank:SetText(bankMode == "bags" and "BANK STORAGE (Base Vault + 6 Bag Slots)" or "BANK STORAGE (Purchased 98-Slot Bank Tabs)")
+        if bankMode == "bags" then
+            bp.colBank:SetText("BANK STORAGE (Base Vault + 6 Bag Slots)")
+        else
+            bp.colBank:SetText(bagsConsV3 and "BANK STORAGE (Purchased Bank Tabs)" or "BANK STORAGE (Purchased 98-Slot Bank Tabs)")
+        end
         bp.colBank:SetTextColor(brandR, brandG, brandB)
     end
     if bp.pageLabel then bp.pageLabel:SetTextColor(mutedR, mutedG, mutedB) end
@@ -851,12 +859,15 @@ function ForeverAlts:RenderBagsPanel()
     -- Filter counts & chips styling
     local counts = { all = #allChars, needs = 0, empty = 0, small = 0, unscanned = 0 }
     local summaries = {}
+    local isSmallByChar = {}
     for _, c in ipairs(allChars) do
         local s = self:GetCharacterBagSummary(c, bankMode)
         summaries[c] = s
+        local hasSmall = bagsConsV3 and self.CharHasSmallBagV3 and self:CharHasSmallBagV3(c, s) or (not bagsConsV3 and s.hasSmallBag)
+        isSmallByChar[c] = (hasSmall == true)
         if s.emptyBagSlots > 0 then counts.empty = counts.empty + 1 end
-        if s.hasSmallBag then counts.small = counts.small + 1 end
-        if s.emptyBagSlots > 0 or s.hasSmallBag then counts.needs = counts.needs + 1 end
+        if hasSmall then counts.small = counts.small + 1 end
+        if s.emptyBagSlots > 0 or hasSmall then counts.needs = counts.needs + 1 end
         if not s.bankScanned then counts.unscanned = counts.unscanned + 1 end
     end
 
@@ -888,11 +899,11 @@ function ForeverAlts:RenderBagsPanel()
         local s = summaries[c]
         local keep = true
         if activeFilter == "needs" then
-            keep = (s.emptyBagSlots > 0 or s.hasSmallBag == true)
+            keep = (s.emptyBagSlots > 0 or isSmallByChar[c] == true)
         elseif activeFilter == "empty" then
             keep = (s.emptyBagSlots > 0)
         elseif activeFilter == "small" then
-            keep = (s.hasSmallBag == true)
+            keep = (isSmallByChar[c] == true)
         elseif activeFilter == "unscanned" then
             keep = (not s.bankScanned)
         end
@@ -1095,10 +1106,14 @@ function ForeverAlts:RenderBagsPanel()
                 if row.bankSep then
                     if hasBase then row.bankSep:Show() else row.bankSep:Hide() end
                 end
+                local shownNextLocked = false
                 for j = 1, 9 do
                     local btn = row.bankSlots[j]
                     local slotData = bankSlots[j]
-                    if btn and slotData then
+                    local hideExtraLocked = (bagsConsV3 and bankMode == "tabs" and slotData and slotData.locked and shownNextLocked)
+                    if btn and slotData and not hideExtraLocked then
+                        local isNextTab = (bagsConsV3 and bankMode == "tabs" and slotData.locked)
+                        if isNextTab then shownNextLocked = true end
                         local xPos = 570 + ((j - 1) * 44) + ((hasBase and j > 1) and 8 or 0)
                         btn:ClearAllPoints()
                         btn:SetPoint("LEFT", row, "LEFT", xPos, 0)
@@ -1108,17 +1123,17 @@ function ForeverAlts:RenderBagsPanel()
                         btn.slotScope = "bank"
                         btn.slotKey = skey
                         btn.isSelectedSlot = (bp.selectedSlotKey == skey)
-                        btn:SetAlpha(slotData.locked and 0.55 or 1.0)
+                        btn:SetAlpha(slotData.locked and 0.65 or 1.0)
                         local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetBagSlotTierStyle(self, slotData)
                         if btn.isSelectedSlot then
                             br, bg, bb, ba = 1.0, 0.92, 0.55, 1.0
                         end
                         if btn.SetBackdropColor then btn:SetBackdropColor(fr, fg, fb, fa) end
                         if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(br, bg, bb, ba) end
-                        local numStr = slotData.locked and "LK" or ((slotData.size or 0) <= 0 and "--" or tostring(slotData.size))
+                        local numStr = isNextTab and "+" or (slotData.locked and "LK" or ((slotData.size or 0) <= 0 and "--" or tostring(slotData.size)))
                         btn.numText:SetText(numStr)
                         btn.numText:SetTextColor(tr, tg, tb)
-                        btn.tagText:SetText(slotData.tag or tostring(j))
+                        btn.tagText:SetText(isNextTab and "Next" or (slotData.tag or tostring(j)))
                         btn.tagText:SetTextColor(mutedR, mutedG, mutedB)
                         btn:Show()
                     elseif btn then

@@ -1325,16 +1325,15 @@ end
 -- ============================================================================
 ForeverAlts.FEATURE_REGISTRY = {
     -- Mail & Automation
-    { key = "mailRouter", category = "Mail & Automation", label = "Mail Routing (Tab 7 & Auto-Fill)", desc = "Show Tab 7 and the [ AUTO-FILL ] mailbox button (leaves [ BUFFS ] independent).", settingKey = "featureMailRouter", default = true, affectsTab = 7 },
+    { key = "mailRouter", category = "Mail & Automation", label = "Mail Routing (Tab 7 & Auto-Fill)", desc = "Show Tab 7 and the mailbox Auto-Fill routing control.", settingKey = "featureMailRouter", default = true, affectsTab = 7 },
     { key = "mailFullStacksOnly", category = "Mail & Automation", label = "Hold Partial Gathering Stacks", desc = "Wait for full White Leather/Herb/Ore stacks before mailing (Shift-Click to flush).", settingKey = "mailFullStacksOnly", default = true, dependsOn = "mailRouter" },
     { key = "mailProfitGuard", category = "Mail & Automation", label = "Postage Profit Guard (<=30c)", desc = "Skip mailing stacks worth <= 30c vendor value (exempts recipes, scrolls & bag upgrades).", settingKey = "mailProfitGuard", default = true, dependsOn = "mailRouter" },
     { key = "skipMaxedCrafters", category = "Mail & Automation", label = "Overflow Maxed Crafters (Skill 300)", desc = "When a crafter hits max profession skill (300/300), send extra mats to Bank Alt instead.", settingKey = "skipMaxedCrafters", default = false, dependsOn = "mailRouter" },
     { key = "autoFillMailOnSend", category = "Mail & Automation", label = "Auto-Fill Next Package on Send", desc = "Automatically stage the next alt package right after clicking Send Mail.", settingKey = "autoFillMailOnSend", default = true, dependsOn = "mailRouter" },
     { key = "autoMailConsumables", category = "Mail & Automation", label = "Auto-Mail Generic Consumables", desc = "Allow mailing untracked food/drink/bandages (tracked buffs stay protected).", settingKey = "autoMailConsumables", default = false, dependsOn = "mailRouter" },
     { key = "mailBoeUpgrades", category = "Mail & Automation", label = "BoE Alt Upgrade Routing", desc = "Route Green+ BoE gear upgrades to alts before falling back to Bank Alt / DE.", settingKey = "mailBoeUpgrades", default = true, dependsOn = "mailRouter" },
-    { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send ([ BUFFS ])", desc = "Enable Tab 11 consumable rebalancing & [ BUFFS ] mailbox button (uses potions.enabled).", isPotionsEnabled = true, default = true },
+    { key = "consumablesAutoSend", category = "Mail & Automation", label = "Consumables Auto-Send (Mailbox)", desc = "Enable Tab 11 consumable rebalancing and Consumables mode at the mailbox (uses potions.enabled).", isPotionsEnabled = true, default = true },
     { key = "bagPreferCohort", category = "Mail & Automation", label = "Who Needs Bag: Cohort Priority", desc = "Prefer CORE > RESERVE > BANK over character level when choosing bag recipients.", settingKey = "bagPreferCohort", default = false },
-    { key = "routingUiV2", category = "Mail & Automation", label = "New routing screens", desc = "Use the interactive Mail Route Map editor (Tab 7) and visual Consumables meter cards (Tab 11). Turn off for classic tables.", settingKey = "routingUiV2", default = true },
 
     -- Tooltips & World UI
     { key = "showAltCountTooltips", category = "Tooltips & World UI", label = "Alt Item Count Tooltips", desc = "Show how many copies of an item your alts have on mouseover tooltips.", settingKey = "showAltCountTooltips", default = true },
@@ -1387,8 +1386,37 @@ function ForeverAlts:IsFeatureEnabled(key)
     return self:IsFeatureRawEnabled(key)
 end
 
+-- Modern v3 UI redesign is permanent (always ON); helpers retained for call-site clarity.
 function ForeverAlts:IsRoutingUiV2Enabled()
-    return self:IsFeatureEnabled("routingUiV2") == true
+    return true
+end
+
+function ForeverAlts:IsDesignSystemV3Enabled()
+    return true
+end
+
+function ForeverAlts:IsShellV3Enabled()
+    return true
+end
+
+function ForeverAlts:IsOverviewV3Enabled()
+    return true
+end
+
+function ForeverAlts:IsActionCenterV3Enabled()
+    return true
+end
+
+function ForeverAlts:IsMailV3Enabled()
+    return self:IsFeatureEnabled("mailRouter") == true
+end
+
+function ForeverAlts:IsBagsConsV3Enabled()
+    return true
+end
+
+function ForeverAlts:IsPolishV3Enabled()
+    return true
 end
 
 function ForeverAlts:SetFeatureEnabled(key, enable)

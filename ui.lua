@@ -33,368 +33,24 @@ local probeString = nil
 local renderDirty = false
 
 -- ----------------------------------------------------------------------------
--- CRT Theme Definitions (With Syntax Coloring Hex Codes)
+-- Themes are sourced exclusively from theme.lua (ForeverAlts.THEME_TOKENS ->
+-- ForeverAlts.THEMES & ForeverAlts.THEME_MAP). Do not duplicate palettes here.
 -- ----------------------------------------------------------------------------
-ForeverAlts.THEMES = {
-    ["DEFAULT"] = {
-        name = "Default",
-        tag = "DEF",
-        bg = { 0.039, 0.055, 0.090, 0.96 }, -- near-black navy #0A0E17
-        panelBg = { 0.075, 0.102, 0.149, 0.92 }, -- dark slate #131A26
-        border = { 0.149, 0.200, 0.290, 0.85 }, -- subdued slate #26334A
-        primary = { 0.133, 0.827, 0.933 }, -- cyan selection and interactive #22D3EE
-        dim = { 0.533, 0.588, 0.671 }, -- muted grey secondary text #8896AB
-        highlight = { 0.984, 0.749, 0.141 }, -- amber/yellow recommendations #FBBF24
-        accent = { 0.133, 0.827, 0.933 }, -- cyan #22D3EE
-        ready = { 0.204, 0.827, 0.600 }, -- green ready/available #34D399
-        pending = { 0.961, 0.620, 0.043 }, -- amber warnings/capped XP #F59E0B
-        blocked = { 0.937, 0.267, 0.267 }, -- red errors/critical #EF4444
-        text = { 0.886, 0.910, 0.941 }, -- light grey primary text #E2E8F0
-        muted = { 0.533, 0.588, 0.671 }, -- muted grey secondary text #8896AB
-        rowOdd = { 0.075, 0.102, 0.149, 0.40 },
-        rowEven = { 0.106, 0.141, 0.212, 0.60 },
-        rowHover = { 0.149, 0.200, 0.290, 0.75 },
-        borderHex = "26334a",
-        primaryHex = "22d3ee",
-        dimHex = "8896ab",
-        highlightHex = "fbbf24",
-        textHex = "e2e8f0",
-        mutedHex = "8896ab",
-        accentHex = "22d3ee",
-        readyHex = "34d399",
-        pendingHex = "f59e0b",
-        blockedHex = "ef4444",
-        barFill = "|cff22d3ee",
-        barEmpty = "|cff1b2436",
-    },
-    ["BLIZZARD"] = {
-        name = "World of Warcraft Best Practice",
-        tag = "WOW",
-        bg = { 0.043, 0.055, 0.078, 0.96 }, -- deep neutral charcoal slate #0B0E14
-        panelBg = { 0.075, 0.090, 0.133, 0.92 }, -- elevated slate panel #131722
-        border = { 0.165, 0.200, 0.278, 0.85 }, -- clean 1px border #2A3347
-        primary = { 1.0, 0.820, 0.0 }, -- Blizzard Gold (NORMAL_FONT_COLOR) #FFD100
-        dim = { 0.690, 0.722, 0.784 }, -- high-contrast readable cool silver #B0B8C8
-        highlight = { 1.0, 0.90, 0.40 }, -- bright gold highlight #FFE566
-        accent = { 0.20, 0.85, 1.0 }, -- Blizzard cyan #33D9FF
-        ready = { 0.20, 1.0, 0.40 }, -- Blizzard green (GREEN_FONT_COLOR) #33FF66
-        pending = { 1.0, 0.69, 0.20 }, -- Blizzard orange (ORANGE_FONT_COLOR) #FFB033
-        blocked = { 1.0, 0.27, 0.27 }, -- Blizzard red (RED_FONT_COLOR) #FF4444
-        rowOdd = { 0.071, 0.082, 0.122, 0.40 },
-        rowEven = { 0.094, 0.114, 0.161, 0.60 },
-        rowHover = { 0.145, 0.176, 0.239, 0.75 },
-        borderHex = "2a3347",
-        primaryHex = "ffd100", -- Blizzard Gold
-        dimHex = "b0b8c8", -- readable cool silver
-        highlightHex = "ffe566",
-        textHex = "ffffff", -- crisp pure white
-        mutedHex = "b0b8c8", -- secondary text silver
-        accentHex = "33d9ff",
-        readyHex = "33ff66",
-        pendingHex = "ffb033",
-        blockedHex = "ff4444",
-        barFill = "|cff33d9ff",
-        barEmpty = "|cff1c2230",
-    },
-    ["DARK"] = {
-        name = "Dark Slate (Phase 1)",
-        tag = "DRK",
-        bg = { 0.059, 0.075, 0.102, 0.96 }, -- #0F131A
-        panelBg = { 0.090, 0.110, 0.149, 0.92 }, -- #171C26
-        border = { 0.169, 0.204, 0.271, 0.85 }, -- #2B3445
-        primary = { 0.910, 0.714, 0.290 }, -- #E8B64A
-        dim = { 0.604, 0.651, 0.722 }, -- #9AA6B8
-        highlight = { 1.0, 0.85, 0.40 },
-        accent = { 0.30, 0.76, 0.84 }, -- #4CC2D6
-        ready = { 0.20, 1.0, 0.40 },
-        pending = { 0.95, 0.72, 0.29 }, -- #F2B84B
-        blocked = { 1.0, 0.27, 0.27 },
-        rowOdd = { 0.090, 0.110, 0.149, 0.40 },
-        rowEven = { 0.137, 0.169, 0.227, 0.60 },
-        rowHover = { 0.169, 0.204, 0.271, 0.75 },
-        borderHex = "2b3445",
-        primaryHex = "e8b64a",
-        dimHex = "9aa6b8",
-        highlightHex = "ffd966",
-        textHex = "f3f5f8",
-        mutedHex = "9aa6b8",
-        accentHex = "4cc2d6",
-        readyHex = "33ff66",
-        pendingHex = "f2b84b",
-        blockedHex = "ff4444",
-        barFill = "|cff4cc2d6",
-        barEmpty = "|cff1a2230",
-    },
-    ["AMBER"] = {
-        name = "VT220 Amber",
-        tag = "AMB",
-        bg = { 0.063, 0.055, 0.031, 0.96 }, -- near-black brown #100E08
-        panelBg = { 0.098, 0.082, 0.047, 0.90 }, -- panel background #19150C
-        border = { 0.949, 0.788, 0.298, 0.85 }, -- primary amber #F2C94C
-        primary = { 0.949, 0.788, 0.298 }, -- #F2C94C
-        dim = { 0.663, 0.627, 0.549 }, -- secondary text #A9A08C
-        highlight = { 1.0, 0.827, 0.306 }, -- bright amber #FFD34E
-        accent = { 0.341, 0.839, 0.910 }, -- cyan #57D6E8
-        ready = { 0.333, 0.890, 0.604 }, -- green #55E39A
-        pending = { 1.0, 0.710, 0.278 }, -- orange #FFB547
-        blocked = { 1.0, 0.420, 0.420 }, -- red #FF6B6B
-        rowOdd = { 0.098, 0.082, 0.047, 0.12 },
-        rowEven = { 0.098, 0.082, 0.047, 0.32 },
-        rowHover = { 0.949, 0.788, 0.298, 0.25 },
-        borderHex = "f2c94c",
-        primaryHex = "f2c94c",
-        dimHex = "a9a08c",
-        highlightHex = "ffd34e",
-        textHex = "f4ead2", -- primary text #F4EAD2
-        mutedHex = "a9a08c", -- secondary text #A9A08C
-        accentHex = "57d6e8", -- cyan #57D6E8
-        readyHex = "55e39a", -- green #55E39A
-        pendingHex = "ffb547", -- orange #FFB547
-        blockedHex = "ff6b6b", -- red #FF6B6B
-        barFill = "|cfff2c94c",
-        barEmpty = "|cff4d3d19",
-    },
-    ["GREEN"] = {
-        name = "Phosphor CRT",
-        tag = "GRN",
-        bg = { 0.02, 0.05, 0.03, 0.96 },
-        panelBg = { 0.04, 0.08, 0.05, 0.90 },
-        border = { 0.0, 1.0, 0.4, 0.85 },
-        primary = { 0.0, 1.0, 0.4 },
-        dim = { 0.25, 0.65, 0.35 },
-        highlight = { 0.6, 1.0, 0.7 },
-        accent = { 0.341, 0.839, 0.910 },
-        ready = { 0.333, 0.890, 0.604 },
-        pending = { 1.0, 0.710, 0.278 },
-        blocked = { 1.0, 0.420, 0.420 },
-        rowOdd = { 0.04, 0.08, 0.05, 0.12 },
-        rowEven = { 0.04, 0.08, 0.05, 0.32 },
-        rowHover = { 0.0, 0.35, 0.15, 0.35 },
-        borderHex = "00ff66",
-        primaryHex = "00ff66",
-        dimHex = "3fa859",
-        highlightHex = "99ffb2",
-        textHex = "e8ffe8",
-        mutedHex = "5da671",
-        accentHex = "57d6e8",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cff00ff66",
-        barEmpty = "|cff1a6633",
-    },
-    ["CYAN"] = {
-        name = "Cyberdeck Cyan",
-        tag = "CYN",
-        bg = { 0.02, 0.05, 0.07, 0.96 },
-        panelBg = { 0.03, 0.08, 0.11, 0.90 },
-        border = { 0.0, 0.85, 1.0, 0.85 },
-        primary = { 0.2, 0.9, 1.0 },
-        dim = { 0.2, 0.55, 0.75 },
-        highlight = { 0.7, 1.0, 1.0 },
-        accent = { 0.341, 0.839, 0.910 },
-        ready = { 0.333, 0.890, 0.604 },
-        pending = { 1.0, 0.710, 0.278 },
-        blocked = { 1.0, 0.420, 0.420 },
-        rowOdd = { 0.03, 0.08, 0.11, 0.12 },
-        rowEven = { 0.03, 0.08, 0.11, 0.32 },
-        rowHover = { 0.05, 0.25, 0.35, 0.35 },
-        borderHex = "00d9ff",
-        primaryHex = "33e6ff",
-        dimHex = "338cbf",
-        highlightHex = "b3ffff",
-        textHex = "e0f7fc",
-        mutedHex = "5695ab",
-        accentHex = "57d6e8",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cff00e5ff",
-        barEmpty = "|cff004f66",
-    },
-    ["MONO"] = {
-        name = "VT100 Monochrome",
-        tag = "MON",
-        bg = { 0.04, 0.04, 0.04, 0.96 },
-        panelBg = { 0.08, 0.08, 0.08, 0.90 },
-        border = { 0.8, 0.8, 0.8, 0.85 },
-        primary = { 0.9, 0.9, 0.9 },
-        dim = { 0.5, 0.5, 0.5 },
-        highlight = { 1.0, 1.0, 1.0 },
-        accent = { 0.85, 0.85, 0.85 },
-        ready = { 0.8, 0.95, 0.8 },
-        pending = { 0.95, 0.85, 0.7 },
-        blocked = { 0.95, 0.7, 0.7 },
-        rowOdd = { 0.08, 0.08, 0.08, 0.12 },
-        rowEven = { 0.08, 0.08, 0.08, 0.32 },
-        rowHover = { 0.25, 0.25, 0.25, 0.35 },
-        borderHex = "cccccc",
-        primaryHex = "e6e6e6",
-        dimHex = "808080",
-        highlightHex = "ffffff",
-        textHex = "f0f0f0",
-        mutedHex = "999999",
-        accentHex = "d9d9d9",
-        readyHex = "55e39a",
-        pendingHex = "ffb547",
-        blockedHex = "ff6b6b",
-        barFill = "|cffd8d8d8",
-        barEmpty = "|cff555555",
-    },
-    ["COLORBLIND"] = {
-        name = "Phosphor Safe",
-        tag = "SAFE",
-        bg = { 0.02, 0.04, 0.08, 0.96 },
-        panelBg = { 0.04, 0.07, 0.14, 0.90 },
-        border = { 0.25, 0.65, 1.0, 0.85 },
-        primary = { 0.35, 0.75, 1.0 },
-        dim = { 0.40, 0.58, 0.78 },
-        highlight = { 1.0, 0.85, 0.2 },
-        accent = { 1.0, 0.85, 0.2 },
-        ready = { 0.35, 0.75, 1.0 },
-        pending = { 1.0, 0.85, 0.2 },
-        blocked = { 0.95, 0.45, 0.2 },
-        rowOdd = { 0.04, 0.07, 0.14, 0.12 },
-        rowEven = { 0.04, 0.07, 0.14, 0.32 },
-        rowHover = { 0.08, 0.20, 0.38, 0.35 },
-        borderHex = "40a6ff",
-        primaryHex = "59bfff",
-        dimHex = "6694c7",
-        highlightHex = "ffd933",
-        textHex = "e6f2ff",
-        mutedHex = "7aa3cc",
-        accentHex = "ffd933",
-        readyHex = "59bfff",
-        pendingHex = "ffd933",
-        blockedHex = "f27333",
-        barFill = "|cff40a6ff",
-        barEmpty = "|cff14334d",
-    },
-    ["SYNTHWAVE"] = {
-        name = "Synthwave CRT",
-        tag = "SYN",
-        bg = { 0.06, 0.02, 0.08, 0.96 },
-        panelBg = { 0.10, 0.03, 0.13, 0.90 },
-        border = { 1.0, 0.20, 0.60, 0.85 },
-        primary = { 1.0, 0.35, 0.70 },
-        dim = { 0.65, 0.25, 0.65 },
-        highlight = { 0.20, 0.95, 1.0 },
-        accent = { 0.20, 0.95, 1.0 },
-        ready = { 0.20, 0.95, 1.0 },
-        pending = { 1.0, 0.75, 0.20 },
-        blocked = { 1.0, 0.25, 0.35 },
-        rowOdd = { 0.10, 0.03, 0.13, 0.12 },
-        rowEven = { 0.10, 0.03, 0.13, 0.32 },
-        rowHover = { 0.35, 0.12, 0.35, 0.35 },
-        borderHex = "ff3399",
-        primaryHex = "ff59b2",
-        dimHex = "a640a6",
-        highlightHex = "33f2ff",
-        textHex = "ffe6f2",
-        mutedHex = "b36b9e",
-        accentHex = "33f2ff",
-        readyHex = "33f2ff",
-        pendingHex = "ffc033",
-        blockedHex = "ff4059",
-        barFill = "|cffff3399",
-        barEmpty = "|cff4d1433",
-    },
-    ["DRACULA"] = {
-        name = "Dracula Terminal",
-        tag = "DRA",
-        bg = { 0.05, 0.05, 0.08, 0.96 },
-        panelBg = { 0.09, 0.09, 0.14, 0.90 },
-        border = { 0.74, 0.58, 0.98, 0.85 },
-        primary = { 0.95, 0.95, 0.96 },
-        dim = { 0.38, 0.44, 0.64 },
-        highlight = { 0.31, 0.98, 0.48 },
-        accent = { 0.55, 0.91, 0.99 },
-        ready = { 0.31, 0.98, 0.48 },
-        pending = { 1.0, 0.72, 0.42 },
-        blocked = { 1.0, 0.33, 0.33 },
-        rowOdd = { 0.09, 0.09, 0.14, 0.12 },
-        rowEven = { 0.09, 0.09, 0.14, 0.32 },
-        rowHover = { 0.28, 0.30, 0.42, 0.35 },
-        borderHex = "bd93f9",
-        primaryHex = "f8f8f2",
-        dimHex = "6272a4",
-        highlightHex = "50fa7b",
-        textHex = "f8f8f2",
-        mutedHex = "6272a4",
-        accentHex = "8be9fd",
-        readyHex = "50fa7b",
-        pendingHex = "ffb86c",
-        blockedHex = "ff5555",
-        barFill = "|cffbd93f9",
-        barEmpty = "|cff382b4a",
-    },
-    ["OBSIDIAN"] = {
-        name = "Obsidian Gold",
-        tag = "OBS",
-        bg = { 0.055, 0.051, 0.043, 0.96 },
-        panelBg = { 0.078, 0.067, 0.051, 0.92 },
-        text = { 0.937, 0.925, 0.902 },
-        muted = { 0.627, 0.588, 0.525 },
-        primary = { 0.941, 0.753, 0.251 },
-        secondary = { 0.780, 0.608, 0.231 },
-        border = { 0.290, 0.231, 0.133 },
-        dim = { 0.431, 0.400, 0.349 },
-        highlight = { 1.0, 0.820, 0.0 },
-        accent = { 0.392, 0.784, 0.961 },
-        ready = { 0.290, 0.820, 0.396 },
-        pending = { 0.961, 0.690, 0.255 },
-        blocked = { 0.898, 0.357, 0.357 },
-        rowOdd = { 0.078, 0.067, 0.051, 0.30 },
-        rowEven = { 0.118, 0.102, 0.078, 0.50 },
-        rowHover = { 0.220, 0.180, 0.110, 0.55 },
-        primaryHex = "f0c040",
-        secondaryHex = "c79b3b",
-        borderHex = "4a3b22",
-        dimHex = "6e6659",
-        highlightHex = "ffd100",
-        textHex = "efece6",
-        mutedHex = "a09686",
-        accentHex = "64c8f5",
-        readyHex = "4ad165",
-        pendingHex = "f5b041",
-        blockedHex = "e55b5b",
-        barFill = "|cffc79b3b",
-        barEmpty = "|cff2f2618",
-    },
-}
-
-ForeverAlts.THEME_MAP = {
-    default = "DEFAULT",
-    def = "DEFAULT",
-    blizzard = "BLIZZARD",
-    blizz = "BLIZZARD",
-    wow = "BLIZZARD",
-    dark = "DARK",
-    drk = "DARK",
-    amber = "AMBER",
-    amb = "AMBER",
-    green = "GREEN",
-    grn = "GREEN",
-    cyan = "CYAN",
-    cyn = "CYAN",
-    mono = "MONO",
-    safe = "COLORBLIND",
-    colorblind = "COLORBLIND",
-    cb = "COLORBLIND",
-    synthwave = "SYNTHWAVE",
-    syn = "SYNTHWAVE",
-    dracula = "DRACULA",
-    dra = "DRACULA",
-    obsidian = "OBSIDIAN",
-    obs = "OBSIDIAN",
-}
-
 local THEME_ORDER = { "DEFAULT", "BLIZZARD", "AMBER", "GREEN", "CYAN", "MONO", "COLORBLIND", "SYNTHWAVE", "DRACULA", "OBSIDIAN" }
 local SCALES = { 0.8, 0.9, 1.0, 1.15, 1.3, 1.45 }
 
-function ForeverAlts:GetTheme()
-    local key = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or "DEFAULT"
-    local t = self.THEMES[key] or self.THEMES["DEFAULT"] or self.THEMES["BLIZZARD"] or self.THEMES["AMBER"]
+function ForeverAlts:GetTheme(overrideKey)
+    local key = overrideKey
+    if not key then
+        key = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.theme) or nil
+        if self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled() and self.ResolveModernThemeKey then
+            key = self:ResolveModernThemeKey(key)
+        else
+            key = key or "DEFAULT"
+        end
+    end
+    local themes = self.THEMES or {}
+    local t = themes[key] or themes["OBSIDIAN"] or themes["DEFAULT"] or themes["BLIZZARD"] or {}
     -- Ensure non-nil fallbacks for design tokens
     t.bg = t.bg or { 0.039, 0.055, 0.090, 0.96 }
     t.border = t.border or { 0.149, 0.200, 0.290, 0.85 }
@@ -444,7 +100,7 @@ end
 -- Typography & Monospace Helpers
 -- ----------------------------------------------------------------------------
 function ForeverAlts:GetFontPath(isMono)
-    if isMono then
+    if isMono and not (self.IsDesignSystemV3Enabled and self:IsDesignSystemV3Enabled()) then
         return FONT_MONO
     end
     return _G["STANDARD_TEXT_FONT"] or FONT_NORMAL or "Fonts\\FRIZQT__.TTF"
@@ -830,6 +486,15 @@ function ForeverAlts:UpdatePlayNextBanner()
     local banner = mainFrame and mainFrame.nextBanner
     if not banner or not banner:IsShown() then return end
 
+    if self.IsOverviewV3Enabled and self:IsOverviewV3Enabled() and self.UpdatePlayNextBannerV3 then
+        self:UpdatePlayNextBannerV3(banner)
+        return
+    end
+    if banner.quietLine then banner.quietLine:Hide() end
+    banner:SetHeight(146)
+    if banner.title then banner.title:Show() end
+    if banner.subtitle then banner.subtitle:Show() end
+
     local brandR, brandG, brandB = self:Hex("brand")
     local mutedR, mutedG, mutedB = self:Hex("muted")
 
@@ -1033,10 +698,22 @@ function ForeverAlts:GetSidebarBadgeCounts(nowOverride)
             visibleOverviewCount = visibleOverviewCount + 1
         end
     end
+    local acV3 = (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) == true
+    local acCount = 0
+    if acV3 and self.BuildActionCenterModel then
+        local acModel = self:BuildActionCenterModel(now)
+        acCount = (acModel and acModel.totalCount) or 0
+    end
     wipe(sidebarBadgeScratch)
+    sidebarBadgeScratch.actionCenter = acCount
     sidebarBadgeScratch.overview = visibleOverviewCount
     sidebarBadgeScratch.rested = (digest and digest.losingAlts) or 0
-    sidebarBadgeScratch.cooldowns = (digest and ((digest.readyCooldowns or 0) + (digest.unlockedRaids or 0))) or 0
+    -- Phase 3 fix: never inflate World & Locks "Ready" badge with unlockedRaids
+    if acV3 then
+        sidebarBadgeScratch.cooldowns = (digest and digest.readyCooldowns) or 0
+    else
+        sidebarBadgeScratch.cooldowns = (digest and ((digest.readyCooldowns or 0) + (digest.unlockedRaids or 0))) or 0
+    end
     sidebarBadgeScratch.mail = (mailSummary and mailSummary.totalPackages) or 0
     sidebarBadgeScratch.bags = (bagMetrics and bagMetrics.emptyBagSlots) or 0
     sidebarBadgeScratch.potions = (potionDist and ((potionDist.totalAltQueued or 0) + (potionDist.totalBankQueued or 0))) or 0
@@ -1093,14 +770,19 @@ function ForeverAlts:UpdateFilterChips()
     local countHasNote = 0
     local maxLvl = self.GetMaxLevel and self:GetMaxLevel() or 60
 
+    local ovV3 = (self.IsOverviewV3Enabled and self:IsOverviewV3Enabled()) == true
     for _, c in ipairs(allChars) do
         if c.faction == "Horde" then countHorde = countHorde + 1 end
         if c.faction == "Alliance" then countAlliance = countAlliance + 1 end
-        local r = self.GetRestedData and self:GetRestedData(c)
-        if r and r.isFull then countCapped = countCapped + 1 end
+        local isIgnored = ovV3 and (self.IsRestedIgnored and self:IsRestedIgnored(c))
+        if not isIgnored then
+            local r = self.GetRestedData and self:GetRestedData(c)
+            if r and r.isFull then countCapped = countCapped + 1 end
+        end
         if (c.level or 1) < maxLvl then countUnder60 = countUnder60 + 1 end
         if c.note and c.note ~= "" and c.note:match("%S") then countHasNote = countHasNote + 1 end
     end
+    self._ovV3SingleFaction = (countHorde == 0) or (countAlliance == 0)
 
     local counts = {
         [1] = countAll,
@@ -1190,7 +872,7 @@ function ForeverAlts:UpdateFilterChips()
         end
     end
 
-    if mainFrame.btnRulesetFilter then
+        if mainFrame.btnRulesetFilter then
         local activeRS = self.GetActiveRulesets and self:GetActiveRulesets() or {}
         local curRF = self.GetOverviewRulesetFilter and self:GetOverviewRulesetFilter() or "ALL"
         if activeTab == 1 and (#activeRS > 1 or curRF ~= "ALL") then
@@ -1208,6 +890,12 @@ function ForeverAlts:UpdateFilterChips()
         else
             mainFrame.btnRulesetFilter:Hide()
         end
+    end
+
+    if ovV3 and activeTab == 1 and self.ApplyOverviewFilterChipsV3 then
+        self:ApplyOverviewFilterChipsV3(mainFrame, counts, countHorde, countAlliance)
+    elseif self.RestoreLegacyFilterChips then
+        self:RestoreLegacyFilterChips(mainFrame)
     end
 end
 
@@ -1625,6 +1313,42 @@ function ForeverAlts:CycleScale()
     end
     self:SetScale(nextScale)
     self:Render()
+end
+
+function ForeverAlts:GetUISize()
+    local s = ForeverAltsDB and ForeverAltsDB.settings
+    if s and s.uiSize and self.UI_SIZES and self.UI_SIZES[s.uiSize] then
+        return s.uiSize
+    end
+    local curScale = (s and self.NormalizeScale and self:NormalizeScale(s.scale)) or (s and tonumber(s.scale)) or 1.0
+    local bestKey = "standard"
+    local bestDist = math.huge
+    for _, k in ipairs(self.UI_SIZE_ORDER or { "compact", "standard", "large", "xlarge" }) do
+        local def = self.UI_SIZES and self.UI_SIZES[k]
+        if def then
+            local d = math.abs(def.scale - curScale)
+            if d < bestDist then
+                bestDist = d
+                bestKey = k
+            end
+        end
+    end
+    return bestKey
+end
+
+function ForeverAlts:SetUISize(sizeKey)
+    local def = self.UI_SIZES and self.UI_SIZES[sizeKey]
+    if not def then return false end
+    if ForeverAltsDB and ForeverAltsDB.settings then
+        ForeverAltsDB.settings.uiSize = def.key
+        ForeverAltsDB.settings.fontSize = def.fontSize
+    end
+    self:SetScale(def.scale, true)
+    if mainFrame then
+        self:UpdateAllFonts(def.fontSize)
+        self:Render()
+    end
+    return true
 end
 
 function ForeverAlts:SetFontSize(size, skipScale)
@@ -2071,8 +1795,14 @@ local function FmtProf1(char, t)
     if not p then return string.format("|cff%s---|r", t.mutedHex or "a9a08c") end
     local m = ForeverAlts:GetProfessionMilestoneInfo(char, p)
     if m and m.canTrainNext and m.isCappedAtCurrentRank then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Train|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0)
+        end
         return string.format("|cff%s%s: %d / %d [TRAIN]|r", t.readyHex or "55e39a", p.name or "Prof", p.rank or 0, p.maxRank or 0)
     elseif m and m.levelBottleneck then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Req Lv %d|r", t.mutedHex or "a09686", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
+        end
         return string.format("|cff%s%s: %d / %d [Req Lvl %d]|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
     elseif m and m.nearLP then
         return string.format("|cff%s%s: %d / %d [LP SOON]|r", t.accentHex or "57d6e8", p.name or "Prof", p.rank or 0, p.maxRank or 0)
@@ -2092,8 +1822,14 @@ local function FmtProf2(char, t)
     if not p then return string.format("|cff%s---|r", t.mutedHex or "a9a08c") end
     local m = ForeverAlts:GetProfessionMilestoneInfo(char, p)
     if m and m.canTrainNext and m.isCappedAtCurrentRank then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Train|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0)
+        end
         return string.format("|cff%s%s: %d / %d [TRAIN]|r", t.readyHex or "55e39a", p.name or "Prof", p.rank or 0, p.maxRank or 0)
     elseif m and m.levelBottleneck then
+        if ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled() then
+            return string.format("|cff%s%s: %d/%d · Req Lv %d|r", t.mutedHex or "a09686", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
+        end
         return string.format("|cff%s%s: %d / %d [Req Lvl %d]|r", t.pendingHex or "ffb547", p.name or "Prof", p.rank or 0, p.maxRank or 0, m.nextReqLevel or 20)
     elseif m and m.nearLP then
         return string.format("|cff%s%s: %d / %d [LP SOON]|r", t.accentHex or "57d6e8", p.name or "Prof", p.rank or 0, p.maxRank or 0)
@@ -2161,8 +1897,12 @@ end
 -- Tab 6 Cooldowns & Lockouts Formatters
 local function FmtTradeCooldowns(char, t)
     t = t or ForeverAlts:GetTheme()
+    local quiet = (ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled()) == true
     local cds = char.tradeCooldowns
     if not cds or not next(cds) then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
         return string.format("|cff%sNO TRADE CDS|r", t.mutedHex or "a9a08c")
     end
     local parts = {}
@@ -2194,8 +1934,12 @@ end
 
 local function FmtRaidLocks(char, t)
     t = t or ForeverAlts:GetTheme()
+    local quiet = (ForeverAlts.IsActionCenterV3Enabled and ForeverAlts:IsActionCenterV3Enabled()) == true
     local locks = char.lockouts
     if not locks or not next(locks) then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
         return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c")
     end
     local parts = {}
@@ -2212,7 +1956,12 @@ local function FmtRaidLocks(char, t)
             table.insert(parts, string.format("%s: in %s", short, tStr))
         end
     end
-    if #parts == 0 then return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c") end
+    if #parts == 0 then
+        if quiet then
+            return string.format("|cff%s—|r", t.mutedHex or "a9a08c")
+        end
+        return string.format("|cff%sNO ACTIVE LOCKS|r", t.mutedHex or "a9a08c")
+    end
     return string.format("|cff%s%s|r", t.dimHex, table.concat(parts, " | "))
 end
 
@@ -2940,6 +2689,18 @@ function ForeverAlts:CreateModernMainFrame()
         end
     end)
     searchBox:SetScript("OnEnterPressed", function(self)
+        local text = self:GetText() or ""
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() and text:match("^%s*>") then
+            local cmd = text:match("^%s*>%s*(.-)%s*$") or ""
+            self:SetText("")
+            if self.placeholder then self.placeholder:Show() end
+            if ForeverAlts.SetFilter then ForeverAlts:SetFilter("") end
+            self:ClearFocus()
+            if cmd ~= "" and ForeverAlts.ExecutePromptCommand then
+                ForeverAlts:ExecutePromptCommand(cmd)
+            end
+            return
+        end
         self:ClearFocus()
     end)
     frame.searchBox = searchBox
@@ -2962,6 +2723,10 @@ function ForeverAlts:CreateModernMainFrame()
     local initCharLp = ForeverAlts:CalculateCharacterLP(selChar)
     local initCharLpStr = ForeverAlts.FormatLP and ForeverAlts:FormatLP(initCharLp) or tostring(initCharLp)
     local btnPerk = CreateRetroButton(topBar, string.format("[ WELL RESTED: R%d · %s LP ]", initPerkRank, initCharLpStr), 170, 22, function(self)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            -- Phase 1 safety: status indicator is strictly read-only
+            return
+        end
         local curChar = ForeverAlts:GetSelectedOrCurChar()
         ForeverAlts:CycleWellRestedPerk(curChar)
         if MouseIsOver and MouseIsOver(self) and self:GetScript("OnEnter") then
@@ -2990,8 +2755,12 @@ function ForeverAlts:CreateModernMainFrame()
         end
         GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
-        GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            GameTooltip:AddLine("Read-only status. Use Change in Character Details to edit perk rank.", 0.7, 0.7, 0.7)
+        else
+            GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
+            GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        end
         GameTooltip:Show()
     end)
     btnPerk:SetScript("OnLeave", function(self)
@@ -3107,6 +2876,10 @@ function ForeverAlts:CreateModernMainFrame()
             if self.SetBackdropColor then self:SetBackdropColor(rR, rG, rB, 0.6) end
             local tR, tG, tB = ForeverAlts:Hex("text")
             self.label:SetTextColor(tR, tG, tB)
+            if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+                -- Phase 1: suppress sidebar tooltips that obscure table headers
+                return
+            end
             if GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 local bCount = self.badge and self.badge.text and self.badge.text:GetText()
@@ -3165,6 +2938,66 @@ function ForeverAlts:CreateModernMainFrame()
         table.insert(frame.sidebarNavButtons, navBtn)
         prevNavBtn = navBtn
     end
+
+    -- Phase 3 Action Center nav button (kept out of sidebarNavButtons so #sidebarNavButtons == 8 stays intact)
+    local acBtn = CreateFrame("Button", "ForeverAltsActionCenterNavBtn", sidebar, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    acBtn:SetSize(190, 36)
+    acBtn:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, -14)
+    acBtn:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    local acLabel = acBtn:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(acLabel, 14, "")
+    acLabel:SetPoint("LEFT", acBtn, "LEFT", 12, 0)
+    acLabel:SetText("Action Center")
+    acBtn.label = acLabel
+    acBtn.tabId = 13
+    acBtn.baseText = "Action Center"
+    local acBadge = CreateFrame("Frame", nil, acBtn, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    acBadge:SetSize(24, 18)
+    acBadge:SetPoint("RIGHT", acBtn, "RIGHT", -10, 0)
+    acBadge:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+        insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    if acBadge.SetBackdropColor then
+        acBadge:SetBackdropColor(warnR, warnG, warnB, 0.22)
+        acBadge:SetBackdropBorderColor(warnR, warnG, warnB, 0.75)
+    end
+    local acBadgeText = acBadge:CreateFontString(nil, "OVERLAY")
+    self:SetWidgetFont(acBadgeText, 12, "OUTLINE", "mono")
+    acBadgeText:SetPoint("CENTER", 0, 0)
+    acBadgeText:SetText("0")
+    acBadgeText:SetTextColor(warnR, warnG, warnB)
+    acBadge.kind = "warn"
+    acBadge.text = acBadgeText
+    acBtn.badge = acBadge
+    acBtn:SetScript("OnClick", function() ForeverAlts:SwitchTab(13) end)
+    acBtn:SetScript("OnEnter", function(bSelf)
+        local rR, rG, rB = ForeverAlts:Hex("raised")
+        if bSelf.SetBackdropColor then bSelf:SetBackdropColor(rR, rG, rB, 0.6) end
+        local tR, tG, tB = ForeverAlts:Hex("text")
+        bSelf.label:SetTextColor(tR, tG, tB)
+    end)
+    acBtn:SetScript("OnLeave", function(bSelf)
+        local curTab = (ForeverAltsDB and ForeverAltsDB.settings and ForeverAltsDB.settings.activeTab) or 1
+        local active = (curTab == 13)
+        local rR, rG, rB = ForeverAlts:Hex("raised")
+        local lR, lG, lB = ForeverAlts:Hex("line")
+        local mR, mG, mB = ForeverAlts:Hex("muted")
+        local bR, bG, bB = ForeverAlts:Hex("brand")
+        if bSelf.SetBackdropColor then bSelf:SetBackdropColor(active and rR or 0, active and rG or 0, active and rB or 0, active and 0.85 or 0) end
+        if bSelf.SetBackdropBorderColor then bSelf:SetBackdropBorderColor(active and lR or 0, active and lG or 0, active and lB or 0, active and 0.8 or 0) end
+        bSelf.label:SetTextColor(active and bR or mR, active and bG or mG, active and bB or mB)
+    end)
+    acBtn:Hide()
+    frame.btnActionCenter = acBtn
+    table.insert(frame.tabButtons, acBtn)
 
     -- Pinned Account Wealth Widget at bottom of sidebar
     local wealthWidget = CreateFrame("Frame", "ForeverAltsWealthWidget", sidebar)
@@ -3578,8 +3411,12 @@ function ForeverAlts:CreateModernMainFrame()
         end
         GameTooltip:AddLine(string.format("Account Total LP: |cffffffff%s LP|r (Target: %s)", ForeverAlts:FormatLP(lpData.effectiveLP), lpData.tierName), 0.8, 0.8, 0.8)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
-        GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            GameTooltip:AddLine("Read-only summary. Click Change to select rank (0-5).", 0.7, 0.7, 0.7)
+        else
+            GameTooltip:AddLine("Click to cycle this alt's perk rank (0-5).", 1, 0.82, 0)
+            GameTooltip:AddLine("Commands: |cff00ff66/fa perk [alt] <0-5>|r  |cff00ff66/fa lp|r", 0.7, 0.7, 0.7)
+        end
         GameTooltip:Show()
     end)
     restedCard:SetScript("OnLeave", function(self)
@@ -3587,6 +3424,10 @@ function ForeverAlts:CreateModernMainFrame()
         GameTooltip:Hide()
     end)
     restedCard:SetScript("OnMouseDown", function(self)
+        if ForeverAlts.IsShellV3Enabled and ForeverAlts:IsShellV3Enabled() then
+            -- Phase 1 safety: card body click never modifies persistent perk rank
+            return
+        end
         local selChar = ForeverAlts:GetSelectedOrCurChar()
         ForeverAlts:CycleWellRestedPerk(selChar)
         ForeverAlts:UpdateDetailPanel(selChar)
@@ -4588,7 +4429,11 @@ function ForeverAlts:CreateModernMainFrame()
     local btnFocusEscape = _G["ForeverAltsCloseEscapeBtn"] or CreateFrame("Button", "ForeverAltsCloseEscapeBtn", frame)
     btnFocusEscape:SetScript("OnClick", function()
         local popups = {
+            "ForeverAltsCommandPalette",
+            "ForeverAltsPerkPicker",
+            "ForeverAltsConsumablesOptionsMenu",
             "ForeverAltsMailStreamPicker",
+            "ForeverAltsGalleryFrame",
             "ForeverAltsRouteMapFrame",
             "ForeverAltsConfirmPopup",
             "ForeverAltsMailRouteDialog",
@@ -5096,7 +4941,9 @@ function ForeverAlts:UpdateDetailPanel(charArg)
     if char.fullName or char.name then
         self.selectedCharKey = char.fullName or char.name
     end
-    dp:Show()
+    if not (self.IsShellV3Enabled and self:IsShellV3Enabled() and self.IsDetailDrawerOpen and not self:IsDetailDrawerOpen()) then
+        dp:Show()
+    end
 
     local brandR, brandG, brandB = self:Hex("brand")
     local textR, textG, textB = self:Hex("text")
@@ -5511,6 +5358,85 @@ function ForeverAlts:RenderCharRow(row, char, derived)
         row.classRing:Show()
     end
 
+    if self.IsOverviewV3Enabled and self:IsOverviewV3Enabled() and self.RenderOverviewRowV3 then
+        local topChar = self._cachedPriorityList and self._cachedPriorityList[1] and self._cachedPriorityList[1].char
+        local isTopNext = (topChar ~= nil and (topChar.fullName or topChar.name) == (char.fullName or char.name))
+        self:RenderOverviewRowV3(row, char, {
+            cr = cr, cg = cg, cb = cb,
+            mutedR = mutedR, mutedG = mutedG, mutedB = mutedB,
+            textR = textR, textG = textG, textB = textB,
+            warnR = warnR, warnG = warnG, warnB = warnB,
+            fillR = fillR, fillG = fillG, fillB = fillB,
+            restedIgnored = restedIgnored,
+            rested = rested,
+            isCappedOrWasting = isCappedOrWasting,
+            wastedSec = wastedSec,
+            wastedXP = wastedXP,
+            timeStr = timeStr,
+            singleFaction = (self._ovV3SingleFaction == true),
+            isTopNextUp = isTopNext,
+        })
+        if row.gaugeXP then
+            row.gaugeXP:ClearAllPoints()
+            row.gaugeXP:SetSize(44, 44)
+            row.gaugeXP:SetPoint("CENTER", row, "LEFT", 335, 0)
+            if xpData and not xpData.isMaxLevel then
+                local xpRatio = xpData.ratio or 0
+                if (xpData.curXP or 0) <= 0 then
+                    row.gaugeXP:SetProgress(0, mutedR, mutedG, mutedB, "0%")
+                else
+                    row.gaugeXP:SetProgress(xpRatio, fillR, fillG, fillB, string.format("%d%%", xpData.percent))
+                end
+            else
+                row.gaugeXP:SetProgress(1.0, mutedR, mutedG, mutedB, "MAX")
+            end
+            row.gaugeXP:Show()
+        end
+        if row.gaugeRest then
+            row.gaugeRest:ClearAllPoints()
+            row.gaugeRest:SetSize(44, 44)
+            row.gaugeRest:SetPoint("CENTER", row, "LEFT", 412, 0)
+            if restedIgnored then
+                row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "—")
+            elseif rested and not rested.isMaxLevel then
+                local restRatio = rested.ratio or 0
+                if isCappedOrWasting then
+                    if wastedSec and wastedSec > 0 and wastedXP and wastedXP > 0 then
+                        row.gaugeRest:SetProgress(1.0, dangerR, dangerG, dangerB, "CAP")
+                    else
+                        row.gaugeRest:SetProgress(1.0, warnR, warnG, warnB, "CAP")
+                    end
+                elseif (rested.currentRested or 0) <= 0 then
+                    row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "0%")
+                else
+                    local capPct = math.floor(math.min(1.0, math.max(0.0, restRatio)) * 100)
+                    row.gaugeRest:SetProgress(restRatio, brandR, brandG, brandB, string.format("%s%d%%", rested.isEstimate and "~" or "", capPct))
+                end
+            else
+                row.gaugeRest:SetProgress(0, mutedR, mutedG, mutedB, "—")
+            end
+            row.gaugeRest:Show()
+        end
+        if row.betaPoolText then row.betaPoolText:Hide() end
+        if row.goldText then
+            self:SetWidgetFont(row.goldText, 14, "")
+            row.goldText:SetText(self:FormatCoins(char.money or 0))
+            row.goldText:SetTextColor(textR, textG, textB)
+            row.goldText:Show()
+        end
+        if row.restBarBg then row.restBarBg:Hide() end
+        if row.restLabel then row.restLabel:Hide() end
+        if row.colRestBarBg then row.colRestBarBg:Hide() end
+        if row.colRestLabel then row.colRestLabel:Hide() end
+        if row.cells then
+            for idx = 1, #row.cells do
+                local cell = row.cells[idx]
+                if cell then cell:SetText(""); cell:Hide() end
+            end
+        end
+        return
+    end
+
     -- 3. Name Line (with Ruleset, Park Sanity Flag & Hidden tags) & Subline
     if row.nameLine then
         self:SetWidgetFont(row.nameLine, 16, "OUTLINE", "normal")
@@ -5744,18 +5670,37 @@ function ForeverAlts:Render(force)
             rowFrames = mainFrame.rowFrames
         end
         local activeTab = ForeverAltsDB.settings.activeTab or 1
+        local mailV3 = (self.IsMailV3Enabled and self:IsMailV3Enabled()) == true
         local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
-        local mailTabMode = routingV2 and (self.mailTabMode or "map") or "list"
+        local mailTabMode
+        if mailV3 then
+            mailTabMode = self.mailTabMode or "materials"
+            if mailTabMode ~= "materials" and mailTabMode ~= "list" and mailTabMode ~= "map" then
+                mailTabMode = "materials"
+            end
+        elseif routingV2 then
+            mailTabMode = self.mailTabMode or "map"
+            if mailTabMode ~= "map" and mailTabMode ~= "list" then
+                mailTabMode = "map"
+            end
+        else
+            mailTabMode = "list"
+        end
         if activeTab == 7 and mailTabMode == "list" then
             self._cachedMailReadySummary = self:GetMailReadySummary()
         else
             self._cachedMailReadySummary = nil
         end
-        if not (activeTab == 7 and routingV2) then
+        if not (activeTab == 7 and (routingV2 or mailV3)) then
             if mainFrame.mailViewBar then mainFrame.mailViewBar:Hide() end
         end
-        if not (activeTab == 7 and routingV2 and mailTabMode == "map") then
+        if not (activeTab == 7 and (routingV2 or mailV3) and mailTabMode == "map") then
             if mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+        end
+        if not (activeTab == 7 and mailV3 and mailTabMode == "materials") then
+            if mainFrame.mailMaterialsPanel then mainFrame.mailMaterialsPanel:Hide() end
+        end
+        if not (activeTab == 7 and (routingV2 or mailV3) and (mailTabMode == "map" or mailTabMode == "materials")) then
             if self.HideMailStreamPicker then self:HideMailStreamPicker() end
         end
         local t = self:GetTheme()
@@ -5774,6 +5719,7 @@ function ForeverAlts:Render(force)
         [9] = "SETTINGS & PREFERENCES",
         [10] = "BAGS & BANK",
         [11] = "CONSUMABLES & BUFFS",
+        [13] = "ACTION CENTER",
     }
     local curTabTitle = tabTitles[activeTab] or "OVERVIEW"
     if mainFrame.titleText then
@@ -5846,6 +5792,15 @@ function ForeverAlts:Render(force)
             if mainFrame.mailActionBar.btnConsumables and mainFrame.mailActionBar.btnConsumables.label then
                 mainFrame.mailActionBar.btnConsumables.label:SetText(isCons and "Other Consumables: ON" or "Other Consumables: OFF")
             end
+            if mailV3 and self.RoutingKit and not mainFrame.mailActionBar.btnToggleExcluded then
+                local bEx = self.RoutingKit.Button(mainFrame.mailActionBar, "Excluded (0)", 132, 28, function()
+                    ForeverAlts._mailShowExcluded = (ForeverAlts._mailShowExcluded ~= true)
+                    ForeverAlts:Render()
+                end, "ghost")
+                bEx:SetPoint("LEFT", mainFrame.mailActionBar.btnPrintRoute, "RIGHT", 8, 0)
+                bEx:SetTooltip("Excluded alts", "Show or hide characters excluded from mail routing.", nil)
+                mainFrame.mailActionBar.btnToggleExcluded = bEx
+            end
         else
             mainFrame.mailActionBar:Hide()
         end
@@ -5883,7 +5838,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.headerFrame and mainFrame.rowsContainer and mainFrame.filterBar and mainFrame.mainCol then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
             mainFrame.headerFrame:Hide()
             mainFrame.rowsContainer:Hide()
         else
@@ -5897,13 +5852,13 @@ function ForeverAlts:Render(force)
             mainFrame.rowsContainer:Show()
         end
     elseif mainFrame.headerFrame then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
             mainFrame.headerFrame:Hide()
         else
             mainFrame.headerFrame:Show()
         end
         if mainFrame.rowsContainer then
-            if activeTab == 8 or activeTab == 10 or activeTab == 11 or (activeTab == 7 and mailTabMode == "map") then
+            if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
                 mainFrame.rowsContainer:Hide()
             else
                 mainFrame.rowsContainer:Show()
@@ -5955,10 +5910,10 @@ function ForeverAlts:Render(force)
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
-            if routingV2 and self.UpdateMailTabV2Bar then
+            if (routingV2 or mailV3) and self.UpdateMailTabV2Bar then
                 self:UpdateMailTabV2Bar(mailTabMode)
             end
-            if mailTabMode == "map" then
+            if mailTabMode == "map" or mailTabMode == "materials" then
                 if mainFrame.mailRoutingBanner then
                     mainFrame.mailRoutingBanner:Hide()
                 end
@@ -5969,7 +5924,7 @@ function ForeverAlts:Render(force)
                 if mainFrame.mailRoutingBanner then
                     local mrb = mainFrame.mailRoutingBanner
                     mrb:ClearAllPoints()
-                    if routingV2 and mainFrame.mailViewBar then
+                    if (routingV2 or mailV3) and mainFrame.mailViewBar then
                         mrb:SetPoint("TOPLEFT", mainFrame.mailViewBar, "BOTTOMLEFT", 0, -6)
                         mrb:SetPoint("TOPRIGHT", mainFrame.mailViewBar, "BOTTOMRIGHT", 0, -6)
                     else
@@ -6023,7 +5978,7 @@ function ForeverAlts:Render(force)
                     mainFrame.filterBar:Show()
                 end
             end
-        elseif activeTab == 8 or activeTab == 10 or activeTab == 11 then
+        elseif activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 then
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
@@ -6338,6 +6293,21 @@ function ForeverAlts:Render(force)
             chars = filtered
         end
     end
+    if activeTab == 7 and mailV3 and mailTabMode == "list" and self.FilterExcludedMailRows then
+        chars = self:FilterExcludedMailRows(chars)
+        local exCnt = self._mailExcludedCount or 0
+        local bEx = mainFrame.mailActionBar and mainFrame.mailActionBar.btnToggleExcluded
+        if bEx then
+            if exCnt > 0 then
+                bEx:SetLabel(self._mailShowExcluded and string.format("Hide excluded (%d)", exCnt) or string.format("Excluded (%d) · Show", exCnt))
+                bEx:Show()
+            else
+                bEx:Hide()
+            end
+        end
+    elseif mainFrame.mailActionBar and mainFrame.mailActionBar.btnToggleExcluded then
+        mainFrame.mailActionBar.btnToggleExcluded:Hide()
+    end
     local numRows = (self.GetRowsPerPage and self:GetRowsPerPage()) or ROWS_COUNT
     totalPages = math.max(1, math.ceil(#chars / numRows))
     if currentPage > totalPages then currentPage = totalPages end
@@ -6391,6 +6361,15 @@ function ForeverAlts:Render(force)
             local textW = (badgeFrame.text.GetStringWidth and badgeFrame.text:GetStringWidth()) or 0
             badgeFrame:SetWidth(math.max(24, (#txt * 8) + 10, math.ceil(textW) + 12))
         end
+        if mainFrame.btnActionCenter and mainFrame.btnActionCenter.badge then
+            local acCnt = badgeCounts.actionCenter or 0
+            if acCnt > 0 then
+                SetBadgeCount(mainFrame.btnActionCenter.badge, acCnt)
+                mainFrame.btnActionCenter.badge:Show()
+            else
+                mainFrame.btnActionCenter.badge:Hide()
+            end
+        end
         for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
             if navBtn.badge then
                 if navBtn.tabId == 1 then
@@ -6443,6 +6422,61 @@ function ForeverAlts:Render(force)
 
     if self.UpdateFilterChips then
         self:UpdateFilterChips()
+    end
+
+    -- Apply Phase 1 Modern App Shell layout (cmdBar, sidebar, contextual drawer)
+    if self.ApplyShellV3Layout then
+        self:ApplyShellV3Layout(mainFrame, activeTab)
+    end
+
+    -- Tab 13: Unified Action Center (Phase 3)
+    if activeTab == 13 and self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled() then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then sd:Hide() end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then mainFrame.bagsPanel:Hide() end
+        if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then mainFrame.potionsPanel:Hide() end
+        if mainFrame.mailMapPanel and mainFrame.mailMapPanel:IsShown() then mainFrame.mailMapPanel:Hide() end
+        if mainFrame.detailPanel then mainFrame.detailPanel:Hide() end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        local acp = mainFrame.actionCenterPanel or (self.CreateActionCenterPanel and self:CreateActionCenterPanel())
+        if acp then
+            acp:Show()
+            if self.RenderActionCenterPanel then
+                self:RenderActionCenterPanel()
+            end
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.actionCenterPanel and mainFrame.actionCenterPanel:IsShown() then
+        mainFrame.actionCenterPanel:Hide()
+    end
+
+    -- Tab 7 (Phase 4 Materials Grid Mode)
+    if activeTab == 7 and mailV3 and mailTabMode == "materials" then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then sd:Hide() end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then mainFrame.bagsPanel:Hide() end
+        if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then mainFrame.potionsPanel:Hide() end
+        if mainFrame.mailMapPanel and mainFrame.mailMapPanel:IsShown() then mainFrame.mailMapPanel:Hide() end
+        if mainFrame.detailPanel then mainFrame.detailPanel:Hide() end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        if self.RenderMailMaterialsPanel then
+            self:RenderMailMaterialsPanel()
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.mailMaterialsPanel and mainFrame.mailMaterialsPanel:IsShown() then
+        mainFrame.mailMaterialsPanel:Hide()
     end
 
     -- Tab 7 (Routing UX v2 Map Editor Mode)
@@ -6559,7 +6593,7 @@ function ForeverAlts:Render(force)
         if sd and sd:IsShown() then
             sd:Hide()
         end
-        if mainFrame.detailPanel then
+        if mainFrame.detailPanel and not (self.IsShellV3Enabled and self:IsShellV3Enabled()) then
             mainFrame.detailPanel:Show()
         end
     end
@@ -6871,6 +6905,12 @@ function ForeverAlts:ApplyTheme()
         end
     end
     if mainFrame.sidebarNavButtons then
+        if mainFrame.btnActionCenter and mainFrame.btnActionCenter.badge then
+            local b = mainFrame.btnActionCenter.badge
+            if b.SetBackdropColor then b:SetBackdropColor(warnR, warnG, warnB, 0.22) end
+            if b.SetBackdropBorderColor then b:SetBackdropBorderColor(warnR, warnG, warnB, 0.75) end
+            if b.text then b.text:SetTextColor(warnR, warnG, warnB) end
+        end
         for _, navBtn in ipairs(mainFrame.sidebarNavButtons) do
             local badge = navBtn.badge
             if badge and badge.kind ~= "beta" then
@@ -6937,7 +6977,12 @@ function ForeverAlts:ApplyTheme()
             mainFrame.btnPerk:Show()
             local selChar = (self.GetSelectedOrCurChar and self:GetSelectedOrCurChar()) or (mainFrame.detailPanel and mainFrame.detailPanel.currentChar) or self:GetCurrentPlayer()
             local r = self:GetWellRestedRank(selChar)
-            mainFrame.btnPerk.label:SetText(string.format("[ PERK: R%d (+%d%%) ]", r, r * 4))
+            if self.IsShellV3Enabled and self:IsShellV3Enabled() then
+                local charLP = self:CalculateCharacterLP(selChar)
+                mainFrame.btnPerk.label:SetText(string.format("Well Rested: R%d · %s LP", r, self:FormatLP(charLP)))
+            else
+                mainFrame.btnPerk.label:SetText(string.format("[ PERK: R%d (+%d%%) ]", r, r * 4))
+            end
             mainFrame.btnPerk.label:SetTextColor(t.primary[1], t.primary[2], t.primary[3])
         end
     end
@@ -7023,7 +7068,13 @@ function ForeverAlts:SwitchTab(tabId)
         local sd = self:GetSettingsDialog()
         if sd then sd.activeSettingsPage = "general" end
     end
-    if tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then return end
+    if tabId == 13 then
+        if not (self.IsActionCenterV3Enabled and self:IsActionCenterV3Enabled()) then
+            tabId = 1
+        end
+    elseif tabId ~= 10 and tabId ~= 11 and (tabId < 1 or tabId > 8) then
+        return
+    end
     if ForeverAltsDB and ForeverAltsDB.settings then
         ForeverAltsDB.settings.activeTab = tabId
     end
@@ -10069,6 +10120,13 @@ end
 -- Send Mail Auto-Fill Button Integration (SendMailFrame)
 -- ----------------------------------------------------------------------------
 function ForeverAlts:UpdateMailAutoFillButton()
+    if self.IsPolishV3Enabled and self:IsPolishV3Enabled() and self.UpdateSplitMailboxControl then
+        self:UpdateSplitMailboxControl()
+        return
+    end
+    if self.HideSplitMailboxControl then
+        self:HideSplitMailboxControl()
+    end
     local btn = self.mailAutoFillButton
     local t = self:GetTheme()
 
@@ -10393,6 +10451,11 @@ function ForeverAlts:InitMailAutoFillButton()
                 ForeverAlts:UpdateMailAutoFillButton()
             end
         end)
+        pcall(parent.HookScript, parent, "OnHide", function()
+            if ForeverAlts.HideMailboxModeMenu then
+                ForeverAlts:HideMailboxModeMenu()
+            end
+        end)
     end
 
     self.mailAutoFillButton = btn
@@ -10667,11 +10730,24 @@ local function EnsureMailTabV2Bar(selfRef)
 
     local btnMap = rk.Button(bar, copy.mail.view_map, 64, minClick, function()
         ForeverAlts.mailTabMode = "map"
+        if mainFrame and mainFrame.mailMaterialsPanel then mainFrame.mailMaterialsPanel:Hide() end
+        ForeverAlts:HideMailStreamPicker()
         ForeverAlts:Render()
     end, "active")
     btnMap:SetPoint("RIGHT", btnList, "LEFT", -6, 0)
     btnMap:SetTooltip(copy.mail.view_map, copy.mail.view_map_tip, nil)
     bar.btnMap = btnMap
+
+    local btnMaterials = rk.Button(bar, "Materials", 92, minClick, function()
+        ForeverAlts.mailTabMode = "materials"
+        if mainFrame and mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+        ForeverAlts:HideMailStreamPicker()
+        ForeverAlts:Render()
+    end, "secondary")
+    btnMaterials:SetPoint("RIGHT", btnMap, "LEFT", -6, 0)
+    btnMaterials:SetTooltip("Materials Grid", "Simple Material -> Goes to -> Why -> Change table for editing mail rules.", nil)
+    btnMaterials:Hide()
+    bar.btnMaterials = btnMaterials
 
     bar:Hide()
     mainFrame.mailViewBar = bar
@@ -10682,11 +10758,12 @@ function ForeverAlts:UpdateMailTabV2Bar(mailTabMode)
     local bar = EnsureMailTabV2Bar(self)
     if not bar then return end
     local rk = self.RoutingKit
+    local mailV3 = (self.IsMailV3Enabled and self:IsMailV3Enabled()) == true
     if self.ApplyTemplate then
         self:ApplyTemplate(bar, "panel")
     end
     bar:ClearAllPoints()
-    if mailTabMode == "map" then
+    if mailTabMode == "map" or mailTabMode == "materials" then
         bar:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPRIGHT", 12, -8)
         bar:SetPoint("TOPRIGHT", mainFrame, "TOPRIGHT", -12, -56)
     else
@@ -10699,8 +10776,41 @@ function ForeverAlts:UpdateMailTabV2Bar(mailTabMode)
         local r, g, b = rk.HexRGBA(tok == "ready" and "ready" or "text", 1)
         bar.summary:SetTextColor(r, g, b)
     end
-    bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
-    bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+    if mailV3 and bar.btnMaterials then
+        bar.btnMap:SetLabel("How it works")
+        bar.btnMap:SetWidth(104)
+        bar.btnList:SetLabel("By Alt")
+        bar.btnList:SetWidth(72)
+        bar.btnMap:ClearAllPoints()
+        bar.btnMap:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+        bar.btnList:ClearAllPoints()
+        bar.btnList:SetPoint("RIGHT", bar.btnMap, "LEFT", -6, 0)
+        bar.btnMaterials:ClearAllPoints()
+        bar.btnMaterials:SetPoint("RIGHT", bar.btnList, "LEFT", -6, 0)
+        bar.btnMaterials:Show()
+        bar.summary:ClearAllPoints()
+        bar.summary:SetPoint("LEFT", bar, "LEFT", 12, 0)
+        bar.summary:SetPoint("RIGHT", bar.btnMaterials, "LEFT", -12, 0)
+        bar.btnMaterials:SetVariant((mailTabMode == "materials") and "active" or "secondary")
+        bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+        bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
+    else
+        if bar.btnMaterials then bar.btnMaterials:Hide() end
+        local copy = self.ROUTING_COPY
+        bar.btnList:SetLabel(copy.mail.view_list)
+        bar.btnList:SetWidth(64)
+        bar.btnMap:SetLabel(copy.mail.view_map)
+        bar.btnMap:SetWidth(64)
+        bar.btnList:ClearAllPoints()
+        bar.btnList:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+        bar.btnMap:ClearAllPoints()
+        bar.btnMap:SetPoint("RIGHT", bar.btnList, "LEFT", -6, 0)
+        bar.summary:ClearAllPoints()
+        bar.summary:SetPoint("LEFT", bar, "LEFT", 12, 0)
+        bar.summary:SetPoint("RIGHT", bar, "RIGHT", -156, 0)
+        bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
+        bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+    end
     bar:Show()
 end
 
@@ -10931,7 +11041,8 @@ local function EnsureMailStreamPicker(selfRef)
 
     local picker = CreateFrame("Frame", "ForeverAltsMailStreamPicker", mainFrame or UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     picker:SetSize(344, 240)
-    picker:SetFrameStrata("TOOLTIP")
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
+    if picker.SetToplevel then picker:SetToplevel(true) end
     picker:SetClampedToScreen(true)
     picker:EnableMouse(true)
     if picker.EnableKeyboard then picker:EnableKeyboard(true) end
@@ -12137,9 +12248,14 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
     local tR, tG, tB = rk.HexRGBA("text", 1)
     if vc.summaryLine.SetTextColor then vc.summaryLine:SetTextColor(tR, tG, tB) end
 
+    local bagsConsV3 = (selfRef.IsBagsConsV3Enabled and selfRef:IsBagsConsV3Enabled()) == true
+    local sharedWait = (bagsConsV3 and selfRef.ComputeSharedWaitingBanner) and selfRef:ComputeSharedWaitingBanner(actModel) or { shared = false }
+
     local subText
     if actModel.enabled == false then
         subText = copy.consumables.header_paused
+    elseif sharedWait.shared then
+        subText = string.format("%d waiting — %s", sharedWait.count or 0, sharedWait.reason or "")
     elseif actModel.hint and actModel.hint.sender then
         subText = string.format(copy.consumables.header_next_hint,
             actModel.hint.sender.name or actModel.hint.senderKey or "?",
@@ -12154,7 +12270,7 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
         subText = copy.consumables.header_no_hint
     end
     vc.subLine:SetText(subText)
-    local mR, mG, mB = rk.HexRGBA((actModel.totalOutboundStacks or 0) == 0 and actModel.hint and "ready" or "muted", 1)
+    local mR, mG, mB = rk.HexRGBA(sharedWait.shared and "warn" or (((actModel.totalOutboundStacks or 0) == 0 and actModel.hint) and "ready" or "muted"), 1)
     if vc.subLine.SetTextColor then vc.subLine:SetTextColor(mR, mG, mB) end
 
     local totalStacks = actModel.totalOutboundStacks or 0
@@ -12278,9 +12394,11 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
         local hasWaiting = (rd.waiting and #rd.waiting > 0)
         local srcKey = rd.altKey .. ":" .. activeCatId .. ":" .. tostring((dist and dist.senderKey) or "")
         local cachedSrc = pp.actSourcesCache and pp.actSourcesCache[srcKey]
+        local suppressSharedWait = (sharedWait.shared == true and hasWaiting and not (rd.incoming and #rd.incoming > 0) and cachedSrc == nil)
         if isStocked then
             card.statusPill:SetPill(copy.consumables.stocked, "ok", true, 220)
             card.statusPill:SetTooltip(copy.consumables.stocked, "All tracked targets for this category are met.", nil)
+            card.statusPill:Show()
         elseif cachedSrc ~= nil then
             if cachedSrc and cachedSrc.best then
                 local sTxt = string.format(copy.consumables.best_source_fmt, cachedSrc.best.senderName or "?", cachedSrc.best.totalQty or 0)
@@ -12298,21 +12416,33 @@ local function RenderPotionsV2Act(selfRef, pp, dist, activeCatId, activeCat, pla
                 card.statusPill:SetPill(copy.consumables.no_source, "muted", false, 220)
                 card.statusPill:SetTooltip("Sources", copy.consumables.no_source, nil)
             end
+            card.statusPill:Show()
+        elseif suppressSharedWait then
+            -- Shown once in header banner (Phase 5 de-duplication)
+            card.statusPill:Hide()
         elseif hasWaiting then
             local fullReason = string.format(copy.consumables.waiting_fmt, tostring(rd.waiting[1].cause or ""))
             local disp = (#fullReason > 34) and (fullReason:sub(1, 31) .. "...") or fullReason
             card.statusPill:SetPill(disp, "warn", true, 220)
             card.statusPill:SetTooltip("Waiting on supply", fullReason, nil)
+            card.statusPill:Show()
         else
             local incTxt = string.format(copy.consumables.incoming_from_fmt, #(rd.incoming or {}), sName)
             card.statusPill:SetPill(incTxt, "info", true, 220)
             card.statusPill:SetTooltip("Incoming mail", incTxt, nil)
+            card.statusPill:Show()
         end
 
         if hasWaiting then
             card.btnFind._altKey = rd.altKey
             card.btnFind._senderKey = dist and dist.senderKey or nil
             card.btnFind:SetVariant("ghost")
+            card.btnFind:ClearAllPoints()
+            if suppressSharedWait then
+                card.btnFind:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, (not isStocked and #families > 4) and -12 or -14)
+            else
+                card.btnFind:SetPoint("RIGHT", card.statusPill, "LEFT", -6, 0)
+            end
             card.btnFind:Show()
 
             card.btnWhy._altKey = rd.altKey
@@ -12464,8 +12594,62 @@ function ForeverAlts:RenderPotionsPanel()
             ))
         end
 
+        local bagsConsV3 = (self.IsBagsConsV3Enabled and self:IsBagsConsV3Enabled()) == true
         local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
         local viewMode = self.potionsViewMode or "act"
+        local showFillInHeader = (not routingV2) or (viewMode == "targets")
+        if bagsConsV3 and self.RoutingKit then
+            if not pp.btnOptions then
+                local btnOpt = self.RoutingKit.Button(pp.headerBar, "Options [v]", 104, 28, function(bSelf)
+                    local m = ForeverAlts.GetConsumablesOptionsMenu and ForeverAlts:GetConsumablesOptionsMenu()
+                    if m and m:IsShown() then
+                        ForeverAlts:HideConsumablesOptionsMenu()
+                    elseif ForeverAlts.OpenConsumablesOptionsMenu then
+                        ForeverAlts:OpenConsumablesOptionsMenu(bSelf)
+                    end
+                end, "secondary")
+                btnOpt:SetPoint("RIGHT", pp.btnAutoSend, "LEFT", -6, 0)
+                btnOpt:SetTooltip("Consumables Options", "Access Plan As sender preview, Kit Preset, Bank Alt, and Optimize by Class.", nil)
+                pp.btnOptions = btnOpt
+            end
+            if pp.btnPlanAs then pp.btnPlanAs:Hide() end
+            if pp.btnKitPreset then pp.btnKitPreset:Hide() end
+            if pp.btnBankAlt then pp.btnBankAlt:Hide() end
+            if pp.btnOptimize then pp.btnOptimize:Hide() end
+            if showFillInHeader and pp.btnFillMail then
+                pp.btnFillMail:ClearAllPoints()
+                pp.btnFillMail:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -2)
+                pp.btnFillMail:SetHeight(28)
+                if pp.btnAutoSend then
+                    pp.btnAutoSend:ClearAllPoints()
+                    pp.btnAutoSend:SetPoint("RIGHT", pp.btnFillMail, "LEFT", -6, 0)
+                    pp.btnAutoSend:SetHeight(28)
+                end
+            elseif pp.btnAutoSend then
+                pp.btnAutoSend:ClearAllPoints()
+                pp.btnAutoSend:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -2)
+                pp.btnAutoSend:SetHeight(28)
+            end
+            pp.btnOptions:ClearAllPoints()
+            pp.btnOptions:SetPoint("RIGHT", pp.btnAutoSend, "LEFT", -6, 0)
+            pp.btnOptions:Show()
+        else
+            if pp.btnOptions then pp.btnOptions:Hide() end
+            if self.HideConsumablesOptionsMenu then self:HideConsumablesOptionsMenu() end
+            if pp.btnFillMail then
+                pp.btnFillMail:ClearAllPoints()
+                pp.btnFillMail:SetPoint("TOPRIGHT", pp.headerBar, "TOPRIGHT", 0, -6)
+                pp.btnFillMail:SetHeight(22)
+            end
+            if pp.btnAutoSend and pp.btnBankAlt then
+                pp.btnAutoSend:ClearAllPoints()
+                pp.btnAutoSend:SetPoint("RIGHT", pp.btnBankAlt, "LEFT", -6, 0)
+            end
+            if pp.btnPlanAs then pp.btnPlanAs:Show() end
+            if pp.btnKitPreset then pp.btnKitPreset:Show() end
+            if pp.btnBankAlt then pp.btnBankAlt:Show() end
+            if pp.btnOptimize then pp.btnOptimize:Show() end
+        end
         if routingV2 and self.RoutingKit and self.ROUTING_COPY then
             if not pp.btnOpenMap then
                 local btnMap = self.RoutingKit.Button(pp.headerBar, self.ROUTING_COPY.consumables.open_map, 64, 28, function()
@@ -12476,6 +12660,12 @@ function ForeverAlts:RenderPotionsPanel()
                 btnMap:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -6, 0)
                 btnMap:SetTooltip(self.ROUTING_COPY.consumables.open_map, self.ROUTING_COPY.consumables.open_map_tip, nil)
                 pp.btnOpenMap = btnMap
+            end
+            pp.btnOpenMap:ClearAllPoints()
+            if bagsConsV3 and pp.btnOptions then
+                pp.btnOpenMap:SetPoint("RIGHT", pp.btnOptions, "LEFT", -6, 0)
+            else
+                pp.btnOpenMap:SetPoint("RIGHT", pp.btnPlanAs, "LEFT", -6, 0)
             end
             pp.btnOpenMap:Show()
             if pp.hdrSub then
@@ -12614,14 +12804,35 @@ function ForeverAlts:RenderPotionsPanel()
                     local fs = dist.familySummary[fam.id]
                     if fs then
                         totSpare = totSpare + (fs.spare or 0)
-                        totShort = totShort + (fs.shortfall or 0)
+                        if not bagsConsV3 then
+                            totShort = totShort + (fs.shortfall or 0)
+                        end
                     end
                 end
             end
-            pp.summaryText:SetText(string.format(
-                "Account: |cff55e39a%d spare|r · |cffffb547%d short|r  |  [-] [+] (±1, Shift ±5) or click to override",
-                totSpare, totShort
-            ))
+            if bagsConsV3 and dist and dist.cellPlan and self.IsConsumableLevelLocked then
+                local allChars = self:GetCharactersList("name", true)
+                for _, c in ipairs(allChars) do
+                    local ck = c.key or c.fullName or c.name
+                    for _, fam in ipairs(fams) do
+                        if not self:IsConsumableLevelLocked(c, fam) then
+                            local info = dist.cellPlan[ck .. ":" .. fam.id]
+                            if info and (info.preDeficit or 0) > 0 then
+                                totShort = totShort + (info.preDeficit or 0)
+                            end
+                        end
+                    end
+                end
+                pp.summaryText:SetText(string.format(
+                    "Usable: |cff55e39a%d spare|r · |cffffb547%d short|r (excl. level-locked)  |  Click cell to override",
+                    totSpare, totShort
+                ))
+            else
+                pp.summaryText:SetText(string.format(
+                    "Account: |cff55e39a%d spare|r · |cffffb547%d short|r  |  [-] [+] (±1, Shift ±5) or click to override",
+                    totSpare, totShort
+                ))
+            end
         end
 
         -- Column header positioning
@@ -12724,16 +12935,32 @@ function ForeverAlts:RenderPotionsPanel()
                 row.subText:SetText(string.format("Lv %d %s%s", tonumber(char.level) or 1, char.class or classFile, roleTag))
                 row.subText:SetTextColor(mutedR, mutedG, mutedB)
 
+                local rowH = bagsConsV3 and 68 or 56
+                local rowPitch = bagsConsV3 and 72 or 60
+                if row.SetHeight then row:SetHeight(rowH) end
+                if row.ClearAllPoints and row.GetParent then
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", 0, -((r - 1) * rowPitch))
+                    row:SetPoint("TOPRIGHT", row:GetParent(), "TOPRIGHT", 0, -((r - 1) * rowPitch))
+                end
+
                 for c = 1, maxCols do
                     local fam = fams[c]
                     local cell = row.cells[c]
                     local info = fam and dist and dist.cellPlan[cKey .. ":" .. fam.id] or nil
                     if cell and info and fam then
                         cell:SetWidth(cellW)
+                        if cell.SetHeight then cell:SetHeight(bagsConsV3 and 64 or 48) end
                         cell:ClearAllPoints()
                         cell:SetPoint("LEFT", row, "LEFT", POTIONS_LEFT_COL_W + ((c - 1) * (cellW + POTIONS_CELL_GAP)), 0)
 
-                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetPotionStatusStyle(self, info.status)
+                        local levelLocked = bagsConsV3 and self.IsConsumableLevelLocked and self:IsConsumableLevelLocked(char, fam) or false
+                        local br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb
+                        if bagsConsV3 and self.GetPotionStatusStyleV3 then
+                            br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = self:GetPotionStatusStyleV3(info.status, levelLocked)
+                        else
+                            br, bg, bb, ba, fr, fg, fb, fa, tr, tg, tb = GetPotionStatusStyle(self, info.status)
+                        end
                         if cell.SetBackdropColor then cell:SetBackdropColor(fr, fg, fb, fa) end
                         if cell.SetBackdropBorderColor then cell:SetBackdropBorderColor(br, bg, bb, ba) end
 
@@ -12742,44 +12969,63 @@ function ForeverAlts:RenderPotionsPanel()
                         local bagsDisp = info.isSender and (info.bagsTop or 0) or (info.bagsUsable or 0)
                         local mailSuffix = ((info.sentUsable or 0) > 0) and string.format("+%dM", info.sentUsable) or ""
                         if cell.stockText then
-                            cell.stockText:SetText(string.format("%d bag%s", bagsDisp, mailSuffix))
+                            if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.stockText, 12, "") end
+                            if levelLocked then
+                                cell.stockText:SetText("—")
+                            else
+                                cell.stockText:SetText(string.format("%d bag%s", bagsDisp, mailSuffix))
+                            end
                             cell.stockText:SetTextColor(tr, tg, tb)
                         end
-                        if cell.btnTarget and cell.btnTarget.label then
-                            cell.btnTarget.label:SetText(tostring(info.target or 0))
-                            cell.btnTarget.label:SetTextColor(textR, textG, textB)
+                        if cell.btnTarget then
+                            if cell.btnTarget.SetHeight then cell.btnTarget:SetHeight(bagsConsV3 and 28 or 16) end
+                            if cell.btnTarget.label then
+                                if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnTarget.label, 12, "") end
+                                cell.btnTarget.label:SetText(tostring(info.target or 0))
+                                cell.btnTarget.label:SetTextColor(textR, textG, textB)
+                            end
                         end
-                        if cell.btnMinus and cell.btnMinus.SetBackdropColor then
-                            cell.btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        if cell.btnMinus then
+                            cell.btnMinus:SetSize(bagsConsV3 and 24 or 18, bagsConsV3 and 28 or 16)
+                            if cell.btnMinus.label and bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnMinus.label, 12, "") end
+                            if cell.btnMinus.SetBackdropColor then cell.btnMinus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
                         end
-                        if cell.btnPlus and cell.btnPlus.SetBackdropColor then
-                            cell.btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9)
+                        if cell.btnPlus then
+                            cell.btnPlus:SetSize(bagsConsV3 and 24 or 18, bagsConsV3 and 28 or 16)
+                            if cell.btnPlus.label and bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.btnPlus.label, 12, "") end
+                            if cell.btnPlus.SetBackdropColor then cell.btnPlus:SetBackdropColor(raisedR, raisedG, raisedB, 0.9) end
                         end
 
                         local subStr = ""
-                        if (info.target or 0) == 0 then
-                            subStr = info.isBank and "SALE" or (bagsDisp > 0 and "DROP" or "--")
+                        if levelLocked then
+                            local minReq = self.GetConsumableFamilyMinLevel and self:GetConsumableFamilyMinLevel(fam) or 1
+                            subStr = string.format("Lv %d+", minReq)
+                        elseif (info.target or 0) == 0 then
+                            subStr = info.isBank and "SALE" or (bagsDisp > 0 and "DROP" or "—")
                         elseif info.isSender then
                             if info.status == "sender-low" then
-                                subStr = "LOCK"
+                                subStr = bagsConsV3 and "Need" or "LOCK"
                             elseif info.status == "sender-exact" then
-                                subStr = "HOLD"
+                                subStr = bagsConsV3 and "Keep" or "HOLD"
                             else
-                                subStr = "KEEP OK"
+                                subStr = bagsConsV3 and "OK" or "KEEP OK"
                             end
                         elseif (info.queued or 0) > 0 then
                             subStr = "->" .. tostring(info.queued)
                         elseif (info.sentUsable or 0) > 0 then
                             subStr = "+" .. tostring(info.sentUsable) .. " mail"
                         elseif info.status == "locked" then
-                            subStr = "LOCK"
+                            subStr = bagsConsV3 and "Wait" or "LOCK"
                         elseif info.status == "ok" then
                             subStr = "OK"
                         elseif info.status == "empty-surplus" then
-                            subStr = "WAIT"
+                            subStr = bagsConsV3 and "Wait" or "WAIT"
                         end
-                        cell.subText:SetText(subStr)
-                        cell.subText:SetTextColor(tr, tg, tb)
+                        if cell.subText then
+                            if bagsConsV3 and self.SetWidgetFont then self:SetWidgetFont(cell.subText, 12, "") end
+                            cell.subText:SetText(subStr)
+                            cell.subText:SetTextColor(tr, tg, tb)
+                        end
 
                         cell.altKey = cKey
                         cell.altChar = char
@@ -12804,7 +13050,7 @@ function ForeverAlts:RenderPotionsPanel()
             end
         end
         if pp.rowsWrap and pp.rowsWrap.UpdateScrollLayout then
-            pp.rowsWrap:UpdateScrollLayout(#filteredAlts * 60, false)
+            pp.rowsWrap:UpdateScrollLayout(#filteredAlts * (bagsConsV3 and 72 or 60), false)
         end
 
         -- C7: Populate & toggle Act view vs Targets grid

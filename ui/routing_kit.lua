@@ -898,3 +898,298 @@ function RoutingKit.ReleaseWires(parent)
         pool.active[i] = nil
     end
 end
+
+-- ----------------------------------------------------------------------------
+-- Phase 0 Design System v3 Components: Row, Header, EmptyState
+-- ----------------------------------------------------------------------------
+local function RkHex(tok, alpha, themeKey)
+    if ForeverAlts.Hex then
+        return ForeverAlts:Hex(tok, alpha, themeKey)
+    end
+    return RoutingKit.HexRGBA(tok, alpha)
+end
+
+local function RkTemplate(frame, kind, overrides)
+    if ForeverAlts.ApplyTemplate then
+        ForeverAlts:ApplyTemplate(frame, kind, overrides)
+    end
+end
+
+function RoutingKit.Row(parent, pool, opts)
+    local o = opts or {}
+    local tokens = RoutingKit.GetTokens()
+    local minH = (tokens and tokens.minClick) or 28
+    local defaultH = math.max(minH, tonumber(o.height) or 44)
+    local bodySz = (tokens and tokens.font and tokens.font.body) or 14
+    local smallSz = (tokens and tokens.font and tokens.font.small) or 12
+
+    local function CreateRow(p)
+        local row = CreateFrame("Button", nil, p, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        row:SetHeight(defaultH)
+        row:EnableMouse(true)
+
+        local accent = row:CreateTexture(nil, "ARTWORK")
+        accent:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
+        accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 1, 1)
+        accent:SetWidth(3)
+        accent:Hide()
+        row.accentBar = accent
+
+        local title = row:CreateFontString(nil, "OVERLAY")
+        RoutingKit.ApplyFont(title, bodySz, "")
+        title:SetPoint("TOPLEFT", row, "TOPLEFT", 12, -6)
+        title:SetPoint("RIGHT", row, "RIGHT", -120, 0)
+        title:SetJustifyH("LEFT")
+        if title.SetWordWrap then title:SetWordWrap(false) end
+        row.title = title
+
+        local subtitle = row:CreateFontString(nil, "OVERLAY")
+        RoutingKit.ApplyFont(subtitle, smallSz, "")
+        subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
+        subtitle:SetPoint("RIGHT", row, "RIGHT", -120, 0)
+        subtitle:SetJustifyH("LEFT")
+        if subtitle.SetWordWrap then subtitle:SetWordWrap(false) end
+        row.subtitle = subtitle
+
+        local rightText = row:CreateFontString(nil, "OVERLAY")
+        RoutingKit.ApplyFont(rightText, bodySz, "")
+        rightText:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+        rightText:SetJustifyH("RIGHT")
+        if rightText.SetWordWrap then rightText:SetWordWrap(false) end
+        row.rightText = rightText
+
+        row._rkActive = false
+        row._rkHovered = false
+        row._rkThemeKey = nil
+        row._rkAccentTok = nil
+
+        function row:ApplyStyle(themeKey)
+            if themeKey ~= nil then self._rkThemeKey = themeKey end
+            local tk = self._rkThemeKey
+            if self._rkActive then
+                RkTemplate(self, "rowActive", { themeKey = tk })
+            elseif self._rkHovered then
+                RkTemplate(self, "raised", { themeKey = tk, borderToken = "brand", borderAlpha = 0.65 })
+            else
+                RkTemplate(self, "row", { themeKey = tk })
+            end
+            local tr, tg, tb = RkHex("text", 1, tk)
+            local mr, mg, mb = RkHex("muted", 1, tk)
+            if self.title and self.title.SetTextColor then self.title:SetTextColor(tr, tg, tb) end
+            if self.subtitle and self.subtitle.SetTextColor then self.subtitle:SetTextColor(mr, mg, mb) end
+            if self.rightText and self.rightText.SetTextColor then self.rightText:SetTextColor(tr, tg, tb) end
+            if self._rkAccentTok then
+                local ar, ag, ab, aa = RkHex(self._rkAccentTok, 0.95, tk)
+                RoutingKit.ColorTex(self.accentBar, ar, ag, ab, aa)
+                self.accentBar:Show()
+            else
+                self.accentBar:Hide()
+            end
+        end
+
+        function row:SetActive(active)
+            self._rkActive = (active == true)
+            self:ApplyStyle()
+        end
+
+        function row:SetAccent(tok)
+            self._rkAccentTok = tok
+            self:ApplyStyle()
+        end
+
+        function row:SetContent(titleTxt, subTxt, rightTxt)
+            self.title:SetText(titleTxt or "")
+            self.subtitle:SetText(subTxt or "")
+            self.rightText:SetText(rightTxt or "")
+        end
+
+        function row:SetHandler(fn)
+            self._rkOnClick = fn
+        end
+
+        row:SetScript("OnEnter", function(rSelf)
+            rSelf._rkHovered = true
+            rSelf:ApplyStyle()
+        end)
+        row:SetScript("OnLeave", function(rSelf)
+            rSelf._rkHovered = false
+            rSelf:ApplyStyle()
+        end)
+        row:SetScript("OnClick", function(rSelf, mouseBtn)
+            if rSelf.IsEnabled and not rSelf:IsEnabled() then return end
+            if ForeverAlts.PlayRetroSound then
+                ForeverAlts.PlayRetroSound()
+            end
+            if type(rSelf._rkOnClick) == "function" then
+                rSelf._rkOnClick(rSelf, mouseBtn)
+            end
+        end)
+
+        RoutingKit.AttachDynamicTooltip(row, "ANCHOR_TOP")
+        return row
+    end
+
+    local row = pool and pool:Acquire(parent) or CreateRow(parent)
+    row:SetHeight(defaultH)
+    row._rkThemeKey = o.themeKey
+    row._rkActive = (o.active == true)
+    row._rkAccentTok = o.accentToken
+    row:ApplyStyle(o.themeKey)
+    return row
+end
+
+function RoutingKit.Header(parent, opts)
+    local o = opts or {}
+    local tokens = RoutingKit.GetTokens()
+    local titleSz = (tokens and tokens.font and tokens.font.title) or 19
+    local smallSz = (tokens and tokens.font and tokens.font.small) or 12
+    local minH = (tokens and tokens.minClick) or 28
+
+    local hdr = CreateFrame("Frame", nil, parent)
+    hdr:SetHeight(math.max(52, tonumber(o.height) or 56))
+
+    local title = hdr:CreateFontString(nil, "OVERLAY")
+    RoutingKit.ApplyFont(title, titleSz, "")
+    title:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, -2)
+    title:SetPoint("RIGHT", hdr, "RIGHT", -170, 0)
+    title:SetJustifyH("LEFT")
+    if title.SetWordWrap then title:SetWordWrap(false) end
+    hdr.title = title
+
+    local subtitle = hdr:CreateFontString(nil, "OVERLAY")
+    RoutingKit.ApplyFont(subtitle, smallSz, "")
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    subtitle:SetPoint("RIGHT", hdr, "RIGHT", -170, 0)
+    subtitle:SetJustifyH("LEFT")
+    if subtitle.SetWordWrap then subtitle:SetWordWrap(false) end
+    hdr.subtitle = subtitle
+
+    local ctaBtn = RoutingKit.Button(hdr, "", 148, minH, nil, "primary")
+    ctaBtn:SetPoint("RIGHT", hdr, "RIGHT", 0, 0)
+    ctaBtn:Hide()
+    hdr.primaryBtn = ctaBtn
+
+    hdr._rkThemeKey = o.themeKey
+
+    function hdr:ApplyTheme(themeKey)
+        if themeKey ~= nil then self._rkThemeKey = themeKey end
+        local tk = self._rkThemeKey
+        local tr, tg, tb = RkHex("text", 1, tk)
+        local mr, mg, mb = RkHex("muted", 1, tk)
+        if self.title and self.title.SetTextColor then self.title:SetTextColor(tr, tg, tb) end
+        if self.subtitle and self.subtitle.SetTextColor then self.subtitle:SetTextColor(mr, mg, mb) end
+        if self.primaryBtn then
+            RkTemplate(self.primaryBtn, "buttonActive", { themeKey = tk, bgToken = "brand", bgAlpha = 0.20, borderToken = "brand", borderAlpha = 0.95 })
+            if self.primaryBtn.label and self.primaryBtn.label.SetTextColor then
+                local br, bg, bb = RkHex("brand", 1, tk)
+                self.primaryBtn.label:SetTextColor(br, bg, bb)
+            end
+        end
+    end
+
+    function hdr:SetContent(titleTxt, subTxt, ctaLabel, onCta)
+        self.title:SetText(titleTxt or "")
+        self.subtitle:SetText(subTxt or "")
+        if ctaLabel and ctaLabel ~= "" then
+            self.primaryBtn:SetLabel(ctaLabel)
+            self.primaryBtn:SetHandler(onCta)
+            self.primaryBtn:Show()
+            self.title:SetPoint("RIGHT", self, "RIGHT", -170, 0)
+            self.subtitle:SetPoint("RIGHT", self, "RIGHT", -170, 0)
+        else
+            self.primaryBtn:Hide()
+            self.title:SetPoint("RIGHT", self, "RIGHT", 0, 0)
+            self.subtitle:SetPoint("RIGHT", self, "RIGHT", 0, 0)
+        end
+        self:ApplyTheme()
+    end
+
+    hdr:ApplyTheme(o.themeKey)
+    return hdr
+end
+
+function RoutingKit.EmptyState(parent, opts)
+    local o = opts or {}
+    local tokens = RoutingKit.GetTokens()
+    local headSz = (tokens and tokens.font and tokens.font.heading) or 16
+    local bodySz = (tokens and tokens.font and tokens.font.body) or 14
+    local smallSz = (tokens and tokens.font and tokens.font.small) or 12
+    local minH = (tokens and tokens.minClick) or 28
+
+    local box = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    box:SetHeight(math.max(120, tonumber(o.height) or 140))
+
+    local title = box:CreateFontString(nil, "OVERLAY")
+    RoutingKit.ApplyFont(title, headSz, "")
+    title:SetPoint("TOP", box, "TOP", 0, -20)
+    title:SetPoint("LEFT", box, "LEFT", 16, 0)
+    title:SetPoint("RIGHT", box, "RIGHT", -16, 0)
+    title:SetJustifyH("CENTER")
+    box.title = title
+
+    local body = box:CreateFontString(nil, "OVERLAY")
+    RoutingKit.ApplyFont(body, bodySz, "")
+    body:SetPoint("TOP", title, "BOTTOM", 0, -8)
+    body:SetPoint("LEFT", box, "LEFT", 24, 0)
+    body:SetPoint("RIGHT", box, "RIGHT", -24, 0)
+    body:SetJustifyH("CENTER")
+    if body.SetWordWrap then body:SetWordWrap(true) end
+    box.body = body
+
+    local nextLine = box:CreateFontString(nil, "OVERLAY")
+    RoutingKit.ApplyFont(nextLine, smallSz, "")
+    nextLine:SetPoint("TOP", body, "BOTTOM", 0, -8)
+    nextLine:SetPoint("LEFT", box, "LEFT", 24, 0)
+    nextLine:SetPoint("RIGHT", box, "RIGHT", -24, 0)
+    nextLine:SetJustifyH("CENTER")
+    box.nextLine = nextLine
+
+    local ctaBtn = RoutingKit.Button(box, "", 160, minH, nil, "primary")
+    ctaBtn:SetPoint("BOTTOM", box, "BOTTOM", 0, 14)
+    ctaBtn:Hide()
+    box.ctaBtn = ctaBtn
+
+    box._rkThemeKey = o.themeKey
+
+    function box:ApplyTheme(themeKey)
+        if themeKey ~= nil then self._rkThemeKey = themeKey end
+        local tk = self._rkThemeKey
+        RkTemplate(self, "panel", { themeKey = tk })
+        local tr, tg, tb = RkHex("text", 1, tk)
+        local mr, mg, mb = RkHex("muted", 1, tk)
+        local ir, ig, ib = RkHex("info", 1, tk)
+        if self.title and self.title.SetTextColor then self.title:SetTextColor(tr, tg, tb) end
+        if self.body and self.body.SetTextColor then self.body:SetTextColor(mr, mg, mb) end
+        if self.nextLine and self.nextLine.SetTextColor then self.nextLine:SetTextColor(ir, ig, ib) end
+        if self.ctaBtn then
+            RkTemplate(self.ctaBtn, "buttonActive", { themeKey = tk, bgToken = "brand", bgAlpha = 0.20, borderToken = "brand", borderAlpha = 0.95 })
+            if self.ctaBtn.label and self.ctaBtn.label.SetTextColor then
+                local br, bg, bb = RkHex("brand", 1, tk)
+                self.ctaBtn.label:SetTextColor(br, bg, bb)
+            end
+        end
+    end
+
+    function box:SetContent(titleTxt, bodyTxt, nextTxt, ctaLabel, onCta)
+        self.title:SetText(titleTxt or "")
+        self.body:SetText(bodyTxt or "")
+        if nextTxt and nextTxt ~= "" then
+            self.nextLine:SetText(nextTxt)
+            self.nextLine:Show()
+        else
+            self.nextLine:SetText("")
+            self.nextLine:Hide()
+        end
+        if ctaLabel and ctaLabel ~= "" then
+            self.ctaBtn:SetLabel(ctaLabel)
+            self.ctaBtn:SetHandler(onCta)
+            self.ctaBtn:Show()
+        else
+            self.ctaBtn:Hide()
+        end
+        self:ApplyTheme()
+    end
+
+    box:ApplyTheme(o.themeKey)
+    return box
+end
