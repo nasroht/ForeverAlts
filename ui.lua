@@ -5669,18 +5669,37 @@ function ForeverAlts:Render(force)
             rowFrames = mainFrame.rowFrames
         end
         local activeTab = ForeverAltsDB.settings.activeTab or 1
+        local mailV3 = (self.IsMailV3Enabled and self:IsMailV3Enabled()) == true
         local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
-        local mailTabMode = routingV2 and (self.mailTabMode or "map") or "list"
+        local mailTabMode
+        if mailV3 then
+            mailTabMode = self.mailTabMode or "materials"
+            if mailTabMode ~= "materials" and mailTabMode ~= "list" and mailTabMode ~= "map" then
+                mailTabMode = "materials"
+            end
+        elseif routingV2 then
+            mailTabMode = self.mailTabMode or "map"
+            if mailTabMode ~= "map" and mailTabMode ~= "list" then
+                mailTabMode = "map"
+            end
+        else
+            mailTabMode = "list"
+        end
         if activeTab == 7 and mailTabMode == "list" then
             self._cachedMailReadySummary = self:GetMailReadySummary()
         else
             self._cachedMailReadySummary = nil
         end
-        if not (activeTab == 7 and routingV2) then
+        if not (activeTab == 7 and (routingV2 or mailV3)) then
             if mainFrame.mailViewBar then mainFrame.mailViewBar:Hide() end
         end
-        if not (activeTab == 7 and routingV2 and mailTabMode == "map") then
+        if not (activeTab == 7 and (routingV2 or mailV3) and mailTabMode == "map") then
             if mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+        end
+        if not (activeTab == 7 and mailV3 and mailTabMode == "materials") then
+            if mainFrame.mailMaterialsPanel then mainFrame.mailMaterialsPanel:Hide() end
+        end
+        if not (activeTab == 7 and (routingV2 or mailV3) and (mailTabMode == "map" or mailTabMode == "materials")) then
             if self.HideMailStreamPicker then self:HideMailStreamPicker() end
         end
         local t = self:GetTheme()
@@ -5772,6 +5791,15 @@ function ForeverAlts:Render(force)
             if mainFrame.mailActionBar.btnConsumables and mainFrame.mailActionBar.btnConsumables.label then
                 mainFrame.mailActionBar.btnConsumables.label:SetText(isCons and "Other Consumables: ON" or "Other Consumables: OFF")
             end
+            if mailV3 and self.RoutingKit and not mainFrame.mailActionBar.btnToggleExcluded then
+                local bEx = self.RoutingKit.Button(mainFrame.mailActionBar, "Excluded (0)", 132, 28, function()
+                    ForeverAlts._mailShowExcluded = (ForeverAlts._mailShowExcluded ~= true)
+                    ForeverAlts:Render()
+                end, "ghost")
+                bEx:SetPoint("LEFT", mainFrame.mailActionBar.btnPrintRoute, "RIGHT", 8, 0)
+                bEx:SetTooltip("Excluded alts", "Show or hide characters excluded from mail routing.", nil)
+                mainFrame.mailActionBar.btnToggleExcluded = bEx
+            end
         else
             mainFrame.mailActionBar:Hide()
         end
@@ -5809,7 +5837,7 @@ function ForeverAlts:Render(force)
     end
 
     if mainFrame.headerFrame and mainFrame.rowsContainer and mainFrame.filterBar and mainFrame.mainCol then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
             mainFrame.headerFrame:Hide()
             mainFrame.rowsContainer:Hide()
         else
@@ -5823,13 +5851,13 @@ function ForeverAlts:Render(force)
             mainFrame.rowsContainer:Show()
         end
     elseif mainFrame.headerFrame then
-        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
+        if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
             mainFrame.headerFrame:Hide()
         else
             mainFrame.headerFrame:Show()
         end
         if mainFrame.rowsContainer then
-            if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and mailTabMode == "map") then
+            if activeTab == 8 or activeTab == 10 or activeTab == 11 or activeTab == 13 or (activeTab == 7 and (mailTabMode == "map" or mailTabMode == "materials")) then
                 mainFrame.rowsContainer:Hide()
             else
                 mainFrame.rowsContainer:Show()
@@ -5881,10 +5909,10 @@ function ForeverAlts:Render(force)
             if mainFrame.nextBanner then
                 mainFrame.nextBanner:Hide()
             end
-            if routingV2 and self.UpdateMailTabV2Bar then
+            if (routingV2 or mailV3) and self.UpdateMailTabV2Bar then
                 self:UpdateMailTabV2Bar(mailTabMode)
             end
-            if mailTabMode == "map" then
+            if mailTabMode == "map" or mailTabMode == "materials" then
                 if mainFrame.mailRoutingBanner then
                     mainFrame.mailRoutingBanner:Hide()
                 end
@@ -5895,7 +5923,7 @@ function ForeverAlts:Render(force)
                 if mainFrame.mailRoutingBanner then
                     local mrb = mainFrame.mailRoutingBanner
                     mrb:ClearAllPoints()
-                    if routingV2 and mainFrame.mailViewBar then
+                    if (routingV2 or mailV3) and mainFrame.mailViewBar then
                         mrb:SetPoint("TOPLEFT", mainFrame.mailViewBar, "BOTTOMLEFT", 0, -6)
                         mrb:SetPoint("TOPRIGHT", mainFrame.mailViewBar, "BOTTOMRIGHT", 0, -6)
                     else
@@ -6264,6 +6292,21 @@ function ForeverAlts:Render(force)
             chars = filtered
         end
     end
+    if activeTab == 7 and mailV3 and mailTabMode == "list" and self.FilterExcludedMailRows then
+        chars = self:FilterExcludedMailRows(chars)
+        local exCnt = self._mailExcludedCount or 0
+        local bEx = mainFrame.mailActionBar and mainFrame.mailActionBar.btnToggleExcluded
+        if bEx then
+            if exCnt > 0 then
+                bEx:SetLabel(self._mailShowExcluded and string.format("Hide excluded (%d)", exCnt) or string.format("Excluded (%d) · Show", exCnt))
+                bEx:Show()
+            else
+                bEx:Hide()
+            end
+        end
+    elseif mainFrame.mailActionBar and mainFrame.mailActionBar.btnToggleExcluded then
+        mainFrame.mailActionBar.btnToggleExcluded:Hide()
+    end
     local numRows = (self.GetRowsPerPage and self:GetRowsPerPage()) or ROWS_COUNT
     totalPages = math.max(1, math.ceil(#chars / numRows))
     if currentPage > totalPages then currentPage = totalPages end
@@ -6410,6 +6453,29 @@ function ForeverAlts:Render(force)
         return
     elseif mainFrame.actionCenterPanel and mainFrame.actionCenterPanel:IsShown() then
         mainFrame.actionCenterPanel:Hide()
+    end
+
+    -- Tab 7 (Phase 4 Materials Grid Mode)
+    if activeTab == 7 and mailV3 and mailTabMode == "materials" then
+        local sd = self:GetSettingsDialog()
+        if sd and sd:IsShown() then sd:Hide() end
+        if mainFrame.bagsPanel and mainFrame.bagsPanel:IsShown() then mainFrame.bagsPanel:Hide() end
+        if mainFrame.potionsPanel and mainFrame.potionsPanel:IsShown() then mainFrame.potionsPanel:Hide() end
+        if mainFrame.mailMapPanel and mainFrame.mailMapPanel:IsShown() then mainFrame.mailMapPanel:Hide() end
+        if mainFrame.detailPanel then mainFrame.detailPanel:Hide() end
+        for _, r in ipairs(rowFrames) do
+            r.charData = nil
+            r:Hide()
+        end
+        if self.RenderMailMaterialsPanel then
+            self:RenderMailMaterialsPanel()
+        end
+        self._cachedPriorityList = nil
+        self._cachedMailReadySummary = nil
+        self._cachedPotionDist = nil
+        return
+    elseif mainFrame.mailMaterialsPanel and mainFrame.mailMaterialsPanel:IsShown() then
+        mainFrame.mailMaterialsPanel:Hide()
     end
 
     -- Tab 7 (Routing UX v2 Map Editor Mode)
@@ -10651,11 +10717,24 @@ local function EnsureMailTabV2Bar(selfRef)
 
     local btnMap = rk.Button(bar, copy.mail.view_map, 64, minClick, function()
         ForeverAlts.mailTabMode = "map"
+        if mainFrame and mainFrame.mailMaterialsPanel then mainFrame.mailMaterialsPanel:Hide() end
+        ForeverAlts:HideMailStreamPicker()
         ForeverAlts:Render()
     end, "active")
     btnMap:SetPoint("RIGHT", btnList, "LEFT", -6, 0)
     btnMap:SetTooltip(copy.mail.view_map, copy.mail.view_map_tip, nil)
     bar.btnMap = btnMap
+
+    local btnMaterials = rk.Button(bar, "Materials", 92, minClick, function()
+        ForeverAlts.mailTabMode = "materials"
+        if mainFrame and mainFrame.mailMapPanel then mainFrame.mailMapPanel:Hide() end
+        ForeverAlts:HideMailStreamPicker()
+        ForeverAlts:Render()
+    end, "secondary")
+    btnMaterials:SetPoint("RIGHT", btnMap, "LEFT", -6, 0)
+    btnMaterials:SetTooltip("Materials Grid", "Simple Material -> Goes to -> Why -> Change table for editing mail rules.", nil)
+    btnMaterials:Hide()
+    bar.btnMaterials = btnMaterials
 
     bar:Hide()
     mainFrame.mailViewBar = bar
@@ -10666,11 +10745,12 @@ function ForeverAlts:UpdateMailTabV2Bar(mailTabMode)
     local bar = EnsureMailTabV2Bar(self)
     if not bar then return end
     local rk = self.RoutingKit
+    local mailV3 = (self.IsMailV3Enabled and self:IsMailV3Enabled()) == true
     if self.ApplyTemplate then
         self:ApplyTemplate(bar, "panel")
     end
     bar:ClearAllPoints()
-    if mailTabMode == "map" then
+    if mailTabMode == "map" or mailTabMode == "materials" then
         bar:SetPoint("TOPLEFT", mainFrame.sidebar, "TOPRIGHT", 12, -8)
         bar:SetPoint("TOPRIGHT", mainFrame, "TOPRIGHT", -12, -56)
     else
@@ -10683,8 +10763,41 @@ function ForeverAlts:UpdateMailTabV2Bar(mailTabMode)
         local r, g, b = rk.HexRGBA(tok == "ready" and "ready" or "text", 1)
         bar.summary:SetTextColor(r, g, b)
     end
-    bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
-    bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+    if mailV3 and bar.btnMaterials then
+        bar.btnMap:SetLabel("How it works")
+        bar.btnMap:SetWidth(104)
+        bar.btnList:SetLabel("By Alt")
+        bar.btnList:SetWidth(72)
+        bar.btnMap:ClearAllPoints()
+        bar.btnMap:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+        bar.btnList:ClearAllPoints()
+        bar.btnList:SetPoint("RIGHT", bar.btnMap, "LEFT", -6, 0)
+        bar.btnMaterials:ClearAllPoints()
+        bar.btnMaterials:SetPoint("RIGHT", bar.btnList, "LEFT", -6, 0)
+        bar.btnMaterials:Show()
+        bar.summary:ClearAllPoints()
+        bar.summary:SetPoint("LEFT", bar, "LEFT", 12, 0)
+        bar.summary:SetPoint("RIGHT", bar.btnMaterials, "LEFT", -12, 0)
+        bar.btnMaterials:SetVariant((mailTabMode == "materials") and "active" or "secondary")
+        bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+        bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
+    else
+        if bar.btnMaterials then bar.btnMaterials:Hide() end
+        local copy = self.ROUTING_COPY
+        bar.btnList:SetLabel(copy.mail.view_list)
+        bar.btnList:SetWidth(64)
+        bar.btnMap:SetLabel(copy.mail.view_map)
+        bar.btnMap:SetWidth(64)
+        bar.btnList:ClearAllPoints()
+        bar.btnList:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+        bar.btnMap:ClearAllPoints()
+        bar.btnMap:SetPoint("RIGHT", bar.btnList, "LEFT", -6, 0)
+        bar.summary:ClearAllPoints()
+        bar.summary:SetPoint("LEFT", bar, "LEFT", 12, 0)
+        bar.summary:SetPoint("RIGHT", bar, "RIGHT", -156, 0)
+        bar.btnMap:SetVariant((mailTabMode == "map") and "active" or "secondary")
+        bar.btnList:SetVariant((mailTabMode == "list") and "active" or "secondary")
+    end
     bar:Show()
 end
 
@@ -10915,7 +11028,8 @@ local function EnsureMailStreamPicker(selfRef)
 
     local picker = CreateFrame("Frame", "ForeverAltsMailStreamPicker", mainFrame or UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     picker:SetSize(344, 240)
-    picker:SetFrameStrata("TOOLTIP")
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
+    if picker.SetToplevel then picker:SetToplevel(true) end
     picker:SetClampedToScreen(true)
     picker:EnableMouse(true)
     if picker.EnableKeyboard then picker:EnableKeyboard(true) end

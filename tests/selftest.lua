@@ -11936,6 +11936,181 @@ function ForeverAlts:RunSelfTest()
         runPhase3Tests()
     end
 
+    do -- Phase 4: Mail Materials Grid (mailV3)
+        local function runPhase4Tests()
+            local prevDB = ForeverAltsDB
+            local prevKey = self.curPlayerKey
+            local prevPrimary = self.curPlayerPrimary
+            local prevName = self.curPlayerName
+            local prevFull = self.curPlayerFullName
+            local prevMailMode = self.mailTabMode
+            local prevShowEx = self._mailShowExcluded
+
+            local okAll, errAll = pcall(function()
+                -- 1. Feature flag registered, default OFF
+                local flag = self.GetFeatureDef and self:GetFeatureDef("mailV3")
+                Assert(flag ~= nil and flag.default == false,
+                    "Phase4 Flag: mailV3 registered with default=false")
+
+                local testDB = {
+                    settings = { activeTab = 7, mailV3 = false, routingUiV2 = true, mailRouter = true, shellV3 = true },
+                    characters = {
+                        ["TailorAlt"] = {
+                            key = "TailorAlt", fullName = "TailorAlt", name = "TailorAlt",
+                            class = "Mage", classFile = "MAGE", level = 20, tier = "CORE",
+                            faction = "Alliance", ruleset = "NORMAL",
+                            mailStreams = { cloth = true },
+                            routeMageScrolls = true,
+                            professions = { primary = { { name = "Tailoring", rank = 92, maxRank = 150 } } },
+                        },
+                        ["BankAlt"] = {
+                            key = "BankAlt", fullName = "BankAlt", name = "BankAlt",
+                            class = "Mage", classFile = "MAGE", level = 1, tier = "BANK",
+                            faction = "Alliance", ruleset = "NORMAL",
+                            mailStreams = { ore = true, leather = true, ench = true, trade_misc = true, boe = true, bank_overflow = true },
+                        },
+                        ["HerbSelf"] = {
+                            key = "HerbSelf", fullName = "HerbSelf", name = "HerbSelf",
+                            class = "Paladin", classFile = "PALADIN", level = 26, tier = "CORE",
+                            faction = "Alliance", ruleset = "NORMAL",
+                            mailStreams = { herbs = true },
+                            routeCooking = true, routeFirstAid = true,
+                        },
+                        ["Excl1"] = {
+                            key = "Excl1", fullName = "Excl1", name = "Excl1",
+                            class = "Warrior", classFile = "WARRIOR", level = 5, tier = "RESERVE",
+                            faction = "Alliance", ruleset = "NORMAL",
+                            mailStreams = { exclude = true },
+                        },
+                        ["Excl2"] = {
+                            key = "Excl2", fullName = "Excl2", name = "Excl2",
+                            class = "Druid", classFile = "DRUID", level = 4, tier = "RESERVE",
+                            faction = "Alliance", ruleset = "NORMAL",
+                            mailStreams = { exclude = true },
+                        },
+                    },
+                }
+                ForeverAltsDB = testDB
+                self.curPlayerKey = "HerbSelf"
+                self.curPlayerPrimary = "HerbSelf"
+                self.curPlayerName = "HerbSelf"
+                self.curPlayerFullName = "HerbSelf"
+                self.mailTabMode = nil
+                self._mailShowExcluded = false
+
+                local mf = self:GetMainFrame()
+                mf:Show()
+
+                -- Flag OFF: keeps legacy [ Map | List ] labels
+                self:SwitchTab(7)
+                self:Render(true)
+                Assert(mf.mailViewBar and mf.mailViewBar.btnMaterials and not mf.mailViewBar.btnMaterials:IsShown(),
+                    "Phase4 Flag OFF: Materials button hidden when mailV3 OFF")
+                Assert(mf.mailViewBar.btnMap.label:GetText() == "Map",
+                    "Phase4 Flag OFF: keeps legacy 'Map' label")
+
+                -- 2. Enable mailV3: defaults to Materials Grid, 3-way switcher visible
+                testDB.settings.mailV3 = true
+                self.mailTabMode = nil
+                self:SwitchTab(7)
+                self:Render(true)
+
+                local mmp = self:GetMailMaterialsPanel()
+                Assert(mmp ~= nil and mmp:IsShown() == true,
+                    "Phase4 UI: Tab 7 defaults to Materials Grid when mailV3 ON")
+                Assert(mf.mailMapPanel == nil or mf.mailMapPanel:IsShown() == false,
+                    "Phase4 UI: Route Map hidden when Materials Grid active")
+                Assert(mf.detailPanel == nil or mf.detailPanel:IsShown() == false,
+                    "Phase4 UI: detailPanel auto-hidden on Materials Grid")
+                Assert(mf.mailViewBar.btnMaterials:IsShown() == true
+                    and mf.mailViewBar.btnList.label:GetText() == "By Alt"
+                    and mf.mailViewBar.btnMap.label:GetText() == "How it works",
+                    "Phase4 UI: 3-way [Materials | By Alt | How it works] switcher shown")
+
+                -- 3. BuildMailMaterialsRows covers all 12 streams + self-owned recognition + scrolls/cooking/FA
+                local model = self:BuildMailMaterialsRows()
+                Assert(model and #model.rows == 12,
+                    "Phase4 Model: returns all 12 editable streams")
+                local herbsRow, clothRow, bankRow, scrollsRow, cookRow, faRow
+                for _, r in ipairs(model.rows) do
+                    if r.streamKey == "herbs" then herbsRow = r end
+                    if r.streamKey == "cloth" then clothRow = r end
+                    if r.streamKey == "bank_overflow" then bankRow = r end
+                    if r.streamKey == "scrolls" then scrollsRow = r end
+                    if r.streamKey == "cooking" then cookRow = r end
+                    if r.streamKey == "firstaid" then faRow = r end
+                end
+                Assert(herbsRow and herbsRow.isSelf == true and herbsRow.goesTo:find("You", 1, true) ~= nil,
+                    "Phase4 Model: logged-in Herbs owner shows (You — stays in bags)")
+                Assert(clothRow and clothRow.goesTo == "TailorAlt",
+                    "Phase4 Model: Cloth routes to TailorAlt")
+                Assert(bankRow and bankRow.goesTo == "BankAlt",
+                    "Phase4 Model: Bank Overflow routes to BankAlt")
+                Assert(scrollsRow and scrollsRow.goesTo:find("TailorAlt", 1, true) ~= nil,
+                    "Phase4 Model: Mage Scrolls resolves to TailorAlt (got: " .. tostring(scrollsRow and scrollsRow.goesTo) .. ")")
+                Assert(cookRow and cookRow.isSelf == true and cookRow.goesTo:find("HerbSelf", 1, true) ~= nil,
+                    "Phase4 Model: Cooking resolves to logged-in HerbSelf (got: " .. tostring(cookRow and cookRow.goesTo) .. ")")
+                Assert(faRow and faRow.isSelf == true and faRow.goesTo:find("HerbSelf", 1, true) ~= nil,
+                    "Phase4 Model: First Aid resolves to logged-in HerbSelf (got: " .. tostring(faRow and faRow.goesTo) .. ")")
+
+                -- 4. Pooling check: 5x re-render reuses exact row frames
+                local rFirst = mmp.rowPool and mmp.rowPool.active and mmp.rowPool.active[1]
+                for _ = 1, 5 do
+                    self:RenderMailMaterialsPanel()
+                end
+                local rAfter = mmp.rowPool and mmp.rowPool.active and mmp.rowPool.active[1]
+                Assert(rFirst ~= nil and rFirst == rAfter,
+                    "Phase4 Pool: 5x re-render reuses exact pooled row frames")
+
+                -- 5. Change button opens existing stream picker at FULLSCREEN_DIALOG (so tooltips render above it)
+                if rFirst and rFirst.btnChange and rFirst.btnChange:GetScript("OnClick") then
+                    rFirst.btnChange:GetScript("OnClick")(rFirst.btnChange)
+                    local pk = self:GetMailStreamPicker()
+                    Assert(pk ~= nil and pk:IsShown() == true,
+                        "Phase4 Picker: Change button opens existing OpenMailStreamPicker")
+                    if pk and pk.GetFrameStrata then
+                        Assert(pk:GetFrameStrata() == "FULLSCREEN_DIALOG",
+                            "Phase4 Picker: uses FULLSCREEN_DIALOG strata so GameTooltip renders on top")
+                    end
+                    self:HideMailStreamPicker()
+                end
+
+                -- 6. By Alt collapses excluded alts into toggleable count
+                self.mailTabMode = "list"
+                self._mailShowExcluded = false
+                self:Render(true)
+                Assert(mmp:IsShown() == false, "Phase4 Switch: Materials Grid hidden in By Alt mode")
+                Assert(self._mailExcludedCount == 2,
+                    "Phase4 Excluded: detects 2 excluded alts (got " .. tostring(self._mailExcludedCount) .. ")")
+                local bEx = mf.mailActionBar and mf.mailActionBar.btnToggleExcluded
+                Assert(bEx ~= nil and bEx:IsShown() == true,
+                    "Phase4 Excluded: toggle button shown in By Alt action bar")
+                local shownActive = self:FilterExcludedMailRows({ testDB.characters.TailorAlt, testDB.characters.Excl1, testDB.characters.Excl2 })
+                Assert(#shownActive == 1, "Phase4 Excluded: collapsed list omits excluded alts")
+                self._mailShowExcluded = true
+                local shownAll = self:FilterExcludedMailRows({ testDB.characters.TailorAlt, testDB.characters.Excl1, testDB.characters.Excl2 })
+                Assert(#shownAll == 3, "Phase4 Excluded: expanded list reveals excluded alts")
+
+                -- 7. How it works opens the 9-gate Route Map
+                self.mailTabMode = "map"
+                self:Render(true)
+                Assert(mmp:IsShown() == false and mf.mailMapPanel and mf.mailMapPanel:IsShown() == true,
+                    "Phase4 Switch: How it works renders 9-gate Route Map")
+            end)
+
+            ForeverAltsDB = prevDB
+            self.curPlayerKey = prevKey
+            self.curPlayerPrimary = prevPrimary
+            self.curPlayerName = prevName
+            self.curPlayerFullName = prevFull
+            self.mailTabMode = prevMailMode
+            self._mailShowExcluded = prevShowEx
+            self:HideMailStreamPicker()
+            Assert(okAll, "Phase 4: Test block error: " .. tostring(errAll))
+        end
+        runPhase4Tests()
+    end
+
     -- Restore master state
     if masterState.db then
         ForeverAltsDB = masterState.db

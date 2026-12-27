@@ -265,10 +265,19 @@ function ForeverAlts:IsDetailDrawerAllowed(activeTab)
     if t == 8 or t == 10 or t == 11 or t == 13 then
         return false
     end
-    if t == 7 and (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) then
-        local mode = self.mailTabMode or "map"
-        if mode == "map" then
-            return false
+    if t == 7 then
+        local mailV3 = (self.IsMailV3Enabled and self:IsMailV3Enabled()) == true
+        local routingV2 = (self.IsRoutingUiV2Enabled and self:IsRoutingUiV2Enabled()) == true
+        if mailV3 then
+            local mode = self.mailTabMode or "materials"
+            if mode == "materials" or mode == "map" then
+                return false
+            end
+        elseif routingV2 then
+            local mode = self.mailTabMode or "map"
+            if mode == "map" then
+                return false
+            end
         end
     end
     return true
