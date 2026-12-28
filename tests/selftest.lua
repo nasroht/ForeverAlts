@@ -6185,6 +6185,62 @@ function ForeverAlts:RunSelfTest()
             Assert(sumT.readyCount == 1 and sumT.ready[1].label == "Xm READY",
                 "TradeCD: shared Transmute key renders as Xm READY")
 
+            -- Regression (@manuelk89): 32-bit GetTime() wraparound caused 48h Transmute: Arcanite
+            -- cast before a reboot/rollover to report ~50d 19h instead of ~1d 2h.
+            local prevGetTime = _G.GetTime
+            local prevIsPlayerSpell = _G.IsPlayerSpell
+            local prevCSpell = _G.C_Spell
+            local prevGetSpellCd = _G.GetSpellCooldown
+            _G.C_TradeSkillUI = nil
+            _G.GetNumTradeSkills = nil
+            _G.GetTime = function() return 600 end
+            _G.IsPlayerSpell = function(id) return id == 17187 end
+            _G.GetSpellCooldown = nil
+            _G.C_Spell = {
+                GetSpellCooldown = function(id)
+                    if id == 17187 then
+                        -- 22h elapsed before wrap (49d 17h wrap + 600 - 79200), duration 48h -> 1d 2h (93600s) left
+                        return { startTime = 4294967.296 + 600 - 79200, duration = 172800 }
+                    end
+                    return nil
+                end,
+            }
+            local wrappedCds = self:CollectTradeCooldowns({})
+            local remWrapped = (wrappedCds["Transmute"] or 0) - time()
+            Assert(remWrapped >= 93500 and remWrapped <= 93700,
+                "TradeCD (@manuelk89): 32-bit GetTime rollover unwraps to ~1d 2h (got " .. tostring(remWrapped) .. "s)")
+
+            -- Self-heal already-corrupted 50d 19h SavedVariables timestamp on next scan
+            local healedCds = self:CollectTradeCooldowns({ ["Transmute"] = time() + 4388400 })
+            local remHealed = (healedCds["Transmute"] or 0) - time()
+            Assert(remHealed >= 93500 and remHealed <= 93700,
+                "TradeCD (@manuelk89): corrupted 50d 19h SavedVariables timestamp heals to ~1d 2h")
+
+            -- Self-heal corrupted 50d 19h timestamp when spell is actually ready
+            _G.C_Spell = { GetSpellCooldown = function() return { startTime = 0, duration = 0 } end }
+            local healedReady = self:CollectTradeCooldowns({ ["Transmute"] = time() + 4388400 })
+            Assert(healedReady["Transmute"] == 0,
+                "TradeCD (@manuelk89): corrupted 50d 19h timestamp resets to ready when cooldown is inactive")
+
+            -- Sub-second clock jitter (startTime slightly > GetTime()) clamps cleanly to <= duration
+            _G.C_Spell = {
+                GetSpellCooldown = function(id)
+                    if id == 17187 then
+                        return { startTime = 600.2, duration = 172800 }
+                    end
+                    return nil
+                end,
+            }
+            local jitterCds = self:CollectTradeCooldowns({})
+            local remJitter = (jitterCds["Transmute"] or 0) - time()
+            Assert(remJitter > 172700 and remJitter <= 172801,
+                "TradeCD: sub-second startTime > GetTime jitter clamps cleanly to duration")
+
+            _G.GetTime = prevGetTime
+            _G.IsPlayerSpell = prevIsPlayerSpell
+            _G.C_Spell = prevCSpell
+            _G.GetSpellCooldown = prevGetSpellCd
+
             for k, v in pairs(saved) do _G[k] = v end
         end
 

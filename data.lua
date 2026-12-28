@@ -32,21 +32,29 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "2.0.0"
+    or "2.0.1"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "2.0.0")
+    local ver = tostring(self.VERSION or "2.0.1")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "2.0.0",
-    title = "What's New in ForeverAlts v2.0.0",
+    version = "2.0.1",
+    title = "What's New in ForeverAlts v2.0.1",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.1",
+            date = "2026-12-28",
+            highlights = {
+                "Fixed Transmute & multi-day trade cooldowns showing ~50 days instead of the true remaining time: Unwraps WoW's 32-bit GetTime() rollover (~49d 17h), lets authoritative profession API readings update spell-cooldown scans, and automatically self-heals corrupted >14-day cooldown timestamps on your next login/scan.",
+                "Thanks to @manuelk89 on CurseForge for reporting the 50d 19h Transmute: Arcanite timer!",
+            },
+        },
         {
             version = "2.0.0",
             date = "2026-12-27",
@@ -1907,6 +1915,9 @@ local TRADE_CD_SPELLS = {
 }
 ForeverAlts.TRADE_CD_SPELLS = TRADE_CD_SPELLS
 
+local GETTIME_WRAP_SEC = 4294967.296 -- 2^32 / 1000 (32-bit ms rollover ≈ 49d 17h)
+local MAX_TRADE_CD_SECS = 14 * 86400 -- 14-day ceiling (Mooncloth 4d, Salt Shaker 3d, Transmute 2d)
+
 local function NormalizeTradeCooldownName(name)
     if type(name) ~= "string" or name == "" then return nil, false end
     if name:find("^Transmute") then
@@ -1924,13 +1935,25 @@ local function RecordTradeCooldown(cds, rawName, remaining, now, untrustedReady)
     if not key then return end
     remaining = tonumber(remaining)
     if remaining and remaining > 0 then
+        if remaining > MAX_TRADE_CD_SECS then
+            return -- ignore bogus wrapped / corrupted cooldown readings
+        end
         local readyAt = now + math.floor(remaining + 0.5)
-        -- Shared transmute cooldown: keep the longest reading seen this scan.
-        if key == ForeverAlts.TRANSMUTE_CD_KEY and cds.__scanTransmute and (cds[key] or 0) > readyAt then
+        -- Shared transmute cooldown: keep the longest reading seen this scan,
+        -- unless an authoritative profession API reading replaces an untrusted spell read.
+        if untrustedReady and key == ForeverAlts.TRANSMUTE_CD_KEY and cds.__scanTransmute and (cds[key] or 0) > readyAt then
+            return
+        end
+        if not untrustedReady and key == ForeverAlts.TRANSMUTE_CD_KEY and cds.__scanAuthTransmute and (cds[key] or 0) > readyAt then
             return
         end
         cds[key] = readyAt
-        if key == ForeverAlts.TRANSMUTE_CD_KEY then cds.__scanTransmute = true end
+        if key == ForeverAlts.TRANSMUTE_CD_KEY then
+            cds.__scanTransmute = true
+            if not untrustedReady then
+                cds.__scanAuthTransmute = true
+            end
+        end
     elseif isTracked or cds[key] ~= nil then
         if untrustedReady and (tonumber(cds[key]) or 0) > now then
             return
@@ -1956,7 +1979,20 @@ local function GetSpellCooldownRemaining(spellID)
     if not start or not duration or start <= 0 or duration <= 2 or not GetTime then
         return 0 -- ready (duration <= 2 filters the global cooldown)
     end
-    return math.max(0, start + duration - GetTime())
+    local nowGt = GetTime()
+    -- WoW GetTime() is a 32-bit unsigned ms counter that wraps at ~49d 17h.
+    -- Multi-day cooldowns started before a reboot/wrap report startTime > GetTime().
+    if start > nowGt + 1 then
+        start = start - GETTIME_WRAP_SEC
+    end
+    local rem = start + duration - nowGt
+    if rem <= 0 then
+        return 0
+    end
+    if rem > duration then
+        rem = duration
+    end
+    return rem
 end
 
 local function IsTradeCooldownSpellKnown(spellID)
@@ -1972,19 +2008,23 @@ local function IsTradeCooldownSpellKnown(spellID)
 end
 
 function ForeverAlts:CollectTradeCooldowns(existing)
+    local now = time()
     local cds = {}
     if type(existing) == "table" then
         for k, v in pairs(existing) do
             local key = NormalizeTradeCooldownName(k)
             if key then
                 local val = tonumber(v) or 0
+                -- Self-heal corrupted 50-day wrapped timestamps saved by earlier versions
+                if val > now + MAX_TRADE_CD_SECS then
+                    val = 0
+                end
                 if cds[key] == nil or val > cds[key] then
                     cds[key] = val
                 end
             end
         end
     end
-    local now = time()
 
     -- 1) Spell cooldowns (works anywhere, no profession window needed)
     pcall(function()
@@ -2037,6 +2077,7 @@ function ForeverAlts:CollectTradeCooldowns(existing)
     end)
 
     cds.__scanTransmute = nil
+    cds.__scanAuthTransmute = nil
     return cds
 end
 

@@ -5,6 +5,13 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-28
+
+### Fixed
+- **32-bit `GetTime()` rollover on multi-day trade cooldowns (`data.lua`, `tests/selftest.lua`)**: Unwrapped `startTime > GetTime() + 1` by subtracting `2^32 / 1000` (`4294967.296s`, ~49d 17h) and clamped remaining time to `[0, duration]`, fixing 48h `Transmute: Arcanite` cooldowns showing `~50d 19h` instead of `~1d 2h` after a reboot or rollover.
+- **Self-healing corrupted cooldown timestamps & authoritative updates (`data.lua`)**: Discards implausible `> 14 day` readings and self-heals already-saved 50-day timestamps on the next login/scan, while allowing authoritative profession window reads (`C_TradeSkillUI` / `GetTradeSkillCooldown`) to replace earlier untrusted spell-cooldown reads. Added 4 regression assertions.
+- Thanks to **@manuelk89** on CurseForge for reporting the `50d 19h` Transmute: Arcanite timer.
+
 ## [2.0.0] - 2026-12-27
 
 ### Added
