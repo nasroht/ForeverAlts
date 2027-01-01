@@ -213,17 +213,26 @@ function ForeverAlts:RunSelfTest()
     Assert(planSummary:find("Thor", 1, true) ~= nil and planSummary:find("60m", 1, true) ~= nil and planSummary:find("Ase", 1, true) ~= nil and planSummary:find("30m", 1, true) ~= nil, "GenerateLevelingPlan: formatted summary contains 'Thor 60m, then Ase 30m'")
 
     -- 6. Per-Alt Notes Tests
-    local testNoteChar = { name = "Thorin", classFile = "WARRIOR", level = 60 }
+    local testNoteChar = { name = "Thorin Stone", fullName = "Thorin Stone", primaryName = "Thorin", classFile = "WARRIOR", level = 60 }
     local oldCharsN = ForeverAltsDB and ForeverAltsDB.characters
     ForeverAltsDB.characters = ForeverAltsDB.characters or {}
-    ForeverAltsDB.characters["Thorin"] = testNoteChar
+    ForeverAltsDB.characters["Thorin Stone-Forever"] = testNoteChar
+
+    Assert(self:ParseCharacterNoteCommand("Thorin Stone farm mooncloth") == "Thorin Stone"
+        and select(2, self:ParseCharacterNoteCommand("Thorin Stone farm mooncloth")) == "farm mooncloth",
+        "NoteParser: resolves a full character name before splitting note text")
+
+    SlashCmdList["CLIALTS"]("note Thorin Stone farm mooncloth")
+    Assert(testNoteChar.note == "farm mooncloth",
+        "SlashCommand: /falts note sets a note for a two-part character name")
+
     local _, okN1 = self:SetCharacterNote("thor", "farm mooncloth", false)
     Assert(okN1 == true and testNoteChar.note == "farm mooncloth", "SetCharacterNote: sets note using prefix match 'thor'")
-    local msgN2, okN2 = self:SetCharacterNote("Thorin", nil, false)
+    local msgN2, okN2 = self:SetCharacterNote("Thorin Stone", nil, false)
     Assert(okN2 == true and msgN2:find("farm mooncloth", 1, true) ~= nil, "SetCharacterNote: queries existing note")
-    local _, okN3 = self:SetCharacterNote("thor", "clear", false)
+    local _, okN3 = self:SetCharacterNote("Thorin Stone", "clear", false)
     Assert(okN3 == true and testNoteChar.note == nil, "SetCharacterNote: clears note with 'clear'")
-    ForeverAltsDB.characters["Thorin"] = nil
+    ForeverAltsDB.characters["Thorin Stone-Forever"] = nil
     ForeverAltsDB.characters = oldCharsN
 
     -- 7. Lockout Gap Finder Tests
@@ -1268,9 +1277,17 @@ function ForeverAlts:RunSelfTest()
         -- 5b. Edit note button sets promptBox text and focuses
         self.selectedCharKey = "HordeAlpha-Realm"
         dp.btnEditNote:GetScript("OnClick")(dp.btnEditNote)
-        Assert(mFrame.promptBox:GetText() == "note HordeAlpha ", "Phase 6: btnEditNote populated promptBox with 'note HordeAlpha '")
+        Assert(mFrame.promptBox:GetText() == "note HordeAlpha Transmute specialist",
+            "Phase 6: btnEditNote prefilled promptBox with the existing note")
         Assert(mFrame.promptBox:HasFocus() == true, "Phase 6: btnEditNote focused promptBox")
+        mFrame.promptBox:SetText("note HordeAlpha Revised note")
         mFrame.promptBox:ClearFocus()
+        self:ExecutePromptCommand(mFrame.promptBox:GetText())
+        self:UpdateDetailPanel()
+        Assert(ForeverAltsDB.characters["HordeAlpha"].note == "Revised note",
+            "Phase 6: submitting the Edit Note prompt updates the character note")
+        Assert(dp.infoCard.note:GetText():find("Revised note") ~= nil,
+            "Phase 6: detail panel displays the updated note after prompt submission")
 
         -- 5c. Remove button opens confirm delete popup
         dp.btnRemove:GetScript("OnClick")(dp.btnRemove)

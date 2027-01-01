@@ -5,6 +5,14 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2027-01-01
+
+### Fixed
+- **Character notes for two-part names (`data.lua`, `core.lua`, `ui.lua`)**: Resolve the longest matching character name before parsing note text, fixing reading, setting, and clearing notes through slash commands and the dashboard Edit Note prompt.
+- **Dashboard Edit Note workflow (`ui.lua`)**: Prefill the prompt with the existing note and refresh the detail panel after submission.
+- Added regression coverage for two-part names, slash and prompt submissions, clearing, and updated dashboard display.
+- Thanks to **@user_lpvybnth44ce12dv** on CurseForge for reporting the notes issue.
+
 ## [2.0.1] - 2026-12-28
 
 ### Fixed

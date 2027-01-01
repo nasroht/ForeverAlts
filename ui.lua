@@ -3745,7 +3745,8 @@ function ForeverAlts:CreateModernMainFrame()
         local char = ForeverAlts:GetSelectedOrCurChar()
         if char and frame.promptBox then
             local name = char.name or char.fullName
-            frame.promptBox:SetText("note " .. name .. " ")
+            local noteText = char.note and tostring(char.note):match("^%s*(.-)%s*$") or ""
+            frame.promptBox:SetText("note " .. name .. (noteText ~= "" and (" " .. noteText) or " "))
             frame.promptBox:SetFocus()
             frame.promptBox:SetCursorPosition(#frame.promptBox:GetText())
         end
@@ -7517,7 +7518,7 @@ function ForeverAlts:ExecutePromptCommand(input)
         self:SetPromptFeedback(planText or "Session plan generated.")
 
     elseif cmd == "note" then
-        local targetName, noteText = (args or ""):match("^(%S+)%s*(.*)$")
+        local targetName, noteText = self:ParseCharacterNoteCommand(args)
         local msg, ok = self:SetCharacterNote(targetName, noteText, false)
         self:SetPromptFeedback(msg or "Note updated.", not ok)
 

@@ -1329,7 +1329,7 @@ local function SlashHandler(msg)
         ForeverAlts:PrintPlan(arg)
 
     elseif cmd == "note" then
-        local targetName, noteText = (arg or ""):match("^(%S+)%s*(.*)$")
+        local targetName, noteText = ForeverAlts:ParseCharacterNoteCommand(arg)
         ForeverAlts:SetCharacterNote(targetName, noteText, true)
 
     elseif cmd == "unlocked" or cmd == "lockout" or cmd == "lockouts" then

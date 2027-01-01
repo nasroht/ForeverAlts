@@ -32,21 +32,29 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "2.0.1"
+    or "2.0.2"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "2.0.1")
+    local ver = tostring(self.VERSION or "2.0.2")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "2.0.1",
-    title = "What's New in ForeverAlts v2.0.1",
+    version = "2.0.2",
+    title = "What's New in ForeverAlts v2.0.2",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.2",
+            date = "2027-01-01",
+            highlights = {
+                "Fixed character notes for two-part character names: /falts note and the dashboard Edit Note prompt now resolve the full character name before reading, setting, or clearing notes.",
+                "Thanks to @user_lpvybnth44ce12dv on CurseForge for reporting the notes issue!",
+            },
+        },
         {
             version = "2.0.1",
             date = "2026-12-28",
@@ -4383,6 +4391,48 @@ function ForeverAlts:FindCharacter(query)
     end
 
     return nil, nil
+end
+
+function ForeverAlts:ParseCharacterNoteCommand(input)
+    local text = tostring(input or ""):match("^%s*(.-)%s*$") or ""
+    if text == "" then return nil, "" end
+
+    local lowerText = text:lower()
+    local bestQuery, bestNote, bestLength = nil, nil, -1
+    if ForeverAltsDB and ForeverAltsDB.characters then
+        for key, char in pairs(ForeverAltsDB.characters) do
+            local candidates = {
+                char.fullName or false,
+                char.name or false,
+                char.primaryName or false,
+                tostring(key),
+            }
+            for _, candidate in ipairs(candidates) do
+                if type(candidate) == "string" and candidate ~= "" then
+                    local lowerCandidate = candidate:lower()
+                    local length = #candidate
+                    local matchesExact = lowerText == lowerCandidate
+                    local matchesPrefix = lowerText:sub(1, length + 1) == lowerCandidate .. " "
+                    if (matchesExact or matchesPrefix) and length > bestLength then
+                        bestQuery = candidate
+                        bestLength = length
+                        if matchesExact then
+                            bestNote = ""
+                        else
+                            bestNote = text:sub(length + 2):match("^%s*(.-)%s*$") or ""
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if bestQuery then
+        return bestQuery, bestNote or ""
+    end
+
+    local targetName, noteText = text:match("^(%S+)%s*(.*)$")
+    return targetName, noteText or ""
 end
 
 function ForeverAlts:SetCharacterNote(charQuery, noteText, printChat)

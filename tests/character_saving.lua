@@ -162,6 +162,27 @@ Test("save command forces a fresh collection instead of reporting cached data", 
     assert(f.char().level == 29 and f.char().xp == 70)
 end)
 
+Test("note parser preserves two-part character names", function()
+    local f = Fixture()
+    f.ForeverAltsDB.characters["Thorin Stone-Forever"] = {
+        name = "Thorin Stone",
+        fullName = "Thorin Stone",
+        primaryName = "Thorin",
+        classFile = "WARRIOR",
+        level = 60,
+    }
+
+    local targetName, noteText = f.addon:ParseCharacterNoteCommand("Thorin Stone farm mooncloth")
+    assert(targetName == "Thorin Stone")
+    assert(noteText == "farm mooncloth")
+
+    f.SlashCmdList.FOREVERALTS("note Thorin Stone farm mooncloth")
+    assert(f.ForeverAltsDB.characters["Thorin Stone-Forever"].note == "farm mooncloth")
+
+    f.SlashCmdList.FOREVERALTS("note Thorin Stone clear")
+    assert(f.ForeverAltsDB.characters["Thorin Stone-Forever"].note == nil)
+end)
+
 Test("diagnostics inspect stored data without triggering another collection", function()
     local f = Fixture()
     local previous = f.char()
