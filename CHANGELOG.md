@@ -5,6 +5,16 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2027-01-02
+
+### Added
+- **Dedicated Edit Note modal (`ui.lua`)**: Added `ForeverAlts:ShowNoteDialog(char)` (`ForeverAltsNoteDialog`, `FULLSCREEN_DIALOG`, combat-safe, `UISpecialFrames` ESC support) with pre-filled note text, `Save`, `Clear`, `Cancel`, and `Enter`/`Esc` keyboard shortcuts.
+
+### Fixed
+- **`Edit note` button in Character Details (`ui.lua`, `tests/selftest.lua`)**: Replaced the broken write into the hidden v2.0 `cmdBar.promptBox` with the new `ForeverAltsNoteDialog` modal, supporting single- and two-part character names.
+- **Top search bar `>` command filtering & feedback (`ui.lua`)**: `searchBox:OnTextChanged` now skips `SetFilter` for `>`-prefixed commands so the roster stays visible while typing, and `SetPromptFeedback` prints command confirmations/errors to chat when `cmdBar` is hidden.
+- Thanks to **@user_lpvybnth44ce12dv** on CurseForge for reporting the notes issue.
+
 ## [2.0.2] - 2027-01-01
 
 ### Fixed

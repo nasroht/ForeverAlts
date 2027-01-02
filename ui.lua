@@ -2671,6 +2671,9 @@ function ForeverAlts:CreateModernMainFrame()
         else
             self.placeholder:Show()
         end
+        if text:match("^%s*>") then
+            return
+        end
         if ForeverAlts.SetFilter then
             ForeverAlts:SetFilter(text)
         end
@@ -3743,12 +3746,8 @@ function ForeverAlts:CreateModernMainFrame()
 
     local btnEditNote = CreateRetroButton(detailPanel, "Edit note", 74, 24, function()
         local char = ForeverAlts:GetSelectedOrCurChar()
-        if char and frame.promptBox then
-            local name = char.name or char.fullName
-            local noteText = char.note and tostring(char.note):match("^%s*(.-)%s*$") or ""
-            frame.promptBox:SetText("note " .. name .. (noteText ~= "" and (" " .. noteText) or " "))
-            frame.promptBox:SetFocus()
-            frame.promptBox:SetCursorPosition(#frame.promptBox:GetText())
+        if char and ForeverAlts.ShowNoteDialog then
+            ForeverAlts:ShowNoteDialog(char)
         end
     end)
     btnEditNote:SetPoint("RIGHT", btnPlan, "LEFT", -6, 0)
@@ -7132,6 +7131,9 @@ end
 -- ----------------------------------------------------------------------------
 function ForeverAlts:SetPromptFeedback(msg, isError)
     self.lastFeedbackText = msg
+    if msg and msg ~= "" and not (mainFrame and mainFrame.cmdBar and mainFrame.cmdBar:IsShown()) and self.Print then
+        self:Print(isError and ("|cffff5555" .. tostring(msg) .. "|r") or tostring(msg))
+    end
     local target = (mainFrame and mainFrame.promptStatusTip) or (mainFrame and mainFrame.legendText)
     if not target then return end
     local t = self:GetTheme()
@@ -8401,6 +8403,160 @@ function ForeverAlts:ShowCustomRolePrompt(char)
     customRolePopup:Show()
     customRolePopup.editBox:SetFocus()
     customRolePopup.editBox:HighlightText()
+end
+
+-- ----------------------------------------------------------------------------
+-- Dedicated Edit Note Modal (replaces hidden cmdBar promptBox workflow)
+-- ----------------------------------------------------------------------------
+local noteDialog = nil
+
+function ForeverAlts:GetNoteDialog()
+    return self.noteDialog or noteDialog
+end
+
+function ForeverAlts:ShowNoteDialog(char)
+    if InCombatLockdown and InCombatLockdown() then
+        self:Print("Cannot open Edit Note dialog while in combat.")
+        return false
+    end
+    if not char then return false end
+
+    if not noteDialog then
+        local dlg = CreateFrame("Frame", "ForeverAltsNoteDialog", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        dlg:SetSize(380, 150)
+        dlg:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+        dlg:SetFrameStrata("FULLSCREEN_DIALOG")
+        if dlg.SetToplevel then dlg:SetToplevel(true) end
+        dlg:EnableMouse(true)
+        dlg:SetMovable(true)
+        dlg:RegisterForDrag("LeftButton")
+        dlg:SetScript("OnDragStart", dlg.StartMoving)
+        dlg:SetScript("OnDragStop", dlg.StopMovingOrSizing)
+        dlg:SetClampedToScreen(true)
+        if dlg.SetBackdrop then
+            dlg:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                tile = false, tileSize = 0, edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+        end
+        if UISpecialFrames then
+            local found = false
+            for _, n in ipairs(UISpecialFrames) do
+                if n == "ForeverAltsNoteDialog" then found = true break end
+            end
+            if not found then table.insert(UISpecialFrames, "ForeverAltsNoteDialog") end
+        end
+
+        local title = dlg:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(title, 14, "")
+        title:SetPoint("TOPLEFT", dlg, "TOPLEFT", 16, -14)
+        title:SetPoint("TOPRIGHT", dlg, "TOPRIGHT", -16, -14)
+        title:SetJustifyH("LEFT")
+        dlg.title = title
+
+        local subtitle = dlg:CreateFontString(nil, "OVERLAY")
+        self:SetWidgetFont(subtitle, 11, "")
+        subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+        subtitle:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -4)
+        subtitle:SetJustifyH("LEFT")
+        subtitle:SetText("Saved per character across reloads (leave blank to clear).")
+        dlg.subtitle = subtitle
+
+        local eb = CreateFrame("EditBox", "ForeverAltsNoteEditBox", dlg, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        self:SetWidgetFont(eb, 13, "")
+        eb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -10)
+        eb:SetPoint("RIGHT", dlg, "RIGHT", -16, 0)
+        eb:SetHeight(28)
+        eb:SetAutoFocus(true)
+        eb:EnableMouse(true)
+        eb:SetTextInsets(8, 8, 2, 2)
+        if eb.SetMaxLetters then eb:SetMaxLetters(200) end
+        if eb.SetBackdrop then
+            eb:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8X8",
+                edgeFile = "Interface\\Buttons\\WHITE8X8",
+                tile = false, tileSize = 0, edgeSize = 1,
+                insets = { left = 1, right = 1, top = 1, bottom = 1 },
+            })
+        end
+        dlg.editBox = eb
+
+        local function ApplyNoteUpdate(targetChar, newText)
+            if not targetChar then return end
+            local targetKey = targetChar.fullName or targetChar.name or targetChar.key
+            if not targetKey or targetKey == "" then return end
+            local trimmed = (newText or ""):match("^%s*(.-)%s*$") or ""
+            if trimmed == "" then
+                ForeverAlts:SetCharacterNote(targetKey, "clear", true)
+            else
+                ForeverAlts:SetCharacterNote(targetKey, trimmed, true)
+            end
+            if ForeverAlts.UpdateDetailPanel then
+                ForeverAlts:UpdateDetailPanel(targetChar)
+            end
+            if ForeverAlts.Render then
+                ForeverAlts:Render()
+            end
+        end
+
+        local function SaveNote()
+            ApplyNoteUpdate(dlg.targetChar, eb:GetText())
+            dlg:Hide()
+        end
+
+        eb:SetScript("OnEnterPressed", SaveNote)
+        eb:SetScript("OnEscapePressed", function() dlg:Hide() end)
+
+        local btnCancel = CreateRetroButton(dlg, "Cancel", 72, 28, function()
+            dlg:Hide()
+        end, 12)
+        btnCancel:SetPoint("BOTTOMRIGHT", dlg, "BOTTOMRIGHT", -16, 12)
+        dlg.btnCancel = btnCancel
+
+        local btnSave = CreateRetroButton(dlg, "Save", 72, 28, SaveNote, 12)
+        btnSave:SetPoint("RIGHT", btnCancel, "LEFT", -6, 0)
+        dlg.btnSave = btnSave
+
+        local btnClear = CreateRetroButton(dlg, "Clear", 68, 28, function()
+            ApplyNoteUpdate(dlg.targetChar, "")
+            dlg:Hide()
+        end, 12)
+        btnClear:SetPoint("BOTTOMLEFT", dlg, "BOTTOMLEFT", 16, 12)
+        dlg.btnClear = btnClear
+
+        noteDialog = dlg
+        self.noteDialog = dlg
+    end
+
+    noteDialog.targetChar = char
+    local t = self:GetTheme()
+    if self.ApplyTemplate then
+        self:ApplyTemplate(noteDialog, "window", { bgAlpha = 0.99 })
+        if noteDialog.editBox then self:ApplyTemplate(noteDialog.editBox, "input") end
+    else
+        if noteDialog.SetBackdropColor then noteDialog:SetBackdropColor(t.bg[1], t.bg[2], t.bg[3], 0.98) end
+        if noteDialog.SetBackdropBorderColor then noteDialog:SetBackdropBorderColor(t.border[1], t.border[2], t.border[3], 1) end
+    end
+
+    local displayName = char.fullName or char.name or char.key or "Character"
+    local hr, hg, hb = self:Hex("text")
+    if self.RoutingKit and self.RoutingKit.ClassColor and char.classFile then
+        hr, hg, hb = self.RoutingKit.ClassColor(char.classFile)
+    end
+    noteDialog.title:SetText(string.format("Edit Note — %s", displayName))
+    noteDialog.title:SetTextColor(hr, hg, hb)
+    local mr, mg, mb = self:Hex("muted")
+    noteDialog.subtitle:SetTextColor(mr, mg, mb)
+    local tr, tg, tb = self:Hex("text")
+    noteDialog.editBox:SetTextColor(tr, tg, tb)
+    noteDialog.editBox:SetText(char.note or "")
+    noteDialog:Show()
+    if noteDialog.Raise then noteDialog:Raise() end
+    noteDialog.editBox:SetFocus()
+    noteDialog.editBox:HighlightText()
+    return true
 end
 
 -- ----------------------------------------------------------------------------

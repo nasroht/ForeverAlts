@@ -2,7 +2,7 @@
 ## Title: |cff00ff66ForeverAlts|r - WoW Forever Alt Manager
 ## Notes: Purpose-built for World of Warcraft: Forever. Modern Obsidian Gold alt dashboard, Unified Action Center, Well Rested perk optimization, Materials Grid mail routing, Bags & Bank tracker, and Consumables rebalancing.
 ## Author: ForeverAlts
-## Version: 2.0.2
+## Version: 2.0.3
 ## SavedVariables: ForeverAltsDB, CLIAltsDB
 ## OptionalDeps: LibDataBroker-1.1
 ## IconTexture: Interface\AddOns\ForeverAlts\media\minimap_icon.tga

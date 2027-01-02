@@ -32,21 +32,30 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "2.0.2"
+    or "2.0.3"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "2.0.2")
+    local ver = tostring(self.VERSION or "2.0.3")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "2.0.2",
-    title = "What's New in ForeverAlts v2.0.2",
+    version = "2.0.3",
+    title = "What's New in ForeverAlts v2.0.3",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.3",
+            date = "2027-01-02",
+            highlights = {
+                "Fixed the Edit Note button in Character Details: Clicking Edit Note now opens a dedicated Edit Note popup dialog (Save, Clear, Cancel, Enter/Esc, combat-safe) instead of writing into the hidden v2.0 command bar.",
+                "Fixed top search-bar '>' commands: Typing '>' no longer blanks the roster while typing, and command confirmations/errors now print to chat when the bottom bar is hidden.",
+                "Thanks to @user_lpvybnth44ce12dv on CurseForge for reporting the notes issue!",
+            },
+        },
         {
             version = "2.0.2",
             date = "2027-01-01",

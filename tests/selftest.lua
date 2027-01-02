@@ -1274,20 +1274,59 @@ function ForeverAlts:RunSelfTest()
         local hist = ForeverAltsDB.commandHistory or {}
         Assert(hist[#hist] == "plan 2", "Phase 6: btnPlan executed 'plan 2'")
 
-        -- 5b. Edit note button sets promptBox text and focuses
+        -- 5b. Edit note button opens dedicated visible Edit Note modal (not hidden cmdBar promptBox)
         self.selectedCharKey = "HordeAlpha-Realm"
         dp.btnEditNote:GetScript("OnClick")(dp.btnEditNote)
-        Assert(mFrame.promptBox:GetText() == "note HordeAlpha Transmute specialist",
-            "Phase 6: btnEditNote prefilled promptBox with the existing note")
-        Assert(mFrame.promptBox:HasFocus() == true, "Phase 6: btnEditNote focused promptBox")
-        mFrame.promptBox:SetText("note HordeAlpha Revised note")
-        mFrame.promptBox:ClearFocus()
-        self:ExecutePromptCommand(mFrame.promptBox:GetText())
-        self:UpdateDetailPanel()
+        local nd = self:GetNoteDialog()
+        Assert(nd ~= nil and nd:IsShown() == true,
+            "Phase 6: btnEditNote opened visible ForeverAltsNoteDialog")
+        Assert(nd.editBox:GetText() == "Transmute specialist",
+            "Phase 6: btnEditNote prefilled note modal with the existing note")
+        Assert(nd.editBox:HasFocus() == true,
+            "Phase 6: btnEditNote focused note modal editBox")
+        nd.editBox:SetText("Revised note")
+        nd.editBox:GetScript("OnEnterPressed")(nd.editBox)
+        Assert(nd:IsShown() == false,
+            "Phase 6: submitting note modal closes the dialog")
         Assert(ForeverAltsDB.characters["HordeAlpha"].note == "Revised note",
-            "Phase 6: submitting the Edit Note prompt updates the character note")
+            "Phase 6: submitting the Edit Note modal updates the character note")
         Assert(dp.infoCard.note:GetText():find("Revised note") ~= nil,
-            "Phase 6: detail panel displays the updated note after prompt submission")
+            "Phase 6: detail panel displays the updated note after modal save")
+
+        -- Clear button removes note cleanly
+        dp.btnEditNote:GetScript("OnClick")(dp.btnEditNote)
+        nd.btnClear:GetScript("OnClick")(nd.btnClear)
+        Assert(ForeverAltsDB.characters["HordeAlpha"].note == nil and nd:IsShown() == false,
+            "Phase 6: Clear button in Edit Note modal removes character note")
+
+        -- Two-part character name works through ShowNoteDialog
+        ForeverAltsDB.characters["Thorin Stone"] = {
+            key = "Thorin Stone", fullName = "Thorin Stone", name = "Thorin Stone",
+            primaryName = "Thorin", secondaryName = "Stone",
+            class = "Warrior", classFile = "WARRIOR", level = 20, faction = "Alliance", ruleset = "NORMAL",
+        }
+        Assert(self:ShowNoteDialog(ForeverAltsDB.characters["Thorin Stone"]) == true,
+            "Notes Modal: opens cleanly for two-part character name")
+        nd.editBox:SetText("Bank herbs")
+        nd.btnSave:GetScript("OnClick")(nd.btnSave)
+        Assert(ForeverAltsDB.characters["Thorin Stone"].note == "Bank herbs",
+            "Notes Modal: saves note on two-part character name")
+
+        -- Combat lockdown guard refuses opening Edit Note modal
+        local prevCombatFn = InCombatLockdown
+        InCombatLockdown = function() return true end
+        Assert(self:ShowNoteDialog(ForeverAltsDB.characters["Thorin Stone"]) == false,
+            "Notes Modal: refuses to open during combat lockdown")
+        InCombatLockdown = prevCombatFn
+
+        -- Typing '>' commands in top searchBar must NOT wipe the roster filter
+        self:SetFilter("")
+        mFrame.searchBox:SetText("> note Thorin Stone test")
+        mFrame.searchBox:GetScript("OnTextChanged")(mFrame.searchBox)
+        Assert(self.activeFilter ~= "> note Thorin Stone test",
+            "SearchBar: typing '>' command does not filter the roster")
+        mFrame.searchBox:SetText("")
+        ForeverAltsDB.characters["Thorin Stone"] = nil
 
         -- 5c. Remove button opens confirm delete popup
         dp.btnRemove:GetScript("OnClick")(dp.btnRemove)
