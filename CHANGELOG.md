@@ -5,6 +5,15 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.5] - 2027-01-02
+
+### Added
+- **Role hover tooltips with `target_level` (`data.lua`, `ui.lua`, `tests/selftest.lua`)**: Added `ForeverAlts.ROLE_INFO`, `GetRoleDefaultTarget`, and `ShowRoleTooltip` and attached hover tooltips to role buttons in the Dossier popup (`btnSetCore`, `btnSetAlt`, `btnSetBank`, `btnUnset`) and the row right-click context menu (**Core**, **Alt**, **Bank Mule**). Tooltips explain how each role affects Plan Session, Smart Rotation, Consumables distribution, recipe-learning ties, and Bank overflow/exclusions, display the character's `target_level`, and note that trade-good mail follows stream checkboxes and profession skill.
+
+### Changed
+- **Core default target level `35` → `60` (`data.lua`, `core.lua`, `ui.lua`, `modules/professions.lua`, `tests/selftest.lua`)**: Updated `CORE` default target level to `60` across role assignment, tier cycling, rotation/priority scoring, profession milestones, UI labels, and Quick Guide help text.
+- Thanks to **@manuelk89** on CurseForge for the feedback on clarifying character roles.
+
 ## [2.0.4] - 2027-01-02
 
 ### Fixed

@@ -32,21 +32,30 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "2.0.4"
+    or "2.0.5"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "2.0.4")
+    local ver = tostring(self.VERSION or "2.0.5")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "2.0.4",
-    title = "What's New in ForeverAlts v2.0.4",
+    version = "2.0.5",
+    title = "What's New in ForeverAlts v2.0.5",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.5",
+            date = "2027-01-02",
+            highlights = {
+                "Added clear role hover tooltips: Hovering Core, Alt (Reserve), Bank Mule, or Unassigned in the Dossier popup or right-click row menu now explains what each role affects and shows the character's target level.",
+                "Updated Core default target level from 35 to 60: Core characters now stay in Plan Session and Next Session until level 60 by default (custom per-alt target levels via /fa core <name> <lvl> are still supported).",
+                "Thanks to @manuelk89 on CurseForge for asking to clarify what character roles do!",
+            },
+        },
         {
             version = "2.0.4",
             date = "2027-01-02",
@@ -4659,7 +4668,7 @@ function ForeverAlts:SetCharacterRole(targetName, tier, supplyRole, targetLevel)
         end
     end
 
-    local defaultTarget = (normalizedTier == "CORE" and 35) or (normalizedTier == "RESERVE" and 25) or (normalizedTier == "BANK" and 1) or 60
+    local defaultTarget = (normalizedTier == "CORE" and 60) or (normalizedTier == "RESERVE" and 25) or (normalizedTier == "BANK" and 1) or 60
     if targetLevel and tonumber(targetLevel) then
         foundChar.target_level = tonumber(targetLevel)
     elseif tier and tier ~= "" then
@@ -4689,6 +4698,56 @@ function ForeverAlts:SetCharacterSupplyRole(targetName, supplyRole)
     return self:SetCharacterRole(targetName, nil, supplyRole, nil)
 end
 
+-- Authoritative Role / Cohort Tooltip Metadata (Single Source of Truth)
+ForeverAlts.ROLE_INFO = {
+    CORE = {
+        label = "Core",
+        defaultTarget = 60,
+        summary = "Priority alt. Ranks first in Plan Session, Smart Rotation, Consumables distribution, recipe-learning ties, and (if enabled) Who Needs Bag.",
+    },
+    RESERVE = {
+        label = "Alt (Reserve)",
+        defaultTarget = 25,
+        summary = "Secondary alt. Leveled behind Core in Plan Session, Consumables, and recipe-learning ties.",
+    },
+    BANK = {
+        label = "Bank Mule",
+        defaultTarget = 1,
+        summary = "Overflow & auction alt. Receives unassigned mail, duplicate recipes, and surplus items. Excluded from rested alerts, Action Center, Plan Session, and small-bag warnings.",
+    },
+    UNASSIGNED = {
+        label = "Unassigned",
+        defaultTarget = 60,
+        summary = "Standard alt with no priority boost. Drops out of Plan Session only at max/target level.",
+    },
+}
+
+function ForeverAlts:GetRoleDefaultTarget(tier)
+    local info = self.ROLE_INFO and self.ROLE_INFO[tier or "UNASSIGNED"]
+    return (info and info.defaultTarget) or 60
+end
+
+function ForeverAlts:ShowRoleTooltip(anchor, tierKey, char)
+    if not GameTooltip or not anchor then return false end
+    local key = tierKey or (char and char.tier) or "UNASSIGNED"
+    if key == "ALT" then key = "RESERVE" end
+    local info = self.ROLE_INFO[key] or self.ROLE_INFO.UNASSIGNED
+    GameTooltip:SetOwner(anchor, "ANCHOR_TOP")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(string.format("Role: %s", info.label), 1, 0.82, 0)
+    GameTooltip:AddLine(info.summary, 0.9, 0.9, 0.9, true)
+    local tgt = (char and tonumber(char.target_level)) or info.defaultTarget
+    if key == "BANK" then
+        GameTooltip:AddLine(string.format("Default target level: %d (excluded from leveling queue)", info.defaultTarget), 0.7, 0.7, 0.7)
+    else
+        GameTooltip:AddLine(string.format("Target level: %d (default: %d)", tgt, info.defaultTarget), 0.55, 0.9, 0.65)
+        GameTooltip:AddLine("Drops out of Next Session / Plan Session once reached.", 0.7, 0.7, 0.7)
+    end
+    GameTooltip:AddLine("Note: Trade-good mail follows your stream checkboxes & profession skill.", 0.6, 0.65, 0.75, true)
+    GameTooltip:Show()
+    return true
+end
+
 function ForeverAlts:FormatCohortSummary()
     local core, res, bank = self:GetCohortCounts()
     return string.format("%d Core | %d Alt | %d Bank", core, res, bank)
@@ -4710,7 +4769,7 @@ function ForeverAlts:CycleCharacterTier(char)
         nextTarget = 60
     else
         nextTier = "CORE"
-        nextTarget = 35
+        nextTarget = 60
     end
 
     char.tier = nextTier
@@ -5482,7 +5541,7 @@ function ForeverAlts:CalculateRotationScore(char, nowOverride, precalcRested, pr
 
     -- 2. Target level reached: deprioritized below active levelers
     local isForever = self:IsForeverMode()
-    local defaultTgt = isForever and ((char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or 60) or maxLevel
+    local defaultTgt = isForever and ((char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or 60) or maxLevel
     local tgt = char.target_level or defaultTgt
     if lvl >= tgt or lvl >= maxLevel then
         return -500000 + lvl
@@ -5529,7 +5588,7 @@ function ForeverAlts:GetNextAltsPriority(nowOverride, charListOverride)
         local level = char.level or 1
         -- Exclude hidden alts and Bank mules (or rested-ignored alts) from leveling recommendations
         if not char.hidden and not self:IsRestedIgnored(char) and level < maxLevel then
-            local defaultTgt = isForever and ((char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or 60) or maxLevel
+            local defaultTgt = isForever and ((char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or 60) or maxLevel
             local tgt = char.target_level or defaultTgt
 
             -- Skip characters that have reached their target level

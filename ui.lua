@@ -1485,7 +1485,7 @@ local function FmtRouteOrder(char, t)
         return string.format("|cff%s[B]|r", t.dimHex or "736953")
     end
     local maxLvl = ForeverAlts:GetMaxLevel()
-    local tgt = char.target_level or (char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or maxLvl
+    local tgt = char.target_level or (char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or maxLvl
     if (char.level or 1) >= tgt then
         return string.format("|cff%s[OK]|r", t.readyHex or "55e39a")
     end
@@ -1519,7 +1519,7 @@ local function FmtRouteReason(char, t)
         return string.format("|cff%sBank Mule (Excluded)|r", t.dimHex or "736953")
     end
     local maxLvl = ForeverAlts:GetMaxLevel()
-    local defaultTgt = (char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or maxLvl
+    local defaultTgt = (char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or maxLvl
     local tgt = char.target_level or defaultTgt
     if (char.level or 1) >= tgt then
         return string.format("|cff%sTarget Level Reached (L%d >= %d)|r", t.readyHex or "55e39a", char.level or 1, tgt)
@@ -1983,7 +1983,7 @@ end
 local function FmtLevelTarget(char, t)
     t = t or ForeverAlts:GetTheme()
     local lvl = char.level or 1
-    local tgt = char.target_level or ((char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or (char.tier == "BANK" and 1) or 60)
+    local tgt = char.target_level or ((char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or (char.tier == "BANK" and 1) or 60)
     if lvl >= tgt then
         return string.format("|cff%s%d/%d*|r", t.readyHex or "55e39a", lvl, tgt)
     else
@@ -2042,7 +2042,7 @@ local function FmtForeverStatus(char, t)
         return string.format("|cff%sBank Mule|r", t.pendingHex or "ffb547")
     end
     local lvl = char.level or 1
-    local tgt = char.target_level or ((char.tier == "CORE" and 35) or (char.tier == "RESERVE" and 25) or 60)
+    local tgt = char.target_level or ((char.tier == "CORE" and 60) or (char.tier == "RESERVE" and 25) or 60)
     if lvl >= tgt then
         return string.format("|cff%sTarget Met (%d)|r", t.readyHex or "55e39a", tgt)
     end
@@ -7954,7 +7954,19 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
         btnDel:SetPoint("BOTTOMLEFT", dp, "BOTTOMLEFT", 16, 14)
         dp.btnDel = btnDel
 
-        local btnSetCore = CreateRetroButton(dp, "[ SET CORE (35) ]", 116, 20, function()
+        local function AttachRoleTooltip(btn, tierKey)
+            if not btn then return end
+            btn:HookScript("OnEnter", function(s)
+                if ForeverAlts.ShowRoleTooltip then
+                    ForeverAlts:ShowRoleTooltip(s, tierKey, dp.charData)
+                end
+            end)
+            btn:HookScript("OnLeave", function()
+                if GameTooltip then GameTooltip:Hide() end
+            end)
+        end
+
+        local btnSetCore = CreateRetroButton(dp, "[ SET CORE (60) ]", 116, 20, function()
             if dp.charData then
                 local charName = dp.charData.fullName or dp.charData.name or (dp.charData.fullName and dp.charData.fullName:match("^(%S+)"))
                 if charName then
@@ -7965,6 +7977,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             end
         end, 11)
         btnSetCore:SetPoint("LEFT", btnDel, "RIGHT", 6, 0)
+        AttachRoleTooltip(btnSetCore, "CORE")
         dp.btnSetCore = btnSetCore
 
         local btnSetAlt = CreateRetroButton(dp, "[ SET ALT (25) ]", 110, 20, function()
@@ -7978,6 +7991,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             end
         end, 11)
         btnSetAlt:SetPoint("LEFT", btnSetCore, "RIGHT", 6, 0)
+        AttachRoleTooltip(btnSetAlt, "RESERVE")
         dp.btnSetAlt = btnSetAlt
 
         local btnSetBank = CreateRetroButton(dp, "[ SET BANK (1) ]", 108, 20, function()
@@ -7991,6 +8005,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
             end
         end, 11)
         btnSetBank:SetPoint("LEFT", btnSetAlt, "RIGHT", 6, 0)
+        AttachRoleTooltip(btnSetBank, "BANK")
         dp.btnSetBank = btnSetBank
 
         local btnUnset = CreateRetroButton(dp, "[ UNSET ]", 72, 20, function()
@@ -8003,6 +8018,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
                 end
             end
         end, 11)
+        AttachRoleTooltip(btnUnset, "UNASSIGNED")
         btnUnset:SetPoint("LEFT", btnSetBank, "RIGHT", 6, 0)
         dp.btnUnset = btnUnset
 
@@ -8118,7 +8134,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
     local activeTier = char.tier or "UNASSIGNED"
     local activeHex = t.readyHex or "55e39a"
     if dossierPopup.btnSetCore then
-        dossierPopup.btnSetCore.label:SetText(activeTier == "CORE" and string.format("|cff%s*CORE (35)*|r", activeHex) or "[ SET CORE (35) ]")
+        dossierPopup.btnSetCore.label:SetText(activeTier == "CORE" and string.format("|cff%s*CORE (60)*|r", activeHex) or "[ SET CORE (60) ]")
         dossierPopup.btnSetAlt.label:SetText(activeTier == "RESERVE" and string.format("|cff%s*ALT (25)*|r", activeHex) or "[ SET ALT (25) ]")
         dossierPopup.btnSetBank.label:SetText(activeTier == "BANK" and string.format("|cff%s*BANK (1)*|r", activeHex) or "[ SET BANK (1) ]")
         dossierPopup.btnUnset.label:SetText(activeTier == "UNASSIGNED" and string.format("|cff%s*UNASSIGNED*|r", activeHex) or "[ UNSET ]")
@@ -8229,7 +8245,7 @@ function ForeverAlts:ShowDossierPopup(char, forcePopup)
         if self:IsForeverMode() or (char.tier and char.tier ~= "UNASSIGNED") then
             table.insert(lines, string.format("|cff%s%s|r", t.borderHex or "f2c94c", string.rep("-", 68)))
             local tierStr = tostring(char.tier or "UNASSIGNED")
-            local tgtLvl = tonumber(char.target_level) or ((tierStr == "CORE" and 35) or (tierStr == "RESERVE" and 25) or (tierStr == "BANK" and 1) or 60)
+            local tgtLvl = tonumber(char.target_level) or ((tierStr == "CORE" and 60) or (tierStr == "RESERVE" and 25) or (tierStr == "BANK" and 1) or 60)
             local curLvl = tonumber(char.level) or 1
             local statusTag = (curLvl >= tgtLvl) and string.format(" |cff%s[Target Level Reached]|r", t.readyHex or "55e39a") or ""
             table.insert(lines, string.format("ROSTER COHORT:  |cffffd700[%s]|r (Target Level: |cffffffff%d|r)%s", tierStr, tgtLvl, statusTag))
@@ -8606,7 +8622,7 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
                 cm:Hide()
                 ForeverAlts:ShowDossierPopup(c)
             end },
-            { key = "core", label = "2. Set Role: Core (L35)", fn = function(c)
+            { key = "core", label = "2. Set Role: Core (L60)", fn = function(c)
                 cm:Hide()
                 local name = c.fullName or c.name
                 ForeverAlts:SetCharacterCohort(name, "CORE")
@@ -8686,10 +8702,17 @@ function ForeverAlts:ShowRowContextMenu(anchorFrame, charData)
                 else
                     self.label:SetTextColor(t.highlight[1], t.highlight[2], t.highlight[3])
                 end
+                if ForeverAlts.ShowRoleTooltip then
+                    local roleKey = (self.actKey == "core" and "CORE") or (self.actKey == "alt" and "RESERVE") or (self.actKey == "bank" and "BANK")
+                    if roleKey then
+                        ForeverAlts:ShowRoleTooltip(self, roleKey, cm.charData)
+                    end
+                end
             end)
             btn:SetScript("OnLeave", function(self)
                 if self.SetBackdropColor then self:SetBackdropColor(0, 0, 0, 0) end
                 if self.SetBackdropBorderColor then self:SetBackdropBorderColor(0, 0, 0, 0) end
+                if GameTooltip then GameTooltip:Hide() end
                 local t = ForeverAlts:GetTheme()
                 if self.actKey == "delete" then
                     self.label:SetTextColor(0.9, 0.5, 0.5)
@@ -9373,7 +9396,7 @@ function ForeverAlts:ShowHelpPopup()
         "  /fa mailunignore <item> - Remove item from mail ignore list",
         "  /fa mailignores     - List all currently ignored items for mail",
         "  /fa forever         - Toggle WoW Forever Cohort mode (auto-active)",
-        "  /fa core <who>      - Set Core cohort (Target Level 35)",
+        "  /fa core <who>      - Set Core cohort (Target Level 60)",
         "  /fa alt <who>       - Set Alt/Reserve cohort (Target Level 25)",
         "  /fa bank <who>      - Set Bank mule (Target Level 1)",
         "  /fa prof            - Print profession milestones & train alerts",
@@ -9395,7 +9418,7 @@ function ForeverAlts:ShowHelpPopup()
         "  > sortbtn           - Toggle [S] button on backpack window",
         "  > fillmail          - Auto-fill next alt mail package & attach items",
         "  > mailbtn           - Toggle mail auto-fill button on mailbox",
-        "  > core <who> [tgt]  - Set Core cohort (Target 35)",
+        "  > core <who> [tgt]  - Set Core cohort (Target 60)",
         "  > alt <who> [tgt]   - Set Alt/Reserve cohort (Target 25)",
         "  > bank <who>        - Set Bank mule (Target 1)",
         "  > unassign <who>    - Unassign cohort / restore Target 60",

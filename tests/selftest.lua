@@ -2333,8 +2333,15 @@ function ForeverAlts:RunSelfTest()
     -- 18c. SetCharacterRole and default targets
     local okRole1, _ = self:SetCharacterRole("New", "CORE", "Miner/BS", nil)
     Assert(okRole1 == true and testCohortDB.characters["New-Realm"].tier == "CORE", "Cohort: SetCharacterRole updates tier to CORE")
-    Assert(testCohortDB.characters["New-Realm"].target_level == 35, "Cohort: CORE tier defaults target_level to 35")
+    Assert(testCohortDB.characters["New-Realm"].target_level == 60, "Cohort: CORE tier defaults target_level to 60")
     Assert(testCohortDB.characters["New-Realm"].supply_role == "Miner/BS", "Cohort: SetCharacterRole updates supply_role")
+    Assert(self.ROLE_INFO and self.ROLE_INFO.CORE and self.ROLE_INFO.CORE.defaultTarget == 60
+        and self.ROLE_INFO.RESERVE and self.ROLE_INFO.RESERVE.defaultTarget == 25
+        and self.ROLE_INFO.BANK and self.ROLE_INFO.BANK.defaultTarget == 1
+        and self:GetRoleDefaultTarget("CORE") == 60,
+        "Cohort: ROLE_INFO defines default targets (CORE 60, RESERVE 25, BANK 1)")
+    Assert(self:ShowRoleTooltip(CreateFrame("Frame"), "CORE", testCohortDB.characters["New-Realm"]) == true,
+        "Cohort: ShowRoleTooltip renders role description and target_level")
 
     -- 18c2. SetCharacterSupplyRole and FormatCohortSummary
     local okSupply1, _ = self:SetCharacterSupplyRole("New", "Tailor/Bags")

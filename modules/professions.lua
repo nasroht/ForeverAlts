@@ -212,7 +212,7 @@ function ForeverAlts:GetProfessionMilestoneInfo(char, prof)
     end
 
     local tier = char and char.tier
-    local targetLvl = (char and tonumber(char.target_level)) or ((tier == "CORE" and 35) or (tier == "RESERVE" and 25) or 60)
+    local targetLvl = (char and tonumber(char.target_level)) or ((tier == "CORE" and 60) or (tier == "RESERVE" and 25) or 60)
     local isTargetReached = (charLevel >= targetLvl)
     local isMilestoneHit = (rank >= targetMilestone)
     local needed = math.max(0, targetMilestone - rank)

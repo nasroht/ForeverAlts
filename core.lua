@@ -1422,7 +1422,7 @@ local function SlashHandler(msg)
 
     elseif cmd == "core" then
         if not arg or arg == "" then
-            ForeverAlts:Print("Usage: |cff00ff66/fa core <name> [target_level]|r (defaults to target level 35)")
+            ForeverAlts:Print("Usage: |cff00ff66/fa core <name> [target_level]|r (defaults to target level 60)")
         else
             local targetName, targetLvl = arg:match("^(%S+)%s*(%d*)$")
             local ok, msg = ForeverAlts:SetCharacterCohort(targetName, "CORE", tonumber(targetLvl))
