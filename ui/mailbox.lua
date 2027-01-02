@@ -113,6 +113,7 @@ local function BuildMailboxModeMenu()
     pop:SetSize(268, 174)
     pop:SetFrameStrata("FULLSCREEN_DIALOG")
     if pop.SetToplevel then pop:SetToplevel(true) end
+    if pop.SetClampedToScreen then pop:SetClampedToScreen(true) end
     pop:EnableMouse(true)
     pop:Hide()
 
@@ -255,11 +256,8 @@ function ForeverAlts:EnsureSplitMailboxControl(parent)
     local mainBtn = _G["ForeverAltsMailSplitBtn"] or CreateFrame("Button", "ForeverAltsMailSplitBtn", host, BackdropTemplateMixin and "BackdropTemplate" or nil)
     mainBtn:SetSize(98, 22)
     mainBtn:ClearAllPoints()
-    if SendMailNameEditBox then
-        mainBtn:SetPoint("LEFT", SendMailNameEditBox, "RIGHT", 6, 0)
-    else
-        mainBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -68, -34)
-    end
+    -- Below the window, beside its tabs: the game shows the postage right of the To box
+    mainBtn:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", -31, -3)
     mainBtn:SetFrameStrata("HIGH")
     if mainBtn.SetBackdrop then
         mainBtn:SetBackdrop({
