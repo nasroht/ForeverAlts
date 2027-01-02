@@ -5,6 +5,13 @@ All notable changes to **ForeverAlts** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2027-01-02
+
+### Fixed
+- **Send Mail Auto-Fill button covering postage text (`ui/mailbox.lua`, `tests/selftest.lua`)**: Moved `ForeverAltsMailSplitBtn` (and its adjacent mode dropdown button) below `SendMailFrame` beside the Inbox/Send Mail tabs (`TOPRIGHT` → `BOTTOMRIGHT`, `-31, -3`) so the postage cost next to the `To` field stays readable.
+- **Mailbox Mode menu screen clamping (`ui/mailbox.lua`)**: Added guarded `SetClampedToScreen(true)` on `ForeverAltsMailModeMenu` so the dropdown stays fully on screen when opening from the lower anchor. Added 2 regression assertions.
+- Thanks to **@boktai1000** for [PR #5](https://github.com/nasroht/ForeverAlts/pull/5).
+
 ## [2.0.3] - 2027-01-02
 
 ### Added

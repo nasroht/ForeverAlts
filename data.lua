@@ -32,21 +32,29 @@ end
 -- ----------------------------------------------------------------------------
 local addonVersion = (C_AddOns and C_AddOns.GetAddOnMetadata and (C_AddOns.GetAddOnMetadata("ForeverAlts", "Version") or C_AddOns.GetAddOnMetadata("clialts", "Version") or C_AddOns.GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
     or (GetAddOnMetadata and (GetAddOnMetadata("ForeverAlts", "Version") or GetAddOnMetadata("clialts", "Version") or GetAddOnMetadata(addonName or "ForeverAlts", "Version")))
-    or "2.0.3"
+    or "2.0.4"
 ForeverAlts.VERSION = addonVersion
 ForeverAlts = CLIAlts
 
 function ForeverAlts:PrintVersion()
-    local ver = tostring(self.VERSION or "2.0.3")
+    local ver = tostring(self.VERSION or "2.0.4")
     self:Print(string.format("ForeverAlts Version: |cff00ff66v%s|r (CurseForge Project #1747176)", ver))
     return ver
 end
 ForeverAlts.WHATS_NEW_MAX_VERSIONS = 4
 ForeverAlts.WHATS_NEW = {
-    version = "2.0.3",
-    title = "What's New in ForeverAlts v2.0.3",
+    version = "2.0.4",
+    title = "What's New in ForeverAlts v2.0.4",
     maxVersions = 4,
     versions = {
+        {
+            version = "2.0.4",
+            date = "2027-01-02",
+            highlights = {
+                "Fixed Send Mail Auto-Fill button covering postage text: Moved the Auto-Fill and mode dropdown buttons below the mail window beside the Inbox/Send Mail tabs, and clamped the Mailbox Mode menu to screen so it stays fully visible.",
+                "Thanks to @boktai1000 for PR #5!",
+            },
+        },
         {
             version = "2.0.3",
             date = "2027-01-02",
