@@ -12487,9 +12487,45 @@ function ForeverAlts:RunSelfTest()
                 Assert(matLbl ~= "" and consLbl ~= "" and cashLbl ~= "" and matLbl ~= consLbl and consLbl ~= cashLbl,
                     "Phase6 Mailbox: switching between materials/consumables/pettycash updates button label")
 
-                -- Mode popover opens outside combat and refuses in combat
-                Assert(self:OpenMailboxModeMenu(self.mailModeButton) == true,
+                -- Regression (PR #5, @boktai1000): split button sits below SendMailFrame (not covering postage)
+                local splitPt, splitRel, splitRelPt, splitX, splitY
+                local existingSplit = _G["ForeverAltsMailSplitBtn"]
+                if existingSplit and existingSplit.SetPoint then
+                    local origSplitSP = existingSplit.SetPoint
+                    existingSplit.SetPoint = function(s, pt, rel, relPt, x, y)
+                        splitPt, splitRel, splitRelPt, splitX, splitY = pt, rel, relPt, x, y
+                        return origSplitSP(s, pt, rel, relPt, x, y)
+                    end
+                    local prevSplitBtn, prevModeBtn = self.mailSplitButton, self.mailModeButton
+                    self.mailSplitButton, self.mailModeButton = nil, nil
+                    self:EnsureSplitMailboxControl(SendMailFrame)
+                    existingSplit.SetPoint = origSplitSP
+                    self.mailSplitButton, self.mailModeButton = prevSplitBtn, prevModeBtn
+                end
+                Assert(splitPt == "TOPRIGHT" and splitRel == SendMailFrame and splitRelPt == "BOTTOMRIGHT"
+                    and splitX == -31 and splitY == -3,
+                    "Phase6 Mailbox (PR #5): split button anchored below SendMailFrame beside tabs (clears postage)")
+
+                -- Mode popover opens outside combat, clamps to screen, and refuses in combat
+                local menuClamped = false
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(fType, name, parent, template)
+                    local f = origCreateFrame(fType, name, parent, template)
+                    if name == "ForeverAltsMailModeMenu" and f and f.SetClampedToScreen then
+                        local origClamp = f.SetClampedToScreen
+                        f.SetClampedToScreen = function(s, v)
+                            if v == true then menuClamped = true end
+                            return origClamp(s, v)
+                        end
+                    end
+                    return f
+                end
+                local openMenuOk = self:OpenMailboxModeMenu(self.mailModeButton)
+                _G.CreateFrame = origCreateFrame
+                Assert(openMenuOk == true,
                     "Phase6 Mailbox: mode menu opens cleanly outside combat")
+                Assert(menuClamped == true,
+                    "Phase6 Mailbox (PR #5): mode menu calls SetClampedToScreen(true)")
                 local mm = self:GetMailboxModeMenu()
                 Assert(mm and mm:IsShown() == true and #mm.rows == 3,
                     "Phase6 Mailbox: mode menu displays 3 mode rows")
